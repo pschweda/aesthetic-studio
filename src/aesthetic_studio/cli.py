@@ -45,10 +45,17 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser = commands.add_parser(
         "generate", help="Generate a mixed image/video timeline from the media library."
     )
-    generate_parser.add_argument("--duration", type=float, required=True, help="Target duration in seconds.")
+    generate_parser.add_argument(
+        "--duration", type=float, required=True, help="Target duration in seconds."
+    )
     generate_parser.add_argument("--library", default=".local/media-library.json")
     generate_parser.add_argument("--output", default=".local/generated-sequence.json")
-    generate_parser.add_argument("--video-ratio", type=float, default=0.5, help="Target video share by duration (0-1).")
+    generate_parser.add_argument(
+        "--video-ratio",
+        type=float,
+        default=0.5,
+        help="Target video share by duration (0-1).",
+    )
     generate_parser.add_argument("--video-min", type=float, default=0.5)
     generate_parser.add_argument("--video-max", type=float, default=2.0)
     generate_parser.add_argument("--image-min", type=float, default=2.0)
@@ -58,9 +65,13 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--width", type=int, default=1920)
     generate_parser.add_argument("--height", type=int, default=1080)
     generate_parser.add_argument("--frame-rate", type=float, default=30.0)
-    generate_parser.add_argument("--fit-mode", choices=("cover", "contain", "stretch"), default="cover")
+    generate_parser.add_argument(
+        "--fit-mode", choices=("cover", "contain", "stretch"), default="cover"
+    )
     generate_parser.add_argument("--name", default="Generated sequence")
-    generate_parser.add_argument("--json", action="store_true", help="Print the generated timeline summary as JSON.")
+    generate_parser.add_argument(
+        "--json", action="store_true", help="Print the generated timeline summary as JSON."
+    )
     return parser
 
 
@@ -94,8 +105,14 @@ def _run_scan(args: argparse.Namespace) -> int:
         print(f"Scanned {result.scanned_count} media asset(s); added {newly_added} new record(s).")
         print(f"Library contains {len(library.assets)} asset(s): {args.library}")
         for asset in result.assets:
-            dimensions = f", {asset.width}x{asset.height}" if asset.width and asset.height else ""
-            duration = f", {asset.duration_seconds:.2f}s" if asset.duration_seconds is not None else ""
+            dimensions = (
+                f", {asset.width}x{asset.height}" if asset.width and asset.height else ""
+            )
+            duration = (
+                f", {asset.duration_seconds:.2f}s"
+                if asset.duration_seconds is not None
+                else ""
+            )
             print(f"- [{asset.kind.value}] {asset.filename}{dimensions}{duration}")
         for error in result.errors:
             print(f"ERROR: {error.path}: {error.message}")
@@ -128,7 +145,9 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
         except (ThumbnailError, OSError, ValueError) as exc:
             errors.append({"asset_id": asset.asset_id, "path": asset.path, "message": str(exc)})
         else:
-            generated.append({"asset_id": asset.asset_id, "path": asset.path, "thumbnail": str(thumbnail)})
+            generated.append(
+                {"asset_id": asset.asset_id, "path": asset.path, "thumbnail": str(thumbnail)}
+            )
 
     if args.json:
         print(json.dumps({
@@ -207,7 +226,9 @@ def _run_generate(args: argparse.Namespace) -> int:
 
     video_items = sum(item.kind.value == "video" for item in timeline.items)
     image_items = len(timeline.items) - video_items
-    video_seconds = sum(item.duration_seconds for item in timeline.items if item.kind.value == "video")
+    video_seconds = sum(
+        item.duration_seconds for item in timeline.items if item.kind.value == "video"
+    )
     summary = {
         "output": args.output,
         "duration_seconds": timeline.duration_seconds,
