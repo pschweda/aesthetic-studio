@@ -126,7 +126,8 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 ### M4 implementation slices
 
-- **M4.1 - FFmpeg command construction:** implemented on `feat/ffmpeg-render-command-builder`. Compiles contiguous image/video timeline items into normalized streams joined with hard cuts, supports `cover`/`contain`/`stretch`, maps one optional soundtrack with volume/fades, and excludes source-video audio. The builder validates source files and rejects unsupported timeline shapes. Actual subprocess execution, output validation, progress reporting and the `render` CLI command remain next.
+- **M4.1 - FFmpeg command construction:** implemented on `feat/ffmpeg-render-command-builder`. Compiles contiguous image/video timeline items into normalized streams joined with hard cuts, supports `cover`/`contain`/`stretch`, maps one optional soundtrack with volume/fades, and excludes source-video audio. The builder validates source files and rejects unsupported timeline shapes.
+- **M4.2 - Render execution and CLI:** implemented on `feat/ffmpeg-render-execution`. Executes FFmpeg, captures errors and supports an optional timeout, validates output streams/dimensions/duration with FFprobe, atomically replaces output files, protects existing renders unless overwrite is explicit, and exposes `aesthetic-studio render`. Progress reporting, cancellation, text overlays and transitions remain future slices.
 
 ### M2 implementation slices
 
