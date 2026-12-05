@@ -6,6 +6,7 @@ import argparse
 import json
 from collections.abc import Sequence
 
+from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.scanner import scan_media
 
 
@@ -24,6 +25,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Only inspect files directly inside the supplied directory.",
     )
     scan_parser.add_argument(
+        "--library",
+        default=".local/media-library.json",
+        help="Library JSON path (default: .local/media-library.json).",
+    )
+    scan_parser.add_argument(
         "--json",
         action="store_true",
         help="Print the scan result as JSON.",
@@ -38,10 +44,20 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "scan":
         result = scan_media(args.path, recursive=not args.no_recursive)
+        try:
+            library = MediaLibrary.load(args.library)
+            newly_added = library.add_assets(result.assets)
+            library.save(args.library)
+        except MediaLibraryError as exc:
+            print(f"ERROR: {exc}")
+            return 1
+
         if args.json:
             payload = {
                 "summary": {
                     "scanned_count": result.scanned_count,
+                    "newly_added_count": newly_added,
+                    "library_asset_count": len(library.assets),
                     "error_count": len(result.errors),
                 },
                 "assets": [asset.to_dict() for asset in result.assets],
@@ -51,7 +67,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             print(json.dumps(payload, indent=2))
         else:
-            print(f"Imported {result.scanned_count} media asset(s).")
+            print(
+                f"Scanned {result.scanned_count} media asset(s); "
+                f"added {newly_added} new record(s)."
+            )
+            print(f"Library contains {len(library.assets)} asset(s): {args.library}")
             for asset in result.assets:
                 dimensions = (
                     f", {asset.width}x{asset.height}"
