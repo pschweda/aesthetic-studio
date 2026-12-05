@@ -1,6 +1,6 @@
 # Aesthetic Studio
 
-Aesthetic Studio is a planned local-first desktop application for creating music videos from mixed visual media, music and text.
+Aesthetic Studio is a local-first desktop application for creating music videos from mixed visual media, music and text.
 
 It is designed to combine:
 - Short randomized segments extracted from user-provided videos.
@@ -47,7 +47,7 @@ Create and activate a virtual environment, then install the development dependen
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev,gui]"
+python -m pip install -e ".[dev]"
 ```
 
 FFmpeg/FFprobe must be installed and available on PATH for video and audio metadata extraction and rendering. Image metadata extraction uses Pillow and does not require FFmpeg.
