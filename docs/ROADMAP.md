@@ -120,6 +120,10 @@ Milestones are ordered to validate the media/rendering foundation before investi
 
 M1.2 validation checks file availability, empty files, file-size changes and required metadata. It intentionally does not fully decode every media file. M1 is complete.
 
+### M3 implementation slices
+
+- **M3.1 - Music duration and soundtrack mapping:** implemented on `feat/music-duration-soundtrack`. Probes a selected audio file, defaults the sequence duration to its measured length, attaches a deterministic `AudioTrack`, and supports source trimming, volume and fade metadata. Actual audio rendering, looping and source-video audio muting remain part of the rendering milestone.
+
 ### M2 implementation slices
 
 - **M2.1 - Timeline domain models and serialization:** implemented on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
