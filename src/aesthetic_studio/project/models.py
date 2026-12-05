@@ -84,7 +84,7 @@ class TimelineItem:
         _validate_number(self.start_seconds, "start_seconds", minimum=0)
         _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
         _validate_number(self.source_in_seconds, "source_in_seconds", minimum=0)
-        if self.fit_mode not in {"cover", "contain", "stretch"}:
+        if not isinstance(self.fit_mode, str) or self.fit_mode not in {"cover", "contain", "stretch"}:
             raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
         if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
             raise TimelineValidationError("Image timeline items cannot have a source in-point.")
@@ -273,7 +273,7 @@ class Timeline:
         source = Path(path).expanduser()
         try:
             payload = json.loads(source.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise TimelineFileError(f"Could not load timeline from {source}: {exc}") from exc
         return cls.from_dict(payload)
 
