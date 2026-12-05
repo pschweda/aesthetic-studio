@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import tempfile
 import uuid
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
 TIMELINE_SCHEMA_VERSION = 1
@@ -13,6 +17,10 @@ TIMELINE_SCHEMA_VERSION = 1
 
 class TimelineValidationError(ValueError):
     """Raised when a timeline contains invalid or inconsistent data."""
+
+
+class TimelineFileError(RuntimeError):
+    """Raised when a timeline project file cannot be read or written."""
 
 
 class TimelineItemKind(StrEnum):
@@ -76,7 +84,8 @@ class TimelineItem:
         _validate_number(self.start_seconds, "start_seconds", minimum=0)
         _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
         _validate_number(self.source_in_seconds, "source_in_seconds", minimum=0)
-        _validate_non_empty_string(self.fit_mode, "fit_mode")
+        if self.fit_mode not in {"cover", "contain", "stretch"}:
+            raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
         if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
             raise TimelineValidationError("Image timeline items cannot have a source in-point.")
         if not isinstance(self.locked, bool):
@@ -149,7 +158,7 @@ class TextOverlay:
         _validate_number(self.opacity, "opacity", minimum=0, maximum=1)
         if self.font_family is not None:
             _validate_non_empty_string(self.font_family, "font_family")
-        if self.alignment not in {"left", "center", "right"}:
+        if not isinstance(self.alignment, str) or self.alignment not in {"left", "center", "right"}:
             raise TimelineValidationError("alignment must be 'left', 'center' or 'right'.")
 
     @property
@@ -179,7 +188,11 @@ class Timeline:
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise TimelineValidationError(f"{field_name} must be a positive integer.")
         _validate_number(self.frame_rate, "frame_rate", minimum=0, strict_minimum=True)
-        if isinstance(self.schema_version, bool) or self.schema_version != TIMELINE_SCHEMA_VERSION:
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+            or self.schema_version != TIMELINE_SCHEMA_VERSION
+        ):
             raise TimelineValidationError(
                 f"Unsupported timeline schema version: {self.schema_version!r}."
             )
@@ -225,13 +238,56 @@ class Timeline:
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
         }
 
+    def save(self, path: str | Path) -> None:
+        """Atomically save the project as a UTF-8 JSON file."""
+        destination = Path(path).expanduser().resolve()
+        temporary_path: str | None = None
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                newline="\\n",
+                dir=destination.parent,
+                prefix=f".{destination.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = temporary_file.name
+                json.dump(self.to_dict(), temporary_file, indent=2, ensure_ascii=False)
+                temporary_file.write("\\n")
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+            os.replace(temporary_path, destination)
+        except (OSError, TypeError, ValueError) as exc:
+            if temporary_path is not None:
+                try:
+                    Path(temporary_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise TimelineFileError(f"Could not save timeline to {destination}: {exc}") from exc
+
+    @classmethod
+    def load(cls, path: str | Path) -> Timeline:
+        """Load and validate a timeline project from a UTF-8 JSON file."""
+        source = Path(path).expanduser()
+        try:
+            payload = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise TimelineFileError(f"Could not load timeline from {source}: {exc}") from exc
+        return cls.from_dict(payload)
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Timeline:
         """Restore and validate a timeline from its JSON-compatible representation."""
         if not isinstance(data, dict):
             raise TimelineValidationError("Timeline data must be a JSON object.")
         version = data.get("schema_version")
-        if isinstance(version, bool) or version != TIMELINE_SCHEMA_VERSION:
+        if (
+            isinstance(version, bool)
+            or not isinstance(version, int)
+            or version != TIMELINE_SCHEMA_VERSION
+        ):
             raise TimelineValidationError(f"Unsupported timeline schema version: {version!r}.")
         settings = data.get("settings", {})
         if not isinstance(settings, dict):
