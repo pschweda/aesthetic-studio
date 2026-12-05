@@ -1,0 +1,232 @@
+"""Deterministic generation of mixed image/video timeline sequences."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+import uuid
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+
+class SequenceGenerationError(ValueError):
+    """Raised when a sequence cannot be generated from the supplied inputs."""
+
+
+@dataclass(frozen=True, slots=True)
+class SequenceSettings:
+    """Validated controls for generating a mixed-media visual sequence.
+
+    video_ratio is the target share of timeline duration occupied by video.
+    A seed of zero is a valid, reproducible seed; use another integer to create
+    a different deterministic sequence.
+    """
+
+    video_min_seconds: float = 0.5
+    video_max_seconds: float = 2.0
+    image_min_seconds: float = 2.0
+    image_max_seconds: float = 5.0
+    video_ratio: float = 0.5
+    no_repeat_window: int = 1
+    seed: int = 0
+    width: int = 1920
+    height: int = 1080
+    frame_rate: float = 30.0
+    fit_mode: str = "cover"
+    project_name: str = "Generated sequence"
+
+    def __post_init__(self) -> None:
+        for name in (
+            "video_min_seconds",
+            "video_max_seconds",
+            "image_min_seconds",
+            "image_max_seconds",
+            "frame_rate",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SequenceGenerationError(f"{name} must be a number.")
+            if not math.isfinite(value) or value <= 0:
+                raise SequenceGenerationError(f"{name} must be finite and greater than zero.")
+        if self.video_min_seconds > self.video_max_seconds:
+            raise SequenceGenerationError("video_min_seconds cannot exceed video_max_seconds.")
+        if self.image_min_seconds > self.image_max_seconds:
+            raise SequenceGenerationError("image_min_seconds cannot exceed image_max_seconds.")
+        if (
+            isinstance(self.video_ratio, bool)
+            or not isinstance(self.video_ratio, (int, float))
+            or not math.isfinite(self.video_ratio)
+            or not 0 <= self.video_ratio <= 1
+        ):
+            raise SequenceGenerationError("video_ratio must be between 0 and 1.")
+        if (
+            isinstance(self.no_repeat_window, bool)
+            or not isinstance(self.no_repeat_window, int)
+            or self.no_repeat_window < 0
+        ):
+            raise SequenceGenerationError("no_repeat_window must be a non-negative integer.")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int):
+            raise SequenceGenerationError("seed must be an integer.")
+        for name in ("width", "height"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise SequenceGenerationError(f"{name} must be a positive integer.")
+        if not isinstance(self.fit_mode, str) or self.fit_mode not in {
+            "cover",
+            "contain",
+            "stretch",
+        }:
+            raise SequenceGenerationError("fit_mode must be cover, contain or stretch.")
+        if not isinstance(self.project_name, str) or not self.project_name.strip():
+            raise SequenceGenerationError("project_name must be a non-empty string.")
+
+
+def _usable_assets(assets: Iterable[MediaAsset]) -> tuple[list[MediaAsset], list[MediaAsset]]:
+    images: list[MediaAsset] = []
+    videos: list[MediaAsset] = []
+    for asset in assets:
+        if not asset.enabled or not Path(asset.path).is_file():
+            continue
+        if asset.kind is MediaKind.IMAGE:
+            images.append(asset)
+        elif asset.kind is MediaKind.VIDEO:
+            duration = asset.duration_seconds
+            if (
+                isinstance(duration, (int, float))
+                and not isinstance(duration, bool)
+                and math.isfinite(duration)
+                and duration > 0
+            ):
+                videos.append(asset)
+    return images, videos
+
+
+def _choose_asset(
+    candidates: list[MediaAsset],
+    recent_ids: list[str],
+    rng: random.Random,
+    repeat_window: int,
+) -> MediaAsset:
+    available = candidates
+    if repeat_window:
+        excluded = set(recent_ids[-repeat_window:])
+        filtered = [asset for asset in candidates if asset.asset_id not in excluded]
+        if filtered:
+            available = filtered
+    return rng.choice(available)
+
+
+def generate_sequence(
+    assets: Iterable[MediaAsset],
+    target_duration_seconds: float,
+    settings: SequenceSettings | None = None,
+) -> Timeline:
+    """Create a reproducible timeline from enabled, existing image/video assets.
+
+    The target video ratio is measured by timeline duration, not item count.
+    The final item is shortened when needed so the visual sequence ends exactly
+    at the requested target duration. Video source in-points are always selected
+    from the valid range for the chosen segment.
+    """
+    settings = settings or SequenceSettings()
+    if (
+        isinstance(target_duration_seconds, bool)
+        or not isinstance(target_duration_seconds, (int, float))
+        or not math.isfinite(target_duration_seconds)
+        or target_duration_seconds <= 0
+    ):
+        raise SequenceGenerationError(
+            "target_duration_seconds must be finite and greater than zero."
+        )
+
+    images, videos = _usable_assets(assets)
+    if not images and not videos:
+        raise SequenceGenerationError(
+            "No enabled, existing image or usable video assets were found."
+        )
+
+    rng = random.Random(settings.seed)
+    items: list[TimelineItem] = []
+    recent_ids: list[str] = []
+    elapsed = 0.0
+    video_elapsed = 0.0
+    identity_payload = {
+        "seed": settings.seed,
+        "target_duration_seconds": target_duration_seconds,
+        "settings": asdict(settings),
+        "assets": sorted(
+            (asset.asset_id, asset.path, asset.kind.value, asset.duration_seconds)
+            for asset in (*images, *videos)
+        ),
+    }
+    identity = json.dumps(identity_payload, sort_keys=True, separators=(",", ":"))
+    project_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"aesthetic-studio:{identity}"))
+
+    while elapsed < target_duration_seconds:
+        remaining = target_duration_seconds - elapsed
+        if not images:
+            kind = MediaKind.VIDEO
+        elif not videos:
+            kind = MediaKind.IMAGE
+        elif settings.video_ratio <= 0:
+            kind = MediaKind.IMAGE
+        elif settings.video_ratio >= 1:
+            kind = MediaKind.VIDEO
+        else:
+            current_ratio = video_elapsed / elapsed if elapsed else settings.video_ratio
+            kind = MediaKind.VIDEO if current_ratio < settings.video_ratio else MediaKind.IMAGE
+
+        if kind is MediaKind.VIDEO:
+            asset = _choose_asset(videos, recent_ids, rng, settings.no_repeat_window)
+            source_duration = float(asset.duration_seconds)
+            upper = min(settings.video_max_seconds, source_duration)
+            lower = min(settings.video_min_seconds, upper)
+            segment_duration = min(rng.uniform(lower, upper), remaining)
+            max_in_point = max(0.0, source_duration - segment_duration)
+            source_in = rng.uniform(0.0, max_in_point) if max_in_point else 0.0
+            item_kind = TimelineItemKind.VIDEO
+        else:
+            asset = _choose_asset(images, recent_ids, rng, settings.no_repeat_window)
+            segment_duration = min(
+                rng.uniform(settings.image_min_seconds, settings.image_max_seconds),
+                remaining,
+            )
+            source_in = 0.0
+            item_kind = TimelineItemKind.IMAGE
+
+        item_id = str(
+            uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"{project_id}:item:{len(items)}:{asset.asset_id}",
+            )
+        )
+        items.append(
+            TimelineItem(
+                source_path=asset.path,
+                kind=item_kind,
+                asset_id=asset.asset_id,
+                start_seconds=elapsed,
+                duration_seconds=segment_duration,
+                source_in_seconds=source_in,
+                item_id=item_id,
+                fit_mode=settings.fit_mode,
+            )
+        )
+        recent_ids.append(asset.asset_id)
+        elapsed += segment_duration
+        if item_kind is TimelineItemKind.VIDEO:
+            video_elapsed += segment_duration
+
+    return Timeline(
+        name=settings.project_name,
+        width=settings.width,
+        height=settings.height,
+        frame_rate=settings.frame_rate,
+        items=items,
+        project_id=project_id,
+    )

@@ -7,70 +7,75 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from aesthetic_studio.generation import SequenceGenerationError, SequenceSettings, generate_sequence
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
 from aesthetic_studio.media.thumbnails import ThumbnailError, create_thumbnail
 from aesthetic_studio.media.validation import validate_assets
+from aesthetic_studio.project.models import TimelineFileError
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="aesthetic-studio",
-        description="Inspect and manage media assets for Aesthetic Studio.",
+        description="Inspect, manage and generate sequences from media assets.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
     scan_parser = commands.add_parser("scan", help="Scan a file or directory for media assets.")
     scan_parser.add_argument("path", help="File or directory to scan.")
     scan_parser.add_argument(
-        "--no-recursive",
-        action="store_true",
-        help="Only inspect files directly inside the supplied directory.",
+        "--no-recursive", action="store_true", help="Only inspect direct children."
     )
-    scan_parser.add_argument(
-        "--library",
-        default=".local/media-library.json",
-        help="Library JSON path (default: .local/media-library.json).",
-    )
+    scan_parser.add_argument("--library", default=".local/media-library.json")
     scan_parser.add_argument("--json", action="store_true", help="Print the result as JSON.")
 
     thumbnail_parser = commands.add_parser(
-        "thumbnails",
-        help="Generate preview thumbnails for image and video assets in the library.",
+        "thumbnails", help="Generate preview thumbnails for image and video assets."
     )
-    thumbnail_parser.add_argument(
-        "--library",
-        default=".local/media-library.json",
-        help="Library JSON path (default: .local/media-library.json).",
-    )
-    thumbnail_parser.add_argument(
-        "--output-dir",
-        default=".local/thumbnails",
-        help="Thumbnail output directory (default: .local/thumbnails).",
-    )
-    thumbnail_parser.add_argument(
-        "--size",
-        default="320x320",
-        help="Maximum thumbnail dimensions as WIDTHxHEIGHT (default: 320x320).",
-    )
-    thumbnail_parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Regenerate thumbnails even when a cached file already exists.",
-    )
-    thumbnail_parser.add_argument("--json", action="store_true", help="Print the result as JSON.")
+    thumbnail_parser.add_argument("--library", default=".local/media-library.json")
+    thumbnail_parser.add_argument("--output-dir", default=".local/thumbnails")
+    thumbnail_parser.add_argument("--size", default="320x320")
+    thumbnail_parser.add_argument("--force", action="store_true")
+    thumbnail_parser.add_argument("--json", action="store_true")
 
     validate_parser = commands.add_parser(
-        "validate",
-        help="Check library records against their source files.",
+        "validate", help="Check library records against source files."
     )
-    validate_parser.add_argument(
-        "--library",
-        default=".local/media-library.json",
-        help="Library JSON path (default: .local/media-library.json).",
+    validate_parser.add_argument("--library", default=".local/media-library.json")
+    validate_parser.add_argument("--json", action="store_true")
+
+    generate_parser = commands.add_parser(
+        "generate", help="Generate a mixed image/video timeline from the media library."
     )
-    validate_parser.add_argument("--json", action="store_true", help="Print the result as JSON.")
+    generate_parser.add_argument(
+        "--duration", type=float, required=True, help="Target duration in seconds."
+    )
+    generate_parser.add_argument("--library", default=".local/media-library.json")
+    generate_parser.add_argument("--output", default=".local/generated-sequence.json")
+    generate_parser.add_argument(
+        "--video-ratio",
+        type=float,
+        default=0.5,
+        help="Target video share by duration (0-1).",
+    )
+    generate_parser.add_argument("--video-min", type=float, default=0.5)
+    generate_parser.add_argument("--video-max", type=float, default=2.0)
+    generate_parser.add_argument("--image-min", type=float, default=2.0)
+    generate_parser.add_argument("--image-max", type=float, default=5.0)
+    generate_parser.add_argument("--no-repeat-window", type=int, default=1)
+    generate_parser.add_argument("--seed", type=int, default=0)
+    generate_parser.add_argument("--width", type=int, default=1920)
+    generate_parser.add_argument("--height", type=int, default=1080)
+    generate_parser.add_argument("--frame-rate", type=float, default=30.0)
+    generate_parser.add_argument(
+        "--fit-mode", choices=("cover", "contain", "stretch"), default="cover"
+    )
+    generate_parser.add_argument("--name", default="Generated sequence")
+    generate_parser.add_argument(
+        "--json", action="store_true", help="Print the generated timeline summary as JSON."
+    )
     return parser
 
 
@@ -97,22 +102,15 @@ def _run_scan(args: argparse.Namespace) -> int:
                 "error_count": len(result.errors),
             },
             "assets": [asset.to_dict() for asset in result.assets],
-            "errors": [
-                {"path": error.path, "message": error.message} for error in result.errors
-            ],
+            "errors": [{"path": error.path, "message": error.message} for error in result.errors],
         }
         print(json.dumps(payload, indent=2))
     else:
-        print(
-            f"Scanned {result.scanned_count} media asset(s); "
-            f"added {newly_added} new record(s)."
-        )
+        print(f"Scanned {result.scanned_count} media asset(s); added {newly_added} new record(s).")
         print(f"Library contains {len(library.assets)} asset(s): {args.library}")
         for asset in result.assets:
             dimensions = (
-                f", {asset.width}x{asset.height}"
-                if asset.width is not None and asset.height is not None
-                else ""
+                f", {asset.width}x{asset.height}" if asset.width and asset.height else ""
             )
             duration = (
                 f", {asset.duration_seconds:.2f}s"
@@ -124,7 +122,6 @@ def _run_scan(args: argparse.Namespace) -> int:
             print(f"ERROR: {error.path}: {error.message}")
         if result.errors:
             print(f"Completed with {len(result.errors)} error(s).")
-
     return 1 if result.errors else 0
 
 
@@ -134,7 +131,6 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
     except MediaLibraryError as exc:
         print(f"ERROR: {exc}")
         return 1
-
     try:
         dimensions = tuple(int(value) for value in args.size.lower().split("x"))
         if len(dimensions) != 2 or any(value <= 0 for value in dimensions):
@@ -149,12 +145,7 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
         if asset.kind not in (MediaKind.IMAGE, MediaKind.VIDEO):
             continue
         try:
-            thumbnail = create_thumbnail(
-                asset,
-                args.output_dir,
-                size=dimensions,
-                force=args.force,
-            )
+            thumbnail = create_thumbnail(asset, args.output_dir, size=dimensions, force=args.force)
         except (ThumbnailError, OSError, ValueError) as exc:
             errors.append({"asset_id": asset.asset_id, "path": asset.path, "message": str(exc)})
         else:
@@ -163,20 +154,15 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
             )
 
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "summary": {
-                        "eligible_count": len(generated) + len(errors),
-                        "generated_count": len(generated),
-                        "error_count": len(errors),
-                    },
-                    "thumbnails": generated,
-                    "errors": errors,
-                },
-                indent=2,
-            )
-        )
+        print(json.dumps({
+            "summary": {
+                "eligible_count": len(generated) + len(errors),
+                "generated_count": len(generated),
+                "error_count": len(errors),
+            },
+            "thumbnails": generated,
+            "errors": errors,
+        }, indent=2))
     else:
         print(
             f"Processed {len(generated) + len(errors)} visual asset(s): "
@@ -185,7 +171,6 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
         print(f"Thumbnail directory: {args.output_dir}")
         for error in errors:
             print(f"ERROR: {error['path']}: {error['message']}")
-
     return 1 if errors else 0
 
 
@@ -195,26 +180,19 @@ def _run_validate(args: argparse.Namespace) -> int:
     except MediaLibraryError as exc:
         print(f"ERROR: {exc}")
         return 1
-
     issues = validate_assets(list(library.assets.values()))
     error_count = sum(issue.severity == "error" for issue in issues)
     warning_count = sum(issue.severity == "warning" for issue in issues)
-
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "summary": {
-                        "asset_count": len(library.assets),
-                        "issue_count": len(issues),
-                        "error_count": error_count,
-                        "warning_count": warning_count,
-                    },
-                    "issues": [asdict(issue) for issue in issues],
-                },
-                indent=2,
-            )
-        )
+        print(json.dumps({
+            "summary": {
+                "asset_count": len(library.assets),
+                "issue_count": len(issues),
+                "error_count": error_count,
+                "warning_count": warning_count,
+            },
+            "issues": [asdict(issue) for issue in issues],
+        }, indent=2))
     else:
         print(
             f"Validated {len(library.assets)} asset(s): {error_count} error(s), "
@@ -222,22 +200,76 @@ def _run_validate(args: argparse.Namespace) -> int:
         )
         for issue in issues:
             print(f"{issue.severity.upper()} [{issue.code}] {issue.path}: {issue.message}")
-
     return 1 if error_count else 0
+
+
+def _run_generate(args: argparse.Namespace) -> int:
+    try:
+        library = _load_library(args.library)
+        settings = SequenceSettings(
+            video_min_seconds=args.video_min,
+            video_max_seconds=args.video_max,
+            image_min_seconds=args.image_min,
+            image_max_seconds=args.image_max,
+            video_ratio=args.video_ratio,
+            no_repeat_window=args.no_repeat_window,
+            seed=args.seed,
+            width=args.width,
+            height=args.height,
+            frame_rate=args.frame_rate,
+            fit_mode=args.fit_mode,
+            project_name=args.name,
+        )
+        timeline = generate_sequence(
+            library.assets.values(), args.duration, settings
+        )
+        timeline.save(args.output)
+    except (MediaLibraryError, SequenceGenerationError, TimelineFileError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    video_items = sum(item.kind.value == "video" for item in timeline.items)
+    image_items = len(timeline.items) - video_items
+    video_seconds = sum(
+        item.duration_seconds for item in timeline.items if item.kind.value == "video"
+    )
+    summary = {
+        "output": args.output,
+        "duration_seconds": timeline.duration_seconds,
+        "item_count": len(timeline.items),
+        "video_items": video_items,
+        "image_items": image_items,
+        "video_duration_seconds": video_seconds,
+        "video_ratio": video_seconds / timeline.duration_seconds,
+        "seed": settings.seed,
+        "project_id": timeline.project_id,
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(
+            f"Generated {len(timeline.items)} timeline item(s) "
+            f"({image_items} image, {video_items} video)."
+        )
+        print(f"Duration: {timeline.duration_seconds:.2f}s")
+        print(f"Video share: {summary['video_ratio']:.1%}")
+        print(f"Seed: {settings.seed}")
+        print(f"Saved project: {args.output}")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command-line application and return a process exit code."""
     parser = _build_parser()
     args = parser.parse_args(argv)
-
     if args.command == "scan":
         return _run_scan(args)
     if args.command == "thumbnails":
         return _run_thumbnails(args)
     if args.command == "validate":
         return _run_validate(args)
-
+    if args.command == "generate":
+        return _run_generate(args)
     parser.error("Unknown command.")
     return 2
 

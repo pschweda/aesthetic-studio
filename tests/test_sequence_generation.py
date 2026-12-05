@@ -1,0 +1,201 @@
+"""Tests for deterministic mixed-media sequence generation."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from aesthetic_studio.generation import (
+    SequenceGenerationError,
+    SequenceSettings,
+    generate_sequence,
+)
+from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.project.models import TimelineItemKind
+
+
+def make_asset(
+    path: Path,
+    *,
+    kind: MediaKind,
+    asset_id: str,
+    duration: float | None = None,
+    enabled: bool = True,
+) -> MediaAsset:
+    path.touch()
+    return MediaAsset(
+        asset_id=asset_id,
+        path=str(path),
+        kind=kind,
+        file_size_bytes=100,
+        duration_seconds=duration,
+        width=640,
+        height=360,
+        enabled=enabled,
+    )
+
+
+def make_assets(tmp_path: Path) -> list[MediaAsset]:
+    return [
+        make_asset(tmp_path / "image-a.jpg", kind=MediaKind.IMAGE, asset_id="image-a"),
+        make_asset(tmp_path / "image-b.jpg", kind=MediaKind.IMAGE, asset_id="image-b"),
+        make_asset(tmp_path / "video-a.mp4", kind=MediaKind.VIDEO, asset_id="video-a", duration=20),
+        make_asset(tmp_path / "video-b.mp4", kind=MediaKind.VIDEO, asset_id="video-b", duration=30),
+    ]
+
+
+def test_generation_is_deterministic_for_same_seed(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    settings = SequenceSettings(seed=42)
+    first = generate_sequence(assets, 30, settings)
+    second = generate_sequence(assets, 30, settings)
+
+    assert first.to_dict() == second.to_dict()
+
+
+def test_different_settings_produce_distinct_project_ids(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    first = generate_sequence(assets, 30, SequenceSettings(seed=42))
+    second = generate_sequence(assets, 30, SequenceSettings(seed=42, video_ratio=0.8))
+
+    assert first.project_id != second.project_id
+
+
+def test_generation_ends_exactly_at_target_duration(tmp_path: Path) -> None:
+    timeline = generate_sequence(make_assets(tmp_path), 17.25, SequenceSettings(seed=8))
+
+    assert timeline.duration_seconds == pytest.approx(17.25)
+    assert timeline.items[-1].end_seconds == pytest.approx(17.25)
+    assert all(
+        item.start_seconds == pytest.approx(
+            timeline.items[index - 1].end_seconds if index else 0
+        )
+        for index, item in enumerate(timeline.items)
+    )
+
+
+def test_video_source_in_points_are_within_valid_range(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    timeline = generate_sequence(assets, 60, SequenceSettings(seed=17))
+
+    for item in timeline.items:
+        if item.kind is TimelineItemKind.VIDEO:
+            source_duration = next(
+                asset.duration_seconds for asset in assets if asset.asset_id == item.asset_id
+            )
+            assert item.source_in_seconds >= 0
+            assert item.source_in_seconds + item.duration_seconds <= source_duration + 1e-9
+
+
+def test_video_ratio_is_approximately_duration_weighted(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    settings = SequenceSettings(
+        video_min_seconds=1,
+        video_max_seconds=1,
+        image_min_seconds=1,
+        image_max_seconds=1,
+        video_ratio=0.7,
+        seed=3,
+    )
+    timeline = generate_sequence(assets, 100, settings)
+    video_duration = sum(
+        item.duration_seconds for item in timeline.items if item.kind is TimelineItemKind.VIDEO
+    )
+
+    assert video_duration / timeline.duration_seconds == pytest.approx(0.7, abs=0.04)
+
+
+def test_no_repeat_window_avoids_reusing_previous_asset(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    timeline = generate_sequence(assets, 40, SequenceSettings(seed=2, no_repeat_window=1))
+
+    for index, item in enumerate(timeline.items):
+        if index:
+            assert item.asset_id != timeline.items[index - 1].asset_id
+
+
+def test_disabled_and_missing_assets_are_not_selected(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    disabled = make_asset(
+        tmp_path / "disabled.jpg",
+        kind=MediaKind.IMAGE,
+        asset_id="disabled",
+        enabled=False,
+    )
+    missing = MediaAsset(
+        asset_id="missing",
+        path=str(tmp_path / "missing.jpg"),
+        kind=MediaKind.IMAGE,
+        file_size_bytes=100,
+    )
+    timeline = generate_sequence([*assets, disabled, missing], 20, SequenceSettings())
+
+    selected = {item.asset_id for item in timeline.items}
+    assert "disabled" not in selected
+    assert "missing" not in selected
+
+
+def test_short_video_is_used_without_invalid_in_point(tmp_path: Path) -> None:
+    video = make_asset(
+        tmp_path / "short.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="short",
+        duration=0.2,
+    )
+    timeline = generate_sequence(
+        [video],
+        0.5,
+        SequenceSettings(video_min_seconds=0.5, video_max_seconds=2, video_ratio=1),
+    )
+
+    assert timeline.items[0].duration_seconds == pytest.approx(0.2)
+    assert timeline.items[0].source_in_seconds == 0
+
+
+def test_single_asset_can_repeat_when_repeat_window_exceeds_pool(tmp_path: Path) -> None:
+    image = make_asset(tmp_path / "only.jpg", kind=MediaKind.IMAGE, asset_id="only")
+    timeline = generate_sequence([image], 8, SequenceSettings(no_repeat_window=3))
+
+    assert len(timeline.items) > 1
+    assert {item.asset_id for item in timeline.items} == {"only"}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"video_min_seconds": 0},
+        {"video_min_seconds": 3, "video_max_seconds": 2},
+        {"image_min_seconds": 4, "image_max_seconds": 2},
+        {"video_ratio": -0.1},
+        {"video_ratio": 1.1},
+        {"no_repeat_window": -1},
+        {"seed": 1.5},
+        {"width": 0},
+    ],
+)
+def test_settings_reject_invalid_values(kwargs: dict) -> None:
+    with pytest.raises(SequenceGenerationError):
+        SequenceSettings(**kwargs)
+
+
+@pytest.mark.parametrize("duration", [0, -1, float("inf"), float("nan")])
+def test_generation_rejects_invalid_target_duration(tmp_path: Path, duration: float) -> None:
+    with pytest.raises(SequenceGenerationError, match="target_duration_seconds"):
+        generate_sequence(make_assets(tmp_path), duration)
+
+
+def test_generation_requires_at_least_one_usable_visual_asset(tmp_path: Path) -> None:
+    with pytest.raises(SequenceGenerationError, match="No enabled"):
+        generate_sequence([], 10)
+
+
+def test_generation_supports_image_only_and_video_only_libraries(tmp_path: Path) -> None:
+    image = make_asset(tmp_path / "only.jpg", kind=MediaKind.IMAGE, asset_id="image")
+    video = make_asset(tmp_path / "only.mp4", kind=MediaKind.VIDEO, asset_id="video", duration=10)
+
+    image_timeline = generate_sequence([image], 5)
+    video_timeline = generate_sequence([video], 5, SequenceSettings(video_ratio=1))
+
+    assert all(item.kind is TimelineItemKind.IMAGE for item in image_timeline.items)
+    assert all(item.kind is TimelineItemKind.VIDEO for item in video_timeline.items)
