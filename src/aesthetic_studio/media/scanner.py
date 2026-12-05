@@ -6,7 +6,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aesthetic_studio.media.models import MediaAsset
-from aesthetic_studio.media.probe import MediaProbeError, probe_media
+from aesthetic_studio.media.probe import (
+    MediaProbeError,
+    UnsupportedMediaFormatError,
+    probe_media,
+)
 
 
 @dataclass(slots=True)
@@ -61,12 +65,9 @@ def scan_media(
             continue
         try:
             asset = probe_media(candidate, ffprobe_path=ffprobe_path)
-        except MediaProbeError as exc:
-            # Unsupported extensions are expected in mixed folders and are not failures.
-            if str(exc).startswith("Unsupported media format:"):
-                continue
-            result.errors.append(ScanError(str(candidate), str(exc)))
-        except OSError as exc:
+        except UnsupportedMediaFormatError:
+            continue
+        except (MediaProbeError, OSError) as exc:
             result.errors.append(ScanError(str(candidate), str(exc)))
         else:
             result.assets.append(asset)
