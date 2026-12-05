@@ -70,7 +70,10 @@ class MediaLibrary:
             os.replace(temporary_path, destination)
         except (OSError, TypeError, ValueError) as exc:
             if temporary_path is not None:
-                Path(temporary_path).unlink(missing_ok=True)
+                try:
+                    Path(temporary_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
             raise MediaLibraryError(f"Could not save media library to {destination}: {exc}") from exc
 
     @classmethod
@@ -84,7 +87,11 @@ class MediaLibrary:
             if not isinstance(payload, dict):
                 raise MediaLibraryError("Media library root must be a JSON object.")
             version = payload.get("schema_version")
-            if version != LIBRARY_SCHEMA_VERSION:
+            if (
+                not isinstance(version, int)
+                or isinstance(version, bool)
+                or version != LIBRARY_SCHEMA_VERSION
+            ):
                 raise MediaLibraryError(
                     f"Unsupported media library schema version: {version!r}."
                 )
