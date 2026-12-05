@@ -19,7 +19,7 @@ dist/
 # IDE / editor
 .vscode/
 .idea/
-. positron/
+.positron/
 
 # Local environment and secrets
 .env
