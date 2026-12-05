@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -190,3 +189,51 @@ def test_rejects_invalid_timeout(tmp_path: Path) -> None:
             ffmpeg_path="ffmpeg",
             timeout_seconds=0,
         )
+
+
+
+def test_overwrite_replaces_existing_file_only_after_successful_validation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "existing.mp4"
+    output.write_bytes(b"old valid render")
+
+    def fake_run(arguments, **kwargs):
+        temporary_output = Path(arguments[-1])
+        assert temporary_output != output
+        temporary_output.write_bytes(b"new valid render")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    result = render_timeline(
+        timeline, output, ffmpeg_path="ffmpeg", overwrite=True
+    )
+
+    assert Path(result.output_path).read_bytes() == b"new valid render"
+
+
+def test_failed_overwrite_preserves_previous_output(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "existing.mp4"
+    output.write_bytes(b"old valid render")
+
+    def fake_run(arguments, **kwargs):
+        Path(arguments[-1]).write_bytes(b"partial new render")
+        return subprocess.CompletedProcess(
+            arguments, 1, stdout="", stderr="encoder failed"
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    with pytest.raises(FFmpegRenderError, match="encoder failed"):
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg", overwrite=True)
+
+    assert output.read_bytes() == b"old valid render"
