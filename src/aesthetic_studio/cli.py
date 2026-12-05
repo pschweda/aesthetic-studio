@@ -25,7 +25,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     scan_parser = commands.add_parser("scan", help="Scan a file or directory for media assets.")
     scan_parser.add_argument("path", help="File or directory to scan.")
-    scan_parser.add_argument("--no-recursive", action="store_true", help="Only inspect direct children.")
+    scan_parser.add_argument(
+        "--no-recursive", action="store_true", help="Only inspect direct children."
+    )
     scan_parser.add_argument("--library", default=".local/media-library.json")
     scan_parser.add_argument("--json", action="store_true", help="Print the result as JSON.")
 
@@ -38,7 +40,9 @@ def _build_parser() -> argparse.ArgumentParser:
     thumbnail_parser.add_argument("--force", action="store_true")
     thumbnail_parser.add_argument("--json", action="store_true")
 
-    validate_parser = commands.add_parser("validate", help="Check library records against source files.")
+    validate_parser = commands.add_parser(
+        "validate", help="Check library records against source files."
+    )
     validate_parser.add_argument("--library", default=".local/media-library.json")
     validate_parser.add_argument("--json", action="store_true")
 
