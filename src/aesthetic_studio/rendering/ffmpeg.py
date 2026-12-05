@@ -109,12 +109,12 @@ def build_ffmpeg_command(
         )
 
     destination = Path(output_path).expanduser().resolve()
-    if destination.suffix.lower() != ".mp4":
-        raise FFmpegRenderError("The output file must use the .mp4 extension.")
     if any(Path(item.source_path).expanduser().resolve() == destination for item in timeline.items):
         raise FFmpegRenderError("The output path must not overwrite a visual source file.")
     if soundtrack and Path(soundtrack.source_path).expanduser().resolve() == destination:
         raise FFmpegRenderError("The output path must not overwrite the soundtrack source.")
+    if destination.suffix.lower() != ".mp4":
+        raise FFmpegRenderError("The output file must use the .mp4 extension.")
 
     arguments = [str(executable), "-hide_banner", "-y"]
     for item in timeline.items:
