@@ -83,7 +83,11 @@ def create_soundtrack_track(
         ("fade_in_seconds", fade_in_seconds),
         ("fade_out_seconds", fade_out_seconds),
     ):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+        ):
             raise MusicIntegrationError(f"{name} must be a finite number.")
     if not 0 <= volume <= 1:
         raise MusicIntegrationError("volume must be between 0 and 1.")
