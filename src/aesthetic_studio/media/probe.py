@@ -24,6 +24,10 @@ class MediaProbeError(RuntimeError):
     """Raised when a source file cannot be inspected."""
 
 
+class UnsupportedMediaFormatError(MediaProbeError):
+    """Raised when a file extension is outside the supported media formats."""
+
+
 def identify_media_kind(path: Path) -> MediaKind:
     """Identify a supported media kind from the file extension."""
     suffix = path.suffix.lower()
@@ -33,7 +37,9 @@ def identify_media_kind(path: Path) -> MediaKind:
         return MediaKind.VIDEO
     if suffix in AUDIO_EXTENSIONS:
         return MediaKind.AUDIO
-    raise MediaProbeError(f"Unsupported media format: {suffix or '[no extension]'}")
+    raise UnsupportedMediaFormatError(
+        f"Unsupported media format: {suffix or '[no extension]'}"
+    )
 
 
 def _asset_id(path: Path) -> str:
@@ -44,6 +50,14 @@ def _asset_id(path: Path) -> str:
 def _parse_positive_float(value: Any) -> float | None:
     try:
         parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _parse_positive_int(value: Any) -> int | None:
+    try:
+        parsed = int(value)
     except (TypeError, ValueError):
         return None
     return parsed if parsed > 0 else None
@@ -114,12 +128,14 @@ def _probe_image(path: Path) -> dict[str, Any]:
             orientation = image.getexif().get(274)
             if orientation in (5, 6, 7, 8):
                 width, height = height, width
+            image_mode = image.mode
+            format_name = image.format
             image.verify()
             return {
                 "width": width,
                 "height": height,
-                "image_mode": image.mode,
-                "format_name": image.format,
+                "image_mode": image_mode,
+                "format_name": format_name,
             }
     except (OSError, UnidentifiedImageError, ValueError) as exc:
         raise MediaProbeError(f"Could not read image {path.name}: {exc}") from exc
@@ -171,6 +187,8 @@ def probe_media(path: str | Path, ffprobe_path: str | None = None) -> MediaAsset
         ),
         video_codec=primary_video.get("codec_name"),
         audio_codec=primary_audio.get("codec_name"),
+        audio_sample_rate=_parse_positive_int(primary_audio.get("sample_rate")),
+        audio_channels=_parse_positive_int(primary_audio.get("channels")),
         format_name=format_data.get("format_name"),
         has_audio=bool(audio_streams),
     )
