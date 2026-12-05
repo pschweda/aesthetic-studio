@@ -7,6 +7,11 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from aesthetic_studio.audio import (
+    MusicIntegrationError,
+    create_soundtrack_track,
+    load_music_asset,
+)
 from aesthetic_studio.generation import SequenceGenerationError, SequenceSettings, generate_sequence
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
@@ -50,8 +55,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "generate", help="Generate a mixed image/video timeline from the media library."
     )
     generate_parser.add_argument(
-        "--duration", type=float, required=True, help="Target duration in seconds."
+        "--duration",
+        type=float,
+        help="Target duration in seconds; defaults to the soundtrack duration.",
     )
+    generate_parser.add_argument(
+        "--audio", help="Music file to attach as the soundtrack and use for target duration."
+    )
+    generate_parser.add_argument("--audio-volume", type=float, default=1.0)
+    generate_parser.add_argument("--audio-fade-in", type=float, default=0.0)
+    generate_parser.add_argument("--audio-fade-out", type=float, default=0.0)
     generate_parser.add_argument("--library", default=".local/media-library.json")
     generate_parser.add_argument("--output", default=".local/generated-sequence.json")
     generate_parser.add_argument(
@@ -205,6 +218,26 @@ def _run_validate(args: argparse.Namespace) -> int:
 
 def _run_generate(args: argparse.Namespace) -> int:
     try:
+        if args.audio:
+            music_asset = load_music_asset(args.audio)
+            target_duration = (
+                music_asset.duration_seconds if args.duration is None else args.duration
+            )
+            soundtrack = create_soundtrack_track(
+                music_asset,
+                duration_seconds=target_duration,
+                volume=args.audio_volume,
+                fade_in_seconds=args.audio_fade_in,
+                fade_out_seconds=args.audio_fade_out,
+            )
+        else:
+            if args.duration is None:
+                raise MusicIntegrationError(
+                    "Provide --audio to use its duration, or specify --duration explicitly."
+                )
+            target_duration = args.duration
+            soundtrack = None
+
         library = _load_library(args.library)
         settings = SequenceSettings(
             video_min_seconds=args.video_min,
@@ -220,11 +253,16 @@ def _run_generate(args: argparse.Namespace) -> int:
             fit_mode=args.fit_mode,
             project_name=args.name,
         )
-        timeline = generate_sequence(
-            library.assets.values(), args.duration, settings
-        )
+        timeline = generate_sequence(library.assets.values(), target_duration, settings)
+        if soundtrack is not None:
+            timeline.audio_tracks.append(soundtrack)
         timeline.save(args.output)
-    except (MediaLibraryError, SequenceGenerationError, TimelineFileError) as exc:
+    except (
+        MediaLibraryError,
+        MusicIntegrationError,
+        SequenceGenerationError,
+        TimelineFileError,
+    ) as exc:
         print(f"ERROR: {exc}")
         return 1
 
@@ -243,6 +281,8 @@ def _run_generate(args: argparse.Namespace) -> int:
         "video_ratio": video_seconds / timeline.duration_seconds,
         "seed": settings.seed,
         "project_id": timeline.project_id,
+        "soundtrack": soundtrack.source_path if soundtrack else None,
+        "soundtrack_duration_seconds": soundtrack.duration_seconds if soundtrack else None,
     }
     if args.json:
         print(json.dumps(summary, indent=2))
