@@ -10,6 +10,7 @@ from aesthetic_studio.project.models import (
     AudioTrack,
     TextOverlay,
     Timeline,
+    TimelineFileError,
     TimelineItem,
     TimelineItemKind,
     TimelineValidationError,
@@ -174,3 +175,24 @@ def test_timeline_from_dict_rejects_unknown_schema_version() -> None:
 
 def test_empty_timeline_has_zero_duration() -> None:
     assert Timeline().duration_seconds == 0
+
+
+
+def test_timeline_saves_and_loads_project_file(tmp_path) -> None:
+    timeline = make_timeline()
+    project_path = tmp_path / "projects" / "night-drive.json"
+
+    timeline.save(project_path)
+    restored = Timeline.load(project_path)
+
+    assert restored == timeline
+    assert project_path.is_file()
+    assert project_path.read_text(encoding="utf-8").endswith("\n")
+
+
+def test_timeline_load_reports_invalid_json_file(tmp_path) -> None:
+    project_path = tmp_path / "broken.json"
+    project_path.write_text("{not-json", encoding="utf-8")
+
+    with pytest.raises(TimelineFileError, match="Could not load timeline"):
+        Timeline.load(project_path)
