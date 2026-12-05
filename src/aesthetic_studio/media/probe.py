@@ -129,19 +129,24 @@ def _probe_image(path: Path) -> dict[str, Any]:
     try:
         with Image.open(path) as image:
             width, height = image.size
-            orientation = image.getexif().get(274)
-            if orientation in (5, 6, 7, 8):
-                width, height = height, width
             image_mode = image.mode
             format_name = image.format
             image.verify()
-            return {
-                "width": width,
-                "height": height,
-                "image_mode": image_mode,
-                "format_name": format_name,
-            }
-    except (OSError, UnidentifiedImageError, ValueError) as exc:
+
+        # Verification may close the underlying file handle, so read EXIF from a
+        # fresh image instance rather than accessing it before verify().
+        with Image.open(path) as image:
+            orientation = image.getexif().get(274)
+
+        if orientation in (5, 6, 7, 8):
+            width, height = height, width
+        return {
+            "width": width,
+            "height": height,
+            "image_mode": image_mode,
+            "format_name": format_name,
+        }
+    except (OSError, UnidentifiedImageError, ValueError, SyntaxError) as exc:
         raise MediaProbeError(f"Could not read image {path.name}: {exc}") from exc
 
 
