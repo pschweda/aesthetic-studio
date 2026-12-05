@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: media ingestion (M1).** The first implementation slice can inspect image, video and audio files, normalize their metadata and persist discovered assets in a local JSON library. Thumbnail generation, preview proxies and the sequence generator are not implemented yet.
+**Implementation stage: M1 media ingestion and library foundation.** The application can scan image, video and audio files, persist normalized metadata, generate JPEG preview thumbnails for images/videos, and validate library records against their source files. Sequence generation and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -32,7 +32,7 @@ Start here:
 
 - Python 3.11+
 - FFmpeg / FFprobe for media probing and rendering
-- Pillow for image handling
+- Pillow for image handling and image thumbnails
 - PySide6 for the desktop interface
 - pytest and Ruff for development quality
 - Optional librosa for audio analysis and optional Whisper-based transcription
@@ -50,7 +50,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-FFmpeg/FFprobe must be installed and available on PATH for video and audio metadata extraction and rendering. Image metadata extraction uses Pillow and does not require FFmpeg.
+FFmpeg/FFprobe must be installed and available on PATH for video/audio metadata extraction, video thumbnails and rendering. Image metadata extraction and image thumbnails use Pillow and do not require FFmpeg.
 
 Run the test suite:
 
@@ -86,6 +86,33 @@ Supported initial formats:
 - Audio: AAC, FLAC, M4A, MP3, OGG, Opus and WAV.
 
 Unsupported file types are ignored. Supported files that cannot be read are reported without stopping the rest of the scan.
+
+## Generate media thumbnails
+
+Generate cached JPEG thumbnails for all image and video assets in the library:
+
+```powershell
+aesthetic-studio thumbnails
+```
+
+Thumbnails are stored in `.local/thumbnails`, separate from the original media. The default maximum dimensions are 320x320 pixels; aspect ratio is preserved. Existing non-empty thumbnails are reused. To regenerate them:
+
+```powershell
+aesthetic-studio thumbnails --size 480x480 --force
+```
+
+Audio assets are skipped because they do not have visual thumbnails. Use `--library`, `--output-dir` and `--json` to customize the library, cache location and output.
+
+## Validate the media library
+
+Check that source files still exist and that basic stored metadata is consistent:
+
+```powershell
+aesthetic-studio validate
+aesthetic-studio validate --json
+```
+
+Missing or empty source files are errors. Changed file sizes and missing metadata are warnings. This is a lightweight check; it does not fully decode every media file or replace FFprobe/Pillow probing.
 
 ## Repository policy
 
