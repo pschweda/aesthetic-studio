@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import uuid
@@ -44,7 +45,7 @@ def identify_media_kind(path: Path) -> MediaKind:
 
 def _asset_id(path: Path) -> str:
     """Create a stable ID for a file at its current absolute path."""
-    return str(uuid.uuid5(_MEDIA_NAMESPACE, str(path.resolve()).casefold()))
+    return str(uuid.uuid5(_MEDIA_NAMESPACE, os.path.normcase(str(path.resolve()))))
 
 
 def _parse_positive_float(value: Any) -> float | None:
@@ -116,9 +117,12 @@ def _probe_with_ffprobe(path: Path, ffprobe_path: str | None) -> dict[str, Any]:
         raise MediaProbeError(f"FFprobe could not read {path.name}: {detail}")
 
     try:
-        return json.loads(completed.stdout)
+        payload = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise MediaProbeError(f"FFprobe returned invalid metadata for {path.name}.") from exc
+    if not isinstance(payload, dict):
+        raise MediaProbeError(f"FFprobe returned an unexpected metadata structure for {path.name}.")
+    return payload
 
 
 def _probe_image(path: Path) -> dict[str, Any]:
@@ -163,6 +167,10 @@ def probe_media(path: str | Path, ffprobe_path: str | None = None) -> MediaAsset
     probe_data = _probe_with_ffprobe(source, ffprobe_path)
     streams = probe_data.get("streams", [])
     format_data = probe_data.get("format", {})
+    if not isinstance(streams, list) or not all(isinstance(item, dict) for item in streams):
+        raise MediaProbeError(f"FFprobe returned invalid stream metadata for {source.name}.")
+    if not isinstance(format_data, dict):
+        raise MediaProbeError(f"FFprobe returned invalid format metadata for {source.name}.")
     video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
     audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
     primary_video = video_streams[0] if video_streams else {}
