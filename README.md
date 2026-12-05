@@ -1,6 +1,6 @@
 # Aesthetic Studio
 
-Aesthetic Studio is a planned local-first desktop application for creating music videos from mixed visual media, music and text.
+Aesthetic Studio is a local-first desktop application for creating music videos from mixed visual media, music and text.
 
 It is designed to combine:
 - Short randomized segments extracted from user-provided videos.
@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Planning and foundation stage.** The repository currently contains the initial package scaffold, architecture notes and product roadmap. The media pipeline and desktop interface have not yet been implemented.
+**Implementation stage: M1 media ingestion and library foundation.** The application can scan image, video and audio files, persist normalized metadata, generate JPEG preview thumbnails for images/videos, and validate library records against their source files. Sequence generation and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -32,7 +32,7 @@ Start here:
 
 - Python 3.11+
 - FFmpeg / FFprobe for media probing and rendering
-- Pillow for image handling
+- Pillow for image handling and image thumbnails
 - PySide6 for the desktop interface
 - pytest and Ruff for development quality
 - Optional librosa for audio analysis and optional Whisper-based transcription
@@ -47,10 +47,10 @@ Create and activate a virtual environment, then install the development dependen
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev,gui]"
+python -m pip install -e ".[dev]"
 ```
 
-FFmpeg and FFprobe must also be installed and available on PATH before media-processing features can run.
+FFmpeg/FFprobe must be installed and available on PATH for video/audio metadata extraction, video thumbnails and rendering. Image metadata extraction and image thumbnails use Pillow and do not require FFmpeg.
 
 Run the test suite:
 
@@ -64,7 +64,55 @@ Run lint checks:
 ruff check .
 ```
 
-The CLI entry point is scaffolded but intentionally not functional until the first implementation milestone.
+## Scan a media folder
+
+After installing the project in editable mode, scan a folder recursively:
+
+```powershell
+aesthetic-studio scan "D:\Media\Aesthetic"
+```
+
+By default, discovered asset records are saved to `.local/media-library.json`. This file is local application data and is ignored by Git.
+
+To choose another library path or receive machine-readable output:
+
+```powershell
+aesthetic-studio scan "D:\Media\Aesthetic" --library ".local/my-library.json" --json
+```
+
+Supported initial formats:
+- Images: BMP, JPEG, PNG, TIFF and WebP.
+- Video: AVI, M4V, MKV, MOV, MP4, MPEG and WebM.
+- Audio: AAC, FLAC, M4A, MP3, OGG, Opus and WAV.
+
+Unsupported file types are ignored. Supported files that cannot be read are reported without stopping the rest of the scan.
+
+## Generate media thumbnails
+
+Generate cached JPEG thumbnails for all image and video assets in the library:
+
+```powershell
+aesthetic-studio thumbnails
+```
+
+Thumbnails are stored in `.local/thumbnails`, separate from the original media. The default maximum dimensions are 320x320 pixels; aspect ratio is preserved. Existing non-empty thumbnails are reused. To regenerate them:
+
+```powershell
+aesthetic-studio thumbnails --size 480x480 --force
+```
+
+Audio assets are skipped because they do not have visual thumbnails. Use `--library`, `--output-dir` and `--json` to customize the library, cache location and output.
+
+## Validate the media library
+
+Check that source files still exist and that basic stored metadata is consistent:
+
+```powershell
+aesthetic-studio validate
+aesthetic-studio validate --json
+```
+
+Missing or empty source files are errors. Changed file sizes and missing metadata are warnings. This is a lightweight check; it does not fully decode every media file or replace FFprobe/Pillow probing.
 
 ## Repository policy
 

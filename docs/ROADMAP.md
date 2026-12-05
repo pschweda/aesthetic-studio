@@ -103,7 +103,7 @@ Milestones are ordered to validate the media/rendering foundation before investi
 | Milestone | Scope | Exit criteria |
 |---|---|---|
 | M0 - Project foundation | Repository, package layout, coding standards, tests, architecture and roadmap | Clean install instructions, documented architecture and passing baseline checks |
-| M1 - Media ingestion | Video/image/audio metadata, validation, thumbnails and library records | Mixed media can be scanned and represented consistently |
+| M1 - Media ingestion | Video/image/audio metadata, validation, thumbnails and persistent library records | Mixed media can be scanned, validated and represented consistently |
 | M2 - Sequence engine | Random video in-points, still-image durations, media ratios, repeat controls and deterministic seeds | A reproducible mixed-media timeline can be generated from test assets |
 | M3 - Audio integration | Music import, duration matching, source-audio muting and soundtrack mapping | Timeline duration follows the selected track and audio mapping is testable |
 | M4 - Rendering MVP | FFmpeg-based rendering, basic cuts/fades, crop/fit policies and MP4 export | A complete music-backed video can be rendered from a generated timeline |
@@ -112,6 +112,13 @@ Milestones are ordered to validate the media/rendering foundation before investi
 | M7 - Visual polish | Image motion, visual effects, transitions and reusable presets | Users can create and reuse a coherent visual style |
 | M8 - Review and editing | Preview, clip locking, replacement, partial regeneration and timeline controls | Users can refine output without regenerating the entire project |
 | M9 - Optimization and distribution | Performance, error handling, packaging, documentation and export profiles | Reliable installable desktop build and documented release process |
+
+### M1 implementation slices
+
+- **M1.1 - Metadata and library foundation:** implemented on `feat/media-ingestion`. Includes normalized image/video/audio metadata, recursive scanning, stable asset IDs, JSON library persistence and a basic scan CLI.
+- **M1.2 - Preview assets and validation:** implemented on `feat/media-previews-validation`. Includes cached image/video JPEG thumbnails, a CLI thumbnail workflow, lightweight source-file validation and JSON output for automation.
+
+M1.2 validation checks file availability, empty files, file-size changes and required metadata. It intentionally does not fully decode every media file. M1 is complete once M1.1 and M1.2 are merged and the integrated test suite passes.
 
 ## 4. Initial MVP boundary
 
