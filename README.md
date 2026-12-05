@@ -13,11 +13,12 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: M1 media ingestion and library foundation.** The application can scan image, video and audio files, persist normalized metadata, generate JPEG preview thumbnails for images/videos, and validate library records against their source files. Sequence generation and the desktop interface are not implemented yet.
+**Implementation stage: M2.1 timeline domain foundation.** The application can scan image, video and audio files, persist normalized metadata, generate JPEG preview thumbnails, validate library records, and represent a video project as a validated, versioned timeline with JSON file persistence. Automatic sequence generation, rendering and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
 - [Architecture overview](docs/ARCHITECTURE.md)
+- [Timeline project format](docs/TIMELINE_FORMAT.md)
 
 ## Planned workflow
 
