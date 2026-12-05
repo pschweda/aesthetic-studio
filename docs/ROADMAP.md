@@ -120,6 +120,14 @@ Milestones are ordered to validate the media/rendering foundation before investi
 
 M1.2 validation checks file availability, empty files, file-size changes and required metadata. It intentionally does not fully decode every media file. M1 is complete once M1.1 and M1.2 are merged and the integrated test suite passes.
 
+### M2 implementation slices
+
+- **M2.1 - Timeline domain models and serialization:** in progress on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
+- **M2.2 - Sequence generation:** planned. Build a deterministic generator that creates visual timeline items from enabled library assets.
+- **M2.3 - Generation constraints:** planned. Add independent image/video duration ranges, target media ratios and repetition controls.
+- **M2.4 - Video source selection:** planned. Add valid randomized video in-points and reproducible seed handling.
+- **M2.5 - Sequence inspection:** planned. Add timeline validation and a CLI representation for reviewing generated sequences.
+
 ## 4. Initial MVP boundary
 
 The first end-to-end MVP should be deliberately narrow:
