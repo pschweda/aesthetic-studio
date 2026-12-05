@@ -1,0 +1,86 @@
+# Timeline project format
+
+Aesthetic Studio stores the editable composition as a versioned JSON document. The project file describes source references and timeline decisions; it does not contain copies of the media files.
+
+## Python API
+
+The initial domain API is available from `aesthetic_studio.project`:
+
+- `Timeline`: project identity, output dimensions, frame rate and timeline elements.
+- `TimelineItem`: one image or video source placed at a timeline position.
+- `AudioTrack`: a soundtrack segment with source trim, volume and fades.
+- `TextOverlay`: timed text with normalized position and basic typography.
+- `TimelineValidationError`: invalid or unsupported timeline data.
+- `TimelineFileError`: project file read/write failure.
+
+A project can be created, saved and reopened:
+
+```python
+from aesthetic_studio.project import Timeline, TimelineItem, TimelineItemKind
+
+timeline = Timeline(
+    name="Night Drive",
+    width=1920,
+    height=1080,
+    items=[
+        TimelineItem(
+            source_path="E:/Aesthetic/material/clip.mp4",
+            kind=TimelineItemKind.VIDEO,
+            start_seconds=0.0,
+            duration_seconds=1.5,
+            source_in_seconds=3.0,
+        )
+    ],
+)
+
+timeline.save(".local/projects/night-drive.json")
+reopened = Timeline.load(".local/projects/night-drive.json")
+```
+
+## Document structure
+
+The root document contains a schema version, stable project ID, name, output settings, visual items, audio tracks and text overlays.
+
+```json
+{
+  "schema_version": 1,
+  "project_id": "project-uuid",
+  "name": "Night Drive",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "frame_rate": 30.0
+  },
+  "items": [
+    {
+      "source_path": "media/clip.mp4",
+      "kind": "video",
+      "start_seconds": 0.0,
+      "duration_seconds": 1.5,
+      "asset_id": null,
+      "source_in_seconds": 3.0,
+      "item_id": "item-uuid",
+      "locked": false,
+      "fit_mode": "cover"
+    }
+  ],
+  "audio_tracks": [],
+  "text_overlays": []
+}
+```
+
+## Timing and validation rules
+
+- All timeline times are expressed in seconds.
+- Timeline start positions and source in-points must be zero or greater.
+- Timeline item, audio track and text overlay durations must be greater than zero.
+- Image items cannot specify a source in-point; video items can.
+- Audio volume and text opacity use normalized values from 0.0 to 1.0.
+- Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right.
+- Text alignment is `left`, `center` or `right`.
+- Image fit mode is `cover`, `contain` or `stretch`.
+- Element IDs must be unique within a timeline.
+- The derived timeline duration is the latest end time of any visual, audio or text element.
+- The initial schema version is 1. Unsupported schema versions are rejected rather than silently interpreted.
+
+Source paths are stored as supplied. Relative paths are allowed, but path resolution and project portability policies will be handled in a later project-management slice. The timeline model does not probe media or guarantee that a referenced source file exists; those checks belong to the media validation and future project validation layers.

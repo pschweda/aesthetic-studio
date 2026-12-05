@@ -31,7 +31,7 @@ Do not make MoviePy a core dependency by default. FFmpeg is the primary media en
 - `text`: title/overlay models, subtitle/lyric data and timing.
 - `rendering`: render-plan compilation, FFmpeg command construction, job execution and export validation.
 - `gui`: PySide6 windows, widgets, view models/controllers and user interaction.
-- `project`: project settings, serialization, schema versioning and paths (to be introduced as implementation requires).
+- `project`: validated project/timeline domain models, JSON serialization, schema versioning and project-file persistence.
 
 Avoid circular imports. Lower-level domain modules should not depend on the GUI.
 
@@ -49,7 +49,7 @@ A normalized record describing a source asset, including:
 
 ### TimelineItem
 
-A visual item placed on the output timeline:
+Implemented in `aesthetic_studio.project.models`. A visual item placed on the output timeline:
 - Source asset ID/path.
 - Output start and duration.
 - For video: source in-point and source duration.
@@ -60,11 +60,11 @@ A visual item placed on the output timeline:
 
 ### AudioTrack
 
-The selected soundtrack, timeline start, trim/fade settings and output audio configuration.
+The selected soundtrack, timeline start, source trim, volume and fade settings.
 
 ### TextOverlay / SubtitleCue
 
-Text content, timing, style and positioning. Subtitle cues should support line-level timing initially and optional word-level timing later.
+Text content, timing, style and normalized frame positioning. The initial `TextOverlay` model supports line-level timed text; dedicated subtitle cues and word-level timing can be added later.
 
 ### Project / RenderPlan
 
