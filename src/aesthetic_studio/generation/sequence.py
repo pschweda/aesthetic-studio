@@ -6,9 +6,9 @@ import json
 import math
 import random
 import uuid
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable
 
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
@@ -76,7 +76,11 @@ class SequenceSettings:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise SequenceGenerationError(f"{name} must be a positive integer.")
-        if not isinstance(self.fit_mode, str) or self.fit_mode not in {"cover", "contain", "stretch"}:
+        if not isinstance(self.fit_mode, str) or self.fit_mode not in {
+            "cover",
+            "contain",
+            "stretch",
+        }:
             raise SequenceGenerationError("fit_mode must be cover, contain or stretch.")
         if not isinstance(self.project_name, str) or not self.project_name.strip():
             raise SequenceGenerationError("project_name must be a non-empty string.")
@@ -136,11 +140,15 @@ def generate_sequence(
         or not math.isfinite(target_duration_seconds)
         or target_duration_seconds <= 0
     ):
-        raise SequenceGenerationError("target_duration_seconds must be finite and greater than zero.")
+        raise SequenceGenerationError(
+            "target_duration_seconds must be finite and greater than zero."
+        )
 
     images, videos = _usable_assets(assets)
     if not images and not videos:
-        raise SequenceGenerationError("No enabled, existing image or usable video assets were found.")
+        raise SequenceGenerationError(
+            "No enabled, existing image or usable video assets were found."
+        )
 
     rng = random.Random(settings.seed)
     items: list[TimelineItem] = []
