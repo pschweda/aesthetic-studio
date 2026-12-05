@@ -1,0 +1,66 @@
+"""Normalized domain models for imported media assets."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+
+class MediaKind(StrEnum):
+    """Supported media categories understood by the ingestion layer."""
+
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"
+
+
+@dataclass(slots=True)
+class MediaAsset:
+    """Metadata record for one source file.
+
+    Paths always point to the original source. The ingestion layer never modifies
+    imported files; derived thumbnails and proxies are stored separately.
+    """
+
+    asset_id: str
+    path: str
+    kind: MediaKind
+    file_size_bytes: int
+    duration_seconds: float | None = None
+    width: int | None = None
+    height: int | None = None
+    frame_rate: float | None = None
+    video_codec: str | None = None
+    audio_codec: str | None = None
+    format_name: str | None = None
+    image_mode: str | None = None
+    has_audio: bool = False
+    tags: list[str] = field(default_factory=list)
+    enabled: bool = True
+
+    @property
+    def filename(self) -> str:
+        """Return the source file name."""
+        return Path(self.path).name
+
+    @property
+    def aspect_ratio(self) -> float | None:
+        """Return width divided by height when visual dimensions are available."""
+        if self.width is None or self.height in (None, 0):
+            return None
+        return self.width / self.height
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible representation."""
+        result = asdict(self)
+        result["kind"] = self.kind.value
+        return result
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> MediaAsset:
+        """Restore an asset from its JSON-compatible representation."""
+        values = dict(data)
+        values["kind"] = MediaKind(values["kind"])
+        return cls(**values)
