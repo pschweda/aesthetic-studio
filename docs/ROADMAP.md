@@ -118,15 +118,14 @@ Milestones are ordered to validate the media/rendering foundation before investi
 - **M1.1 - Metadata and library foundation:** implemented on `feat/media-ingestion`. Includes normalized image/video/audio metadata, recursive scanning, stable asset IDs, JSON library persistence and a basic scan CLI.
 - **M1.2 - Preview assets and validation:** implemented on `feat/media-previews-validation`. Includes cached image/video JPEG thumbnails, a CLI thumbnail workflow, lightweight source-file validation and JSON output for automation.
 
-M1.2 validation checks file availability, empty files, file-size changes and required metadata. It intentionally does not fully decode every media file. M1 is complete once M1.1 and M1.2 are merged and the integrated test suite passes.
+M1.2 validation checks file availability, empty files, file-size changes and required metadata. It intentionally does not fully decode every media file. M1 is complete.
 
 ### M2 implementation slices
 
-- **M2.1 - Timeline domain models and serialization:** in progress on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
-- **M2.2 - Sequence generation:** planned. Build a deterministic generator that creates visual timeline items from enabled library assets.
-- **M2.3 - Generation constraints:** planned. Add independent image/video duration ranges, target media ratios and repetition controls.
-- **M2.4 - Video source selection:** planned. Add valid randomized video in-points and reproducible seed handling.
-- **M2.5 - Sequence inspection:** planned. Add timeline validation and a CLI representation for reviewing generated sequences.
+- **M2.1 - Timeline domain models and serialization:** implemented on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
+- **M2.2 - Sequence generation:** implemented on `feat/sequence-generation`. Generates a reproducible mixed-media timeline from enabled, existing library assets; supports target video share, separate image/video duration ranges, no-repeat windows, valid randomized video in-points and exact target-duration trimming.
+- **M2.3 - Generation constraints and refinement:** planned. Add richer weighting/selection policies, reuse caps and user-configurable generation profiles.
+- **M2.4 - Sequence inspection and editing:** planned. Add timeline inspection, clip locking/replacement and selected-range regeneration.
 
 ## 4. Initial MVP boundary
 
@@ -145,7 +144,7 @@ Text, transcription, advanced effects, stock-media integrations and a sophistica
 ## 5. Engineering principles
 
 - Modular boundaries: media ingestion, sequence generation, audio, text, rendering and GUI should remain independently testable.
-- Timeline-first design: generation should produce a serializable timeline/project description; rendering should consume that description rather than make random decisions itself.
+- Timeline-first design: generation should produce a serializable project/timeline representation; rendering should consume it rather than make random decisions itself.
 - Determinism: random generation must accept and record a seed.
 - Non-destructive workflow: source files are never modified.
 - Explicit configuration: durations, media ratios, output settings and effects should be represented in validated project settings.
@@ -163,4 +162,4 @@ Text, transcription, advanced effects, stock-media integrations and a sophistica
 - Advanced semantic scene understanding or automatic aesthetic scoring.
 - Cloud rendering, collaboration or account-based services.
 
-These may be reconsidered after the local desktop workflow is proven.
+These may be reconsidered after the local desktop workflow is proven reliable.
