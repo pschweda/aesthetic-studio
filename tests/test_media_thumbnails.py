@@ -57,7 +57,7 @@ def test_existing_thumbnail_is_reused_unless_forced(tmp_path: Path) -> None:
     Image.new("RGB", (100, 100)).save(source)
     output_dir = tmp_path / "thumbnails"
     output_dir.mkdir()
-    existing = output_dir / "image-asset-1.jpg"
+    existing = output_dir / "image-asset-1_320x320.jpg"
     existing.write_bytes(b"existing")
 
     output = create_thumbnail(_image_asset(source), output_dir)
