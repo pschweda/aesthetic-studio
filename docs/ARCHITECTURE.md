@@ -81,7 +81,7 @@ Implemented in `aesthetic_studio.generation.sequence`:
 6. Trim the final item to meet the exact target duration.
 7. Derive stable project and item identifiers from the seed so the same inputs/settings produce the same serialized timeline.
 
-The generator creates timeline data only. It does not decode, transform or render source media, and it does not yet attach a soundtrack.
+The generator creates visual timeline data only. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping and actual FFmpeg soundtrack rendering are not implemented yet.
 
 ## 6. Rendering pipeline
 
