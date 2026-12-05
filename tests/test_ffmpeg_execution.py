@@ -1,0 +1,192 @@
+"""Tests for FFmpeg process execution and rendered-output validation."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.rendering import FFmpegRenderError, render_timeline
+
+
+def make_timeline(tmp_path: Path) -> Timeline:
+    source = tmp_path / "source.jpg"
+    source.touch()
+    item = TimelineItem(
+        source_path=str(source),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+    )
+    return Timeline(width=640, height=360, frame_rate=25, items=[item])
+
+
+def make_probe_asset(path: Path, *, duration: float = 2, audio: bool = False) -> MediaAsset:
+    return MediaAsset(
+        asset_id="rendered",
+        path=str(path),
+        kind=MediaKind.VIDEO,
+        file_size_bytes=128,
+        duration_seconds=duration,
+        width=640,
+        height=360,
+        video_codec="h264",
+        audio_codec="aac" if audio else None,
+        has_audio=audio,
+    )
+
+
+def test_executes_ffmpeg_and_returns_verified_result(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "renders" / "result.mp4"
+    captured = {}
+
+    def fake_run(arguments, **kwargs):
+        captured["arguments"] = arguments
+        captured["kwargs"] = kwargs
+        Path(arguments[-1]).write_bytes(b"rendered mp4")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    result = render_timeline(
+        timeline, output, ffmpeg_path="ffmpeg.exe", ffprobe_path="ffprobe.exe"
+    )
+
+    assert result.output_path == str(output.resolve())
+    assert result.duration_seconds == 2
+    assert result.file_size_bytes == len(b"rendered mp4")
+    assert result.width == 640
+    assert result.height == 360
+    assert result.has_audio is False
+    assert Path(result.output_path).is_file()
+    assert captured["arguments"][0] == "ffmpeg.exe"
+    assert captured["kwargs"]["check"] is False
+    assert captured["kwargs"]["capture_output"] is True
+    assert captured["kwargs"]["text"] is True
+    assert captured["kwargs"]["timeout"] is None
+
+
+def test_includes_soundtrack_and_validates_audio_stream(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+    audio = tmp_path / "song.mp3"
+    audio.touch()
+    from aesthetic_studio.project.models import AudioTrack
+
+    timeline.audio_tracks.append(
+        AudioTrack(source_path=str(audio), start_seconds=0, duration_seconds=2)
+    )
+
+    def fake_run(arguments, **kwargs):
+        Path(arguments[-1]).write_bytes(b"rendered")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path), audio=True),
+    )
+
+    result = render_timeline(timeline, tmp_path / "with-audio.mp4", ffmpeg_path="ffmpeg")
+
+    assert result.has_audio is True
+
+
+def test_reports_ffmpeg_failure_and_removes_partial_output(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "failed.mp4"
+
+    def fake_run(arguments, **kwargs):
+        Path(arguments[-1]).write_bytes(b"partial")
+        return subprocess.CompletedProcess(
+            arguments, 1, stdout="", stderr="synthetic encoder failure"
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    with pytest.raises(FFmpegRenderError, match="synthetic encoder failure"):
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg")
+
+    assert not output.exists()
+
+
+def test_reports_process_start_failure(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+    monkeypatch.setattr(
+        "subprocess.run", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("not found"))
+    )
+
+    with pytest.raises(FFmpegRenderError, match="Could not start FFmpeg"):
+        render_timeline(timeline, tmp_path / "failed.mp4", ffmpeg_path="ffmpeg")
+
+
+def test_reports_timeout_and_removes_partial_output(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+
+    def fake_run(arguments, **kwargs):
+        Path(arguments[-1]).write_bytes(b"partial")
+        raise subprocess.TimeoutExpired(arguments, timeout=1)
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    with pytest.raises(FFmpegRenderError, match="timed out after 1 seconds"):
+        render_timeline(
+            timeline,
+            tmp_path / "timeout.mp4",
+            ffmpeg_path="ffmpeg",
+            timeout_seconds=1,
+        )
+
+
+def test_rejects_existing_output_without_overwrite(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "existing.mp4"
+    output.write_bytes(b"keep me")
+    monkeypatch.setattr(
+        "subprocess.run", lambda *args, **kwargs: pytest.fail("FFmpeg must not run")
+    )
+
+    with pytest.raises(FFmpegRenderError, match="already exists"):
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg")
+
+    assert output.read_bytes() == b"keep me"
+
+
+def test_rejects_invalid_probe_output_and_removes_it(tmp_path: Path, monkeypatch) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "invalid.mp4"
+
+    def fake_run(arguments, **kwargs):
+        Path(arguments[-1]).write_bytes(b"not a valid video")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path), duration=8),
+    )
+
+    with pytest.raises(FFmpegRenderError, match="duration differs"):
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg")
+
+    assert not output.exists()
+
+
+def test_rejects_invalid_timeout(tmp_path: Path) -> None:
+    with pytest.raises(FFmpegRenderError, match="positive finite"):
+        render_timeline(
+            make_timeline(tmp_path),
+            tmp_path / "invalid.mp4",
+            ffmpeg_path="ffmpeg",
+            timeout_seconds=0,
+        )
