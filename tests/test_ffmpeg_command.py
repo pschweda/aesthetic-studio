@@ -1,0 +1,230 @@
+"""Tests for FFmpeg command construction and render-boundary validation."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from aesthetic_studio.project.models import (
+    AudioTrack,
+    TextOverlay,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
+from aesthetic_studio.rendering import (
+    FFmpegRenderError,
+    build_ffmpeg_command,
+)
+
+
+def make_image(path: Path) -> TimelineItem:
+    path.touch()
+    return TimelineItem(
+        source_path=str(path),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+        fit_mode="cover",
+    )
+
+
+def make_video(path: Path, *, start: float = 0, source_in: float = 3) -> TimelineItem:
+    path.touch()
+    return TimelineItem(
+        source_path=str(path),
+        kind=TimelineItemKind.VIDEO,
+        start_seconds=start,
+        duration_seconds=2,
+        source_in_seconds=source_in,
+        fit_mode="contain",
+    )
+
+
+def test_builds_silent_image_command_with_cover_normalization(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg.exe")
+    timeline = Timeline(width=1280, height=720, frame_rate=25, items=[image])
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert command.arguments[0] == "ffmpeg.exe"
+    assert command.duration_seconds == 2
+    assert "scale=1280:720:force_original_aspect_ratio=increase" in command.filter_complex
+    assert "crop=1280:720" in command.filter_complex
+    assert "concat=n=1:v=1:a=0[vout]" in command.filter_complex
+    assert "-an" in command.arguments
+    assert "-map" in command.arguments
+    assert "[aout]" not in command.arguments
+    assert command.arguments[-1] == str((tmp_path / "render.mp4").resolve())
+
+
+def test_builds_video_command_with_source_in_point_and_contain_fit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    video = make_video(tmp_path / "clip.mp4", source_in=7.25)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    timeline = Timeline(width=1920, height=1080, items=[video])
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    args = list(command.arguments)
+    input_index = args.index("-i")
+    assert args[input_index - 4 : input_index] == ["-ss", "7.25", "-t", "2"]
+    assert "force_original_aspect_ratio=decrease" in command.filter_complex
+    assert "pad=1920:1080" in command.filter_complex
+
+
+def test_builds_mixed_sequence_in_timeline_order(tmp_path: Path, monkeypatch) -> None:
+    image_path = tmp_path / "still.jpg"
+    video_path = tmp_path / "clip.mp4"
+    image = make_image(image_path)
+    video = make_video(video_path, start=2)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    timeline = Timeline(items=[image, video])
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert command.filter_complex.index("[0:v]") < command.filter_complex.index("[1:v]")
+    assert "concat=n=2:v=1:a=0[vout]" in command.filter_complex
+    assert command.duration_seconds == 4
+
+
+def test_builds_soundtrack_filter_with_volume_and_fades(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    audio_path = tmp_path / "song.mp3"
+    audio_path.touch()
+    soundtrack = AudioTrack(
+        source_path=str(audio_path),
+        start_seconds=0,
+        duration_seconds=2,
+        volume=0.75,
+        fade_in_seconds=0.25,
+        fade_out_seconds=0.5,
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    timeline = Timeline(items=[image], audio_tracks=[soundtrack])
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert "[1:a]atrim=duration=2" in command.filter_complex
+    assert "volume=0.75" in command.filter_complex
+    assert "afade=t=in:st=0:d=0.25" in command.filter_complex
+    assert "afade=t=out:st=1.5:d=0.5" in command.filter_complex
+    assert "-map" in command.arguments
+    assert "[aout]" in command.arguments
+    assert "-an" not in command.arguments
+    assert "libx264" in command.arguments
+    assert "aac" in command.arguments
+
+
+def test_builds_stretch_fit_filter(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.fit_mode = "stretch"
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "scale=1920:1080" in command.filter_complex
+    assert "force_original_aspect_ratio" not in command.filter_complex
+
+
+def test_rejects_empty_visual_timeline() -> None:
+    with pytest.raises(FFmpegRenderError, match="without visual items"):
+        build_ffmpeg_command(Timeline(), "render.mp4", ffmpeg_path="ffmpeg")
+
+
+def test_rejects_non_contiguous_visual_timeline(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.start_seconds = 1
+
+    with pytest.raises(FFmpegRenderError, match="contiguous"):
+        build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4", ffmpeg_path="ffmpeg")
+
+
+def test_rejects_missing_visual_source(tmp_path: Path) -> None:
+    item = TimelineItem(
+        source_path=str(tmp_path / "missing.jpg"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=1,
+    )
+
+    with pytest.raises(FFmpegRenderError, match="Visual source file does not exist"):
+        build_ffmpeg_command(Timeline(items=[item]), tmp_path / "render.mp4", ffmpeg_path="ffmpeg")
+
+
+def test_rejects_missing_ffmpeg_executable(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: None)
+
+    with pytest.raises(FFmpegRenderError, match="FFmpeg was not found"):
+        build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+
+def test_rejects_non_mp4_output(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+
+    with pytest.raises(FFmpegRenderError, match="\.mp4"):
+        build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mov", ffmpeg_path="ffmpeg")
+
+
+def test_rejects_output_overwriting_source(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+
+    with pytest.raises(FFmpegRenderError, match="overwrite a visual source"):
+        build_ffmpeg_command(Timeline(items=[image]), image.source_path, ffmpeg_path="ffmpeg")
+
+
+def test_rejects_text_overlays_until_overlay_renderer_exists(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    overlay = TextOverlay(text="Title", start_seconds=0, duration_seconds=1)
+
+    with pytest.raises(FFmpegRenderError, match="Text overlays are not supported"):
+        build_ffmpeg_command(
+            Timeline(items=[image], text_overlays=[overlay]),
+            tmp_path / "render.mp4",
+            ffmpeg_path="ffmpeg",
+        )
+
+
+def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    first_path = tmp_path / "one.mp3"
+    second_path = tmp_path / "two.mp3"
+    first_path.touch()
+    second_path.touch()
+    tracks = [
+        AudioTrack(source_path=str(path), start_seconds=0, duration_seconds=2)
+        for path in (first_path, second_path)
+    ]
+
+    with pytest.raises(FFmpegRenderError, match="Only one soundtrack"):
+        build_ffmpeg_command(
+            Timeline(items=[image], audio_tracks=tracks),
+            tmp_path / "render.mp4",
+            ffmpeg_path="ffmpeg",
+        )
+
+
+def test_rejects_soundtrack_duration_mismatch(tmp_path: Path) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    audio_path = tmp_path / "song.mp3"
+    audio_path.touch()
+    soundtrack = AudioTrack(
+        source_path=str(audio_path),
+        start_seconds=0,
+        duration_seconds=1,
+    )
+
+    with pytest.raises(FFmpegRenderError, match="must match"):
+        build_ffmpeg_command(
+            Timeline(items=[image], audio_tracks=[soundtrack]),
+            tmp_path / "render.mp4",
+            ffmpeg_path="ffmpeg",
+        )
