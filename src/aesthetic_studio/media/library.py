@@ -50,9 +50,9 @@ class MediaLibrary:
     def save(self, path: str | Path) -> None:
         """Atomically save the library to a JSON file."""
         destination = Path(path).expanduser().resolve()
-        destination.parent.mkdir(parents=True, exist_ok=True)
         temporary_path: str | None = None
         try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",
