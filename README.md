@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Planning and foundation stage.** The repository currently contains the initial package scaffold, architecture notes and product roadmap. The media pipeline and desktop interface have not yet been implemented.
+**Implementation stage: media ingestion (M1).** The first implementation slice can inspect image, video and audio files, normalize their metadata and persist discovered assets in a local JSON library. Thumbnail generation, preview proxies and the sequence generator are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -50,7 +50,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev,gui]"
 ```
 
-FFmpeg and FFprobe must also be installed and available on PATH before media-processing features can run.
+FFmpeg/FFprobe must be installed and available on PATH for video and audio metadata extraction and rendering. Image metadata extraction uses Pillow and does not require FFmpeg.
 
 Run the test suite:
 
@@ -64,7 +64,28 @@ Run lint checks:
 ruff check .
 ```
 
-The CLI entry point is scaffolded but intentionally not functional until the first implementation milestone.
+## Scan a media folder
+
+After installing the project in editable mode, scan a folder recursively:
+
+```powershell
+aesthetic-studio scan "D:\Media\Aesthetic"
+```
+
+By default, discovered asset records are saved to `.local/media-library.json`. This file is local application data and is ignored by Git.
+
+To choose another library path or receive machine-readable output:
+
+```powershell
+aesthetic-studio scan "D:\Media\Aesthetic" --library ".local/my-library.json" --json
+```
+
+Supported initial formats:
+- Images: BMP, JPEG, PNG, TIFF and WebP.
+- Video: AVI, M4V, MKV, MOV, MP4, MPEG and WebM.
+- Audio: AAC, FLAC, M4A, MP3, OGG, Opus and WAV.
+
+Unsupported file types are ignored. Supported files that cannot be read are reported without stopping the rest of the scan.
 
 ## Repository policy
 
