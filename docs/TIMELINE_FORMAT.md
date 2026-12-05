@@ -64,7 +64,18 @@ The root document contains a schema version, stable project ID, name, output set
       "fit_mode": "cover"
     }
   ],
-  "audio_tracks": [],
+  "audio_tracks": [
+    {
+      "source_path": "audio/night-drive.mp3",
+      "start_seconds": 0.0,
+      "duration_seconds": 180.0,
+      "source_in_seconds": 0.0,
+      "track_id": "audio-track-uuid",
+      "volume": 1.0,
+      "fade_in_seconds": 0.0,
+      "fade_out_seconds": 0.0
+    }
+  ],
   "text_overlays": []
 }
 ```
@@ -76,6 +87,8 @@ The root document contains a schema version, stable project ID, name, output set
 - Timeline item, audio track and text overlay durations must be greater than zero.
 - Image items cannot specify a source in-point; video items can.
 - Audio volume and text opacity use normalized values from 0.0 to 1.0.
+- Audio fades must be non-negative and their combined duration cannot exceed the audio track duration.
+- A soundtrack track references its original source file; a shorter timeline duration trims the source from its in-point. The initial CLI does not loop music when the target duration exceeds the source duration.
 - Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right.
 - Text alignment is `left`, `center` or `right`.
 - Image fit mode is `cover`, `contain` or `stretch`.
