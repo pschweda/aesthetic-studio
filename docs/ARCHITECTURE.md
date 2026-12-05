@@ -1,0 +1,103 @@
+# Architecture
+
+## 1. Architectural direction
+
+Aesthetic Studio should be a local-first Python desktop application with a timeline-centric rendering pipeline.
+
+The application should separate decisions about *what appears and when* from the technical process of *rendering those decisions*. The sequence generator creates a serializable project/timeline representation; the renderer consumes it and produces the final media file.
+
+## 2. Proposed technology choices
+
+| Concern | Initial choice | Notes |
+|---|---|---|
+| Runtime | Python 3.11+ | Use a supported, reproducible Python environment |
+| Desktop GUI | PySide6 | Build after the core pipeline is validated |
+| Media probing | FFprobe | Read metadata without decoding entire files |
+| Video/audio rendering | FFmpeg invoked as a subprocess | Prefer explicit command construction and logged stderr |
+| Image handling | Pillow | Metadata, thumbnails and image preparation |
+| Data/configuration | JSON initially | Version project files; introduce a schema library if complexity warrants it |
+| Tests | pytest | Unit and integration tests with small fixtures |
+| Quality | Ruff | Formatting/linting; add type checking as the codebase matures |
+| Audio analysis | Optional librosa | Not required for the initial generator |
+| Speech recognition | Optional Whisper implementation | Isolated behind a transcription interface |
+
+Do not make MoviePy a core dependency by default. FFmpeg is the primary media engine; Python should orchestrate jobs, validate inputs and build render plans.
+
+## 3. Package boundaries
+
+- `media`: asset models, import/scanning, metadata probing, thumbnails and library operations.
+- `generation`: random selection, duration policies, repetition constraints and timeline construction.
+- `audio`: music metadata, soundtrack configuration and optional analysis/transcription adapters.
+- `text`: title/overlay models, subtitle/lyric data and timing.
+- `rendering`: render-plan compilation, FFmpeg command construction, job execution and export validation.
+- `gui`: PySide6 windows, widgets, view models/controllers and user interaction.
+- `project`: project settings, serialization, schema versioning and paths (to be introduced as implementation requires).
+
+Avoid circular imports. Lower-level domain modules should not depend on the GUI.
+
+## 4. Core domain concepts
+
+### MediaAsset
+
+A normalized record describing a source asset, including:
+- Stable asset ID and source path.
+- Media kind (video, still image, animated image, audio).
+- Duration when applicable.
+- Width, height, frame rate and other relevant metadata when applicable.
+- Optional tags, collection membership and enabled/disabled state.
+- Optional thumbnail/proxy locations.
+
+### TimelineItem
+
+A visual item placed on the output timeline:
+- Source asset ID/path.
+- Output start and duration.
+- For video: source in-point and source duration.
+- For still images: image transform/motion settings.
+- Crop/fit and positioning policy.
+- Transition/effect references.
+- Lock state and provenance (including generator seed/selection metadata where useful).
+
+### AudioTrack
+
+The selected soundtrack, timeline start, trim/fade settings and output audio configuration.
+
+### TextOverlay / SubtitleCue
+
+Text content, timing, style and positioning. Subtitle cues should support line-level timing initially and optional word-level timing later.
+
+### Project / RenderPlan
+
+A versioned, serializable description of output settings, assets, timeline items, audio, text and render configuration. The render plan should be validated before FFmpeg is invoked.
+
+## 5. Rendering pipeline
+
+1. Validate project settings and source paths.
+2. Resolve asset metadata and timeline references.
+3. Build a deterministic render plan.
+4. Prepare video segments and image frames/motion sequences.
+5. Normalize visual streams to output dimensions and frame rate.
+6. Apply transitions and text overlays.
+7. Map the selected soundtrack and disable source audio unless explicitly requested.
+8. Encode the final output.
+9. Validate output existence, duration, streams and basic metadata.
+10. Report progress, logs and actionable errors to the caller/GUI.
+
+Long-running rendering should eventually run outside the GUI thread, with cancellation and progress reporting.
+
+## 6. Repository and data policy
+
+- Keep application source, tests, docs and small configuration examples in Git.
+- Do not commit personal media libraries, licensed stock assets, large generated renders, caches, thumbnails or local project data.
+- Use ignored local directories for temporary artifacts and generated output.
+- Never overwrite source assets.
+- Treat external FFmpeg/FFprobe executables as runtime dependencies and provide clear installation/version diagnostics.
+
+## 7. Testing strategy
+
+- Unit-test metadata normalization, duration selection, valid video in-points, media ratios, repeat avoidance and timeline duration calculations.
+- Verify deterministic output for a fixed random seed.
+- Test project serialization and validation.
+- Test FFmpeg command construction independently from process execution.
+- Add small integration tests using generated test media where practical.
+- Keep speech-recognition and optional audio-analysis tests isolated so their absence does not break the core test suite.

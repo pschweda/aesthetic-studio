@@ -1,0 +1,61 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# IDE / editor
+.vscode/
+.idea/
+.positron/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Application-local data
+.local/
+.cache/
+cache/
+thumbnails/
+proxies/
+temp/
+tmp/
+
+# User media, project files and generated renders
+media/
+media-library/
+projects-local/
+renders/
+exports/
+artifacts/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.flac
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
