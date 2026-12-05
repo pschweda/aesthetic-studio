@@ -1,0 +1,151 @@
+# Product Roadmap
+
+## 1. Product vision
+
+Aesthetic Studio is a local-first desktop application for producing music-led visual videos from a personal library of mixed media. It should reduce repetitive editing work while retaining enough control to make the output intentional and aesthetically coherent.
+
+The initial target user is a music creator who wants reusable visual backdrops for instrumental and vocal releases, long-form YouTube videos and vertical short-form content.
+
+### Core workflow
+
+1. Import source videos, photographs, illustrations and supported animated images into a media library.
+2. Organize assets into collections and optional mood/theme categories.
+3. Import a music track.
+4. Configure a visual generation profile: media mix, segment durations, repetition rules, transitions, aspect ratio and output quality.
+5. Generate a sequence/timeline automatically.
+6. Review the result, regenerate selected sections, lock preferred clips or make manual adjustments.
+7. Add title cards, text overlays and/or synchronized lyrics.
+8. Render the final video with the selected music track and export preset.
+
+## 2. Agreed functional scope
+
+### A. Media library and asset management
+
+- Import individual files and folders.
+- Support common video formats through FFmpeg/FFprobe.
+- Support still images such as JPEG, PNG and WebP; consider GIF and other animated formats as a later extension.
+- Extract metadata such as duration, dimensions, frame rate, codec and file size where applicable.
+- Generate thumbnails and lightweight preview proxies.
+- Enable/disable assets for generation and organize them into named collections.
+- Support optional tags such as nature, urban, nostalgic, dreamy, night, warm, calm or energetic.
+- Keep original media in user-managed locations; do not commit source media or generated renders to Git.
+
+### B. Mixed-media sequence generation
+
+- Treat video clips and still images as visual assets in one sequencing system.
+- For videos, select both a source asset and a random valid in-point, then extract a configurable duration.
+- Support configurable minimum and maximum video segment durations; the initial example discussed was approximately 0.5–2 seconds.
+- Give still images their own configurable display-duration range, independent of video segment duration.
+- Configure the image/video proportion (for example 80/20, 50/50 or 20/80) or use unconstrained random selection.
+- Avoid excessive immediate repetition, with configurable no-repeat windows and reuse limits.
+- Use a reproducible random seed so a generated sequence can be recreated.
+- Allow users to lock selected sequence items and regenerate the rest.
+- Support full-project or selected-range regeneration.
+- Match the generated sequence to the imported music duration, with explicit handling of the final partial segment.
+
+### C. Image motion and visual treatment
+
+- Allow still images to remain static or receive subtle motion.
+- Initial motion options: Ken Burns-style zoom, horizontal/vertical pan and subtle rotation.
+- Keep parallax as a later, more advanced effect requiring layered depth information.
+- Normalize media to the chosen output frame using configurable crop, fit/letterbox and positioning policies.
+- Optional visual treatments may include color adjustments, blur, grain and light-leak overlays.
+- Effects must be individually configurable and disabled by default unless a preset enables them.
+
+### D. Transitions and visual continuity
+
+- Support hard cuts and fades/crossfades.
+- Keep transition duration configurable and prevent transitions from unintentionally changing the requested total runtime.
+- Later, explore palette/mood-aware sequencing to reduce jarring visual changes.
+- Optional mood collections and asset tags should influence selection without making results deterministic or overly repetitive.
+
+### E. Music and audio
+
+- Import common audio files such as WAV and MP3.
+- Read duration and basic metadata; use the music duration as the default target video duration.
+- Mute or discard source-video audio by default.
+- Use the imported music as the final soundtrack.
+- Preserve sensible audio quality and provide configurable output audio settings.
+- Audio waveform display and beat/onset analysis are potential later enhancements, not prerequisites for the first working generator.
+
+### F. Text, titles and subtitles
+
+- Add editable text overlays such as artist name, track title, release information and short quotes.
+- Support multiple text layers with configurable content, timing, position, font, size, color, opacity, alignment, letter spacing, shadow/outline and background treatment.
+- Support simple animations such as fade in/out and typewriter effects.
+- Provide subtitle/lyric display modes, including line-by-line and word-by-word presentation.
+- Offer two lyric workflows:
+  1. Import or paste user-provided lyrics and synchronize/correct their timing.
+  2. Optionally transcribe vocals from the mixed music track using a speech-recognition model such as Whisper.
+- Treat automatic transcription as an assistive draft: singing, rap, effects, backing vocals and instrumental interference can reduce accuracy. Provide a correction/review step before final rendering.
+- Keep transcription dependencies optional and isolate them from the core application.
+
+### G. Preview, editing and export
+
+- Provide a preview of the generated sequence before final rendering.
+- Allow users to lock, replace, reorder or regenerate individual items or selected ranges.
+- Provide a basic timeline view; a full nonlinear video editor is not required for the initial release.
+- Initial target formats: 16:9 YouTube and 9:16 vertical video, with custom dimensions as a later/general capability.
+- Initial target resolutions: 1080p, with higher resolutions such as 1440p/4K subject to source quality and performance.
+- Configure frame rate, codec, quality/bitrate and output location.
+- Export a standard MP4 deliverable with the selected soundtrack.
+
+### H. Optional media discovery
+
+- Consider future integrations with stock-media providers (for example Pexels or Pixabay) to help users expand their libraries.
+- This is not part of the initial implementation. Any integration must comply with provider API terms, attribution rules and asset-specific licensing.
+- The application must not imply that arbitrary online images or videos are cleared for commercial use.
+
+## 3. Proposed development milestones
+
+Milestones are ordered to validate the media/rendering foundation before investing heavily in the GUI.
+
+| Milestone | Scope | Exit criteria |
+|---|---|---|
+| M0 - Project foundation | Repository, package layout, coding standards, tests, architecture and roadmap | Clean install instructions, documented architecture and passing baseline checks |
+| M1 - Media ingestion | Video/image/audio metadata, validation, thumbnails and library records | Mixed media can be scanned and represented consistently |
+| M2 - Sequence engine | Random video in-points, still-image durations, media ratios, repeat controls and deterministic seeds | A reproducible mixed-media timeline can be generated from test assets |
+| M3 - Audio integration | Music import, duration matching, source-audio muting and soundtrack mapping | Timeline duration follows the selected track and audio mapping is testable |
+| M4 - Rendering MVP | FFmpeg-based rendering, basic cuts/fades, crop/fit policies and MP4 export | A complete music-backed video can be rendered from a generated timeline |
+| M5 - Desktop GUI | PySide6 application shell, library browser, settings and generation workflow | Core workflow is usable without command-line interaction |
+| M6 - Text and lyrics | Text overlays, title cards, subtitle timing, lyrics import and optional transcription | Text/lyrics can be reviewed and rendered in sync |
+| M7 - Visual polish | Image motion, visual effects, transitions and reusable presets | Users can create and reuse a coherent visual style |
+| M8 - Review and editing | Preview, clip locking, replacement, partial regeneration and timeline controls | Users can refine output without regenerating the entire project |
+| M9 - Optimization and distribution | Performance, error handling, packaging, documentation and export profiles | Reliable installable desktop build and documented release process |
+
+## 4. Initial MVP boundary
+
+The first end-to-end MVP should be deliberately narrow:
+
+- Load a folder of videos and still images.
+- Load one music file.
+- Generate a mixed-media sequence with configurable video and image durations.
+- Select random valid video in-points and random still images.
+- Avoid immediate repetition and support a reproducible seed.
+- Render a basic 16:9 MP4 with source audio muted and the selected music track.
+- Provide a small command-line entry point and automated tests before building the full GUI.
+
+Text, transcription, advanced effects, stock-media integrations and a sophisticated timeline editor should follow after this pipeline works reliably.
+
+## 5. Engineering principles
+
+- Modular boundaries: media ingestion, sequence generation, audio, text, rendering and GUI should remain independently testable.
+- Timeline-first design: generation should produce a serializable timeline/project description; rendering should consume that description rather than make random decisions itself.
+- Determinism: random generation must accept and record a seed.
+- Non-destructive workflow: source files are never modified.
+- Explicit configuration: durations, media ratios, output settings and effects should be represented in validated project settings.
+- Graceful optional features: speech recognition and advanced analysis must not be required to use the core generator.
+- Resource awareness: avoid loading full-resolution source media into memory unnecessarily; use FFmpeg for efficient media operations.
+- Testability: use small synthetic fixtures and mocked external-process boundaries where possible.
+- Licensing awareness: users are responsible for rights to imported media; document the requirements for any future provider integrations.
+
+## 6. Out of scope for the initial MVP
+
+- A full professional nonlinear editor comparable to Premiere Pro or DaVinci Resolve.
+- AI-generated video or image creation.
+- Automatic online scraping of arbitrary media.
+- Guaranteed-perfect automatic lyric transcription.
+- Advanced semantic scene understanding or automatic aesthetic scoring.
+- Cloud rendering, collaboration or account-based services.
+
+These may be reconsidered after the local desktop workflow is proven.
