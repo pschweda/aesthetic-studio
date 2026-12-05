@@ -34,7 +34,8 @@ def create_thumbnail(
         raise ValueError("Thumbnail size must contain two positive integers.")
 
     destination_dir = Path(output_dir).expanduser()
-    destination = destination_dir / f"{_safe_asset_name(asset.asset_id)}.jpg"
+    width, height = size
+    destination = destination_dir / f"{_safe_asset_name(asset.asset_id)}_{width}x{height}.jpg"
     if destination.exists() and destination.stat().st_size > 0 and not force:
         return destination
 
@@ -69,7 +70,6 @@ def create_thumbnail(
         )
 
     timestamp = max((asset.duration_seconds or 0.0) / 2, 0.0)
-    width, height = size
     command = [
         executable,
         "-hide_banner",
