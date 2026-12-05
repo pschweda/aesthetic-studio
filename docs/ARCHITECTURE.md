@@ -81,7 +81,9 @@ Implemented in `aesthetic_studio.generation.sequence`:
 6. Trim the final item to meet the exact target duration.
 7. Derive stable project and item identifiers from the seed so the same inputs/settings produce the same serialized timeline.
 
-The generator creates visual timeline data only. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping and actual FFmpeg soundtrack rendering are not implemented yet.
+The generator creates visual timeline data only. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping is not implemented.
+
+The initial `rendering.ffmpeg` module exposes `build_ffmpeg_command()`. It validates contiguous visual items and source files, compiles image/video inputs into normalized streams, concatenates them with hard cuts, and optionally maps one soundtrack with volume and fade filters. It deliberately rejects text overlays, multiple soundtracks, timeline gaps and unsupported audio placement. Source-video audio is never mapped. This module currently returns an inspectable command; subprocess execution, progress reporting and output validation are the next rendering slice.
 
 ## 6. Rendering pipeline
 
@@ -97,6 +99,10 @@ The generator creates visual timeline data only. The `audio.music` module probes
 10. Report progress, logs and actionable errors to the caller/GUI.
 
 Long-running rendering should eventually run outside the GUI thread, with cancellation and progress reporting.
+
+### Initial FFmpeg command-builder boundary
+
+The first implementation supports contiguous image/video sequences, `cover`/`contain`/`stretch` scaling, a single soundtrack beginning at zero, and MP4/H.264/AAC output arguments. It does not yet execute the command, render text, apply transitions beyond hard cuts, or support gaps/overlaps. Unit tests inspect generated arguments and filter graphs without requiring FFmpeg to be installed.
 
 ## 7. Repository and data policy
 

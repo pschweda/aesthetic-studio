@@ -122,7 +122,11 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 ### M3 implementation slices
 
-- **M3.1 - Music duration and soundtrack mapping:** implemented on `feat/music-duration-soundtrack`. Probes a selected audio file, defaults the sequence duration to its measured length, attaches a deterministic `AudioTrack`, and supports source trimming, volume and fade metadata. Actual audio rendering, looping and source-video audio muting remain part of the rendering milestone.
+- **M3.1 - Music duration and soundtrack mapping:** implemented on `feat/music-duration-soundtrack`. Probes a selected audio file, defaults the sequence duration to its measured length, attaches a deterministic `AudioTrack`, and supports source trimming, volume and fade metadata. Audio looping remains out of scope for the initial rendering milestone.
+
+### M4 implementation slices
+
+- **M4.1 - FFmpeg command construction:** implemented on `feat/ffmpeg-render-command-builder`. Compiles contiguous image/video timeline items into normalized streams joined with hard cuts, supports `cover`/`contain`/`stretch`, maps one optional soundtrack with volume/fades, and excludes source-video audio. The builder validates source files and rejects unsupported timeline shapes. Actual subprocess execution, output validation, progress reporting and the `render` CLI command remain next.
 
 ### M2 implementation slices
 
