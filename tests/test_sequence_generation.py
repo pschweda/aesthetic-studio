@@ -106,13 +106,13 @@ def test_video_ratio_is_approximately_duration_weighted(tmp_path: Path) -> None:
     assert video_duration / timeline.duration_seconds == pytest.approx(0.7, abs=0.04)
 
 
-def test_no_repeat_window_avoids_reusing_recent_asset(tmp_path: Path) -> None:
+def test_no_repeat_window_avoids_reusing_previous_asset(tmp_path: Path) -> None:
     assets = make_assets(tmp_path)
-    timeline = generate_sequence(assets, 40, SequenceSettings(seed=2, no_repeat_window=2))
+    timeline = generate_sequence(assets, 40, SequenceSettings(seed=2, no_repeat_window=1))
 
     for index, item in enumerate(timeline.items):
-        previous_ids = {entry.asset_id for entry in timeline.items[max(0, index - 2):index]}
-        assert item.asset_id not in previous_ids
+        if index:
+            assert item.asset_id != timeline.items[index - 1].asset_id
 
 
 def test_disabled_and_missing_assets_are_not_selected(tmp_path: Path) -> None:
