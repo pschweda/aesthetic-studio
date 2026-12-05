@@ -95,3 +95,130 @@ def test_thumbnails_command_rejects_invalid_size(tmp_path: Path, capsys) -> None
 
     assert exit_code == 2
     assert "--size must be two positive integers" in capsys.readouterr().out
+
+
+def test_generate_command_uses_music_duration_and_attaches_soundtrack(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.media.models import MediaAsset, MediaKind
+    from aesthetic_studio.project.models import Timeline
+
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+
+    music_path = tmp_path / "track.mp3"
+    music_path.write_bytes(b"fake audio")
+    music = MediaAsset(
+        asset_id="music",
+        path=str(music_path.resolve()),
+        kind=MediaKind.AUDIO,
+        file_size_bytes=100,
+        duration_seconds=12.5,
+        audio_codec="mp3",
+        has_audio=True,
+    )
+    monkeypatch.setattr("aesthetic_studio.cli.load_music_asset", lambda path: music)
+    output_path = tmp_path / "project.json"
+
+    exit_code = main(
+        [
+            "generate",
+            "--audio",
+            str(music_path),
+            "--library",
+            str(library_path),
+            "--output",
+            str(output_path),
+            "--json",
+        ]
+    )
+
+    summary = json.loads(capsys.readouterr().out)
+    timeline = Timeline.load(output_path)
+    assert exit_code == 0
+    assert summary["duration_seconds"] == 12.5
+    assert summary["soundtrack"] == music.path
+    assert summary["soundtrack_duration_seconds"] == 12.5
+    assert len(timeline.audio_tracks) == 1
+    assert timeline.audio_tracks[0].source_path == music.path
+    assert timeline.duration_seconds == 12.5
+
+
+def test_generate_command_can_trim_music_with_explicit_duration(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.media.models import MediaAsset, MediaKind
+    from aesthetic_studio.project.models import Timeline
+
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+
+    music_path = tmp_path / "track.mp3"
+    music_path.write_bytes(b"fake audio")
+    music = MediaAsset(
+        asset_id="music",
+        path=str(music_path.resolve()),
+        kind=MediaKind.AUDIO,
+        file_size_bytes=100,
+        duration_seconds=20,
+        audio_codec="mp3",
+        has_audio=True,
+    )
+    monkeypatch.setattr("aesthetic_studio.cli.load_music_asset", lambda path: music)
+    output_path = tmp_path / "trimmed.json"
+
+    exit_code = main(
+        [
+            "generate",
+            "--audio",
+            str(music_path),
+            "--duration",
+            "10",
+            "--audio-volume",
+            "0.8",
+            "--audio-fade-in",
+            "1",
+            "--audio-fade-out",
+            "2",
+            "--library",
+            str(library_path),
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    timeline = Timeline.load(output_path)
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "Duration: 10.00s" in output
+    assert timeline.audio_tracks[0].duration_seconds == 10
+    assert timeline.audio_tracks[0].volume == 0.8
+    assert timeline.audio_tracks[0].fade_in_seconds == 1
+    assert timeline.audio_tracks[0].fade_out_seconds == 2
+
+
+def test_generate_command_requires_duration_or_audio(
+    tmp_path: Path, capsys
+) -> None:
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+
+    exit_code = main(["generate", "--library", str(library_path)])
+
+    assert exit_code == 1
+    assert "Provide --audio" in capsys.readouterr().out
