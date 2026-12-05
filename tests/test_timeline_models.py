@@ -1,0 +1,176 @@
+"""Tests for timeline domain models and JSON serialization."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from aesthetic_studio.project.models import (
+    AudioTrack,
+    TextOverlay,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+    TimelineValidationError,
+)
+
+
+def make_timeline() -> Timeline:
+    return Timeline(
+        name="Night Drive",
+        width=1080,
+        height=1920,
+        frame_rate=29.97,
+        items=[
+            TimelineItem(
+                source_path="media/clip.mp4",
+                kind=TimelineItemKind.VIDEO,
+                asset_id="asset-video-1",
+                start_seconds=0,
+                duration_seconds=2.5,
+                source_in_seconds=4.25,
+                item_id="item-1",
+            ),
+            TimelineItem(
+                source_path="media/still.jpg",
+                kind=TimelineItemKind.IMAGE,
+                asset_id="asset-image-1",
+                start_seconds=2.5,
+                duration_seconds=3,
+                item_id="item-2",
+            ),
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path="audio/song.wav",
+                start_seconds=0,
+                duration_seconds=5.5,
+                source_in_seconds=12,
+                track_id="audio-1",
+                volume=0.8,
+                fade_in_seconds=0.5,
+                fade_out_seconds=1,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(
+                text="Night Drive",
+                start_seconds=0.5,
+                duration_seconds=2,
+                x=0.5,
+                y=0.82,
+                font_family="Arial",
+                font_size=64,
+                color="#F5F1E8",
+                opacity=0.9,
+                alignment="center",
+                overlay_id="text-1",
+            )
+        ],
+        project_id="project-1",
+    )
+
+
+def test_timeline_json_round_trip_preserves_all_fields() -> None:
+    timeline = make_timeline()
+    restored = Timeline.from_dict(json.loads(json.dumps(timeline.to_dict())))
+
+    assert restored == timeline
+    assert restored.duration_seconds == 5.5
+    assert restored.items[0].source_in_seconds == 4.25
+    assert restored.audio_tracks[0].volume == 0.8
+    assert restored.text_overlays[0].font_family == "Arial"
+
+
+def test_timeline_serialization_is_versioned_and_json_compatible() -> None:
+    payload = make_timeline().to_dict()
+
+    assert payload["schema_version"] == 1
+    assert payload["settings"] == {"width": 1080, "height": 1920, "frame_rate": 29.97}
+    assert payload["items"][0]["kind"] == "video"
+    assert isinstance(json.dumps(payload), str)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"start_seconds": -1}, "start_seconds"),
+        ({"duration_seconds": 0}, "duration_seconds"),
+        ({"source_in_seconds": -0.1}, "source_in_seconds"),
+    ],
+)
+def test_timeline_item_rejects_invalid_timing(kwargs: dict, message: str) -> None:
+    values = {
+        "source_path": "clip.mp4",
+        "kind": TimelineItemKind.VIDEO,
+        "start_seconds": 0,
+        "duration_seconds": 1,
+        "source_in_seconds": 0,
+    }
+    values.update(kwargs)
+
+    with pytest.raises(TimelineValidationError, match=message):
+        TimelineItem(**values)
+
+
+def test_image_item_rejects_nonzero_source_in_point() -> None:
+    with pytest.raises(TimelineValidationError, match="Image timeline items"):
+        TimelineItem(
+            source_path="still.jpg",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=2,
+            source_in_seconds=1,
+        )
+
+
+def test_audio_track_rejects_fades_longer_than_duration() -> None:
+    with pytest.raises(TimelineValidationError, match="Audio fades"):
+        AudioTrack(
+            source_path="song.wav",
+            start_seconds=0,
+            duration_seconds=2,
+            fade_in_seconds=1.5,
+            fade_out_seconds=1,
+        )
+
+
+def test_text_overlay_validates_normalized_position_and_alignment() -> None:
+    with pytest.raises(TimelineValidationError, match="x must be at most 1"):
+        TextOverlay(text="Title", start_seconds=0, duration_seconds=1, x=1.1)
+
+    with pytest.raises(TimelineValidationError, match="alignment"):
+        TextOverlay(text="Title", start_seconds=0, duration_seconds=1, alignment="middle")
+
+
+def test_timeline_rejects_duplicate_element_ids() -> None:
+    first = TimelineItem(
+        source_path="a.mp4",
+        kind=TimelineItemKind.VIDEO,
+        start_seconds=0,
+        duration_seconds=1,
+        item_id="duplicate",
+    )
+    second = TimelineItem(
+        source_path="b.mp4",
+        kind=TimelineItemKind.VIDEO,
+        start_seconds=1,
+        duration_seconds=1,
+        item_id="duplicate",
+    )
+
+    with pytest.raises(TimelineValidationError, match="IDs must be unique"):
+        Timeline(items=[first, second])
+
+
+def test_timeline_from_dict_rejects_unknown_schema_version() -> None:
+    payload = make_timeline().to_dict()
+    payload["schema_version"] = 99
+
+    with pytest.raises(TimelineValidationError, match="Unsupported timeline schema version"):
+        Timeline.from_dict(payload)
+
+
+def test_empty_timeline_has_zero_duration() -> None:
+    assert Timeline().duration_seconds == 0
