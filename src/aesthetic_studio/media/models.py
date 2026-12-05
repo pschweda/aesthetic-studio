@@ -34,6 +34,8 @@ class MediaAsset:
     frame_rate: float | None = None
     video_codec: str | None = None
     audio_codec: str | None = None
+    audio_sample_rate: int | None = None
+    audio_channels: int | None = None
     format_name: str | None = None
     image_mode: str | None = None
     has_audio: bool = False
