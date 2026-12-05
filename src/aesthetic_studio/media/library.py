@@ -81,6 +81,8 @@ class MediaLibrary:
             return cls()
         try:
             payload = json.loads(source.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise MediaLibraryError("Media library root must be a JSON object.")
             version = payload.get("schema_version")
             if version != LIBRARY_SCHEMA_VERSION:
                 raise MediaLibraryError(
