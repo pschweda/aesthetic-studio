@@ -7,7 +7,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from aesthetic_studio.project.models import Timeline, TimelineItemKind
+from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
 
 
 class FFmpegRenderError(ValueError):
@@ -29,7 +29,7 @@ def _number(value: float) -> str:
     return f"{value:.12g}"
 
 
-def _validate_timeline(timeline: Timeline) -> tuple[float, object | None]:
+def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     if not isinstance(timeline, Timeline):
         raise FFmpegRenderError("timeline must be a Timeline instance.")
     if not timeline.items:
@@ -68,7 +68,7 @@ def _validate_timeline(timeline: Timeline) -> tuple[float, object | None]:
     return cursor, soundtrack
 
 
-def _visual_filter(item, index: int, timeline: Timeline) -> str:
+def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
     width = timeline.width
     height = timeline.height
     frame_rate = _number(timeline.frame_rate)
@@ -166,7 +166,6 @@ def build_ffmpeg_command(
         f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
     )
 
-    arguments.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
     if soundtrack is not None:
         audio_filters = [
             f"[{audio_index}:a]atrim=duration={_number(soundtrack.duration_seconds)}",
@@ -183,8 +182,11 @@ def build_ffmpeg_command(
                 f"afade=t=out:st={_number(fade_start)}:"
                 f"d={_number(soundtrack.fade_out_seconds)}"
             )
-        filters_audio = ",".join(audio_filters) + "[aout]"
-        arguments[-2] = arguments[-2] + ";" + filters_audio
+        filters.append(",".join(audio_filters) + "[aout]")
+
+    filter_complex = ";".join(filters)
+    arguments.extend(["-filter_complex", filter_complex, "-map", "[vout]"])
+    if soundtrack is not None:
         arguments.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
     else:
         arguments.append("-an")
@@ -204,7 +206,7 @@ def build_ffmpeg_command(
     )
     return FFmpegCommand(
         arguments=tuple(arguments),
-        filter_complex=arguments[arguments.index("-filter_complex") + 1],
+        filter_complex=filter_complex,
         output_path=str(destination),
         duration_seconds=duration,
     )
