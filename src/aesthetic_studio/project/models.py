@@ -80,11 +80,18 @@ class TimelineItem:
         try:
             self.kind = TimelineItemKind(self.kind)
         except (TypeError, ValueError) as exc:
-            raise TimelineValidationError(f"Unsupported timeline item kind: {self.kind!r}.") from exc
+            raise TimelineValidationError(
+                f"Unsupported timeline item kind: {self.kind!r}."
+            ) from exc
         _validate_number(self.start_seconds, "start_seconds", minimum=0)
-        _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
+        _validate_number(
+            self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True
+        )
         _validate_number(self.source_in_seconds, "source_in_seconds", minimum=0)
-        if not isinstance(self.fit_mode, str) or self.fit_mode not in {"cover", "contain", "stretch"}:
+        if (
+            not isinstance(self.fit_mode, str)
+            or self.fit_mode not in {"cover", "contain", "stretch"}
+        ):
             raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
         if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
             raise TimelineValidationError("Image timeline items cannot have a source in-point.")
@@ -152,7 +159,11 @@ class TextOverlay:
         _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
         _validate_number(self.x, "x", minimum=0, maximum=1)
         _validate_number(self.y, "y", minimum=0, maximum=1)
-        if isinstance(self.font_size, bool) or not isinstance(self.font_size, int) or self.font_size <= 0:
+        if (
+            isinstance(self.font_size, bool)
+            or not isinstance(self.font_size, int)
+            or self.font_size <= 0
+        ):
             raise TimelineValidationError("font_size must be a positive integer.")
         _validate_non_empty_string(self.color, "color")
         _validate_number(self.opacity, "opacity", minimum=0, maximum=1)
