@@ -1,0 +1,262 @@
+"""Validated, JSON-serializable timeline domain models."""
+
+from __future__ import annotations
+
+import math
+import uuid
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from typing import Any
+
+TIMELINE_SCHEMA_VERSION = 1
+
+
+class TimelineValidationError(ValueError):
+    """Raised when a timeline contains invalid or inconsistent data."""
+
+
+class TimelineItemKind(StrEnum):
+    """Visual source types that can be placed on a timeline."""
+
+    IMAGE = "image"
+    VIDEO = "video"
+
+
+def _validate_non_empty_string(value: str, field_name: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise TimelineValidationError(f"{field_name} must be a non-empty string.")
+
+
+def _validate_number(
+    value: float,
+    field_name: str,
+    *,
+    minimum: float | None = None,
+    maximum: float | None = None,
+    strict_minimum: bool = False,
+) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TimelineValidationError(f"{field_name} must be a number.")
+    if not math.isfinite(value):
+        raise TimelineValidationError(f"{field_name} must be finite.")
+    if minimum is not None and (value <= minimum if strict_minimum else value < minimum):
+        operator = "greater than" if strict_minimum else "at least"
+        raise TimelineValidationError(f"{field_name} must be {operator} {minimum}.")
+    if maximum is not None and value > maximum:
+        raise TimelineValidationError(f"{field_name} must be at most {maximum}.")
+
+
+@dataclass(slots=True)
+class TimelineItem:
+    """One visual source placed at a position on the output timeline.
+
+    The source is referenced, never copied or modified. Video items use
+    source_in_seconds to identify the extraction point within the source file.
+    """
+
+    source_path: str
+    kind: TimelineItemKind
+    start_seconds: float
+    duration_seconds: float
+    asset_id: str | None = None
+    source_in_seconds: float = 0.0
+    item_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    locked: bool = False
+    fit_mode: str = "cover"
+
+    def __post_init__(self) -> None:
+        _validate_non_empty_string(self.source_path, "source_path")
+        _validate_non_empty_string(self.item_id, "item_id")
+        if self.asset_id is not None:
+            _validate_non_empty_string(self.asset_id, "asset_id")
+        try:
+            self.kind = TimelineItemKind(self.kind)
+        except (TypeError, ValueError) as exc:
+            raise TimelineValidationError(f"Unsupported timeline item kind: {self.kind!r}.") from exc
+        _validate_number(self.start_seconds, "start_seconds", minimum=0)
+        _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
+        _validate_number(self.source_in_seconds, "source_in_seconds", minimum=0)
+        _validate_non_empty_string(self.fit_mode, "fit_mode")
+        if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
+            raise TimelineValidationError("Image timeline items cannot have a source in-point.")
+        if not isinstance(self.locked, bool):
+            raise TimelineValidationError("locked must be a boolean.")
+
+    @property
+    def end_seconds(self) -> float:
+        """Return the exclusive end position on the output timeline."""
+        return self.start_seconds + self.duration_seconds
+
+
+@dataclass(slots=True)
+class AudioTrack:
+    """A soundtrack segment placed on the project timeline."""
+
+    source_path: str
+    start_seconds: float
+    duration_seconds: float
+    source_in_seconds: float = 0.0
+    track_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    volume: float = 1.0
+    fade_in_seconds: float = 0.0
+    fade_out_seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        _validate_non_empty_string(self.source_path, "source_path")
+        _validate_non_empty_string(self.track_id, "track_id")
+        _validate_number(self.start_seconds, "start_seconds", minimum=0)
+        _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
+        _validate_number(self.source_in_seconds, "source_in_seconds", minimum=0)
+        _validate_number(self.volume, "volume", minimum=0, maximum=1)
+        _validate_number(self.fade_in_seconds, "fade_in_seconds", minimum=0)
+        _validate_number(self.fade_out_seconds, "fade_out_seconds", minimum=0)
+        if self.fade_in_seconds + self.fade_out_seconds > self.duration_seconds:
+            raise TimelineValidationError("Audio fades cannot exceed the track duration.")
+
+    @property
+    def end_seconds(self) -> float:
+        """Return the exclusive end position on the output timeline."""
+        return self.start_seconds + self.duration_seconds
+
+
+@dataclass(slots=True)
+class TextOverlay:
+    """A timed text layer using normalized output-frame coordinates."""
+
+    text: str
+    start_seconds: float
+    duration_seconds: float
+    x: float = 0.5
+    y: float = 0.5
+    font_family: str | None = None
+    font_size: int = 48
+    color: str = "#FFFFFF"
+    opacity: float = 1.0
+    alignment: str = "center"
+    overlay_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, str):
+            raise TimelineValidationError("text must be a string.")
+        _validate_non_empty_string(self.overlay_id, "overlay_id")
+        _validate_number(self.start_seconds, "start_seconds", minimum=0)
+        _validate_number(self.duration_seconds, "duration_seconds", minimum=0, strict_minimum=True)
+        _validate_number(self.x, "x", minimum=0, maximum=1)
+        _validate_number(self.y, "y", minimum=0, maximum=1)
+        if isinstance(self.font_size, bool) or not isinstance(self.font_size, int) or self.font_size <= 0:
+            raise TimelineValidationError("font_size must be a positive integer.")
+        _validate_non_empty_string(self.color, "color")
+        _validate_number(self.opacity, "opacity", minimum=0, maximum=1)
+        if self.font_family is not None:
+            _validate_non_empty_string(self.font_family, "font_family")
+        if self.alignment not in {"left", "center", "right"}:
+            raise TimelineValidationError("alignment must be 'left', 'center' or 'right'.")
+
+    @property
+    def end_seconds(self) -> float:
+        """Return the exclusive end position on the output timeline."""
+        return self.start_seconds + self.duration_seconds
+
+
+@dataclass(slots=True)
+class Timeline:
+    """A complete, versioned description of a visual music-video timeline."""
+
+    name: str = "Untitled project"
+    width: int = 1920
+    height: int = 1080
+    frame_rate: float = 30.0
+    items: list[TimelineItem] = field(default_factory=list)
+    audio_tracks: list[AudioTrack] = field(default_factory=list)
+    text_overlays: list[TextOverlay] = field(default_factory=list)
+    project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    schema_version: int = TIMELINE_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        _validate_non_empty_string(self.name, "name")
+        _validate_non_empty_string(self.project_id, "project_id")
+        for field_name, value in (("width", self.width), ("height", self.height)):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise TimelineValidationError(f"{field_name} must be a positive integer.")
+        _validate_number(self.frame_rate, "frame_rate", minimum=0, strict_minimum=True)
+        if isinstance(self.schema_version, bool) or self.schema_version != TIMELINE_SCHEMA_VERSION:
+            raise TimelineValidationError(
+                f"Unsupported timeline schema version: {self.schema_version!r}."
+            )
+        if not isinstance(self.items, list) or not all(
+            isinstance(item, TimelineItem) for item in self.items
+        ):
+            raise TimelineValidationError("items must be a list of TimelineItem instances.")
+        if not isinstance(self.audio_tracks, list) or not all(
+            isinstance(track, AudioTrack) for track in self.audio_tracks
+        ):
+            raise TimelineValidationError("audio_tracks must be a list of AudioTrack instances.")
+        if not isinstance(self.text_overlays, list) or not all(
+            isinstance(overlay, TextOverlay) for overlay in self.text_overlays
+        ):
+            raise TimelineValidationError("text_overlays must be a list of TextOverlay instances.")
+        identifiers = [item.item_id for item in self.items]
+        identifiers.extend(track.track_id for track in self.audio_tracks)
+        identifiers.extend(overlay.overlay_id for overlay in self.text_overlays)
+        if len(identifiers) != len(set(identifiers)):
+            raise TimelineValidationError("Timeline element IDs must be unique.")
+
+    @property
+    def duration_seconds(self) -> float:
+        """Return the latest end time across visual and audio timeline elements."""
+        end_times = [item.end_seconds for item in self.items]
+        end_times.extend(track.end_seconds for track in self.audio_tracks)
+        end_times.extend(overlay.end_seconds for overlay in self.text_overlays)
+        return max(end_times, default=0.0)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible representation, including its schema version."""
+        return {
+            "schema_version": self.schema_version,
+            "project_id": self.project_id,
+            "name": self.name,
+            "settings": {
+                "width": self.width,
+                "height": self.height,
+                "frame_rate": self.frame_rate,
+            },
+            "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
+            "audio_tracks": [asdict(track) for track in self.audio_tracks],
+            "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Timeline:
+        """Restore and validate a timeline from its JSON-compatible representation."""
+        if not isinstance(data, dict):
+            raise TimelineValidationError("Timeline data must be a JSON object.")
+        version = data.get("schema_version")
+        if isinstance(version, bool) or version != TIMELINE_SCHEMA_VERSION:
+            raise TimelineValidationError(f"Unsupported timeline schema version: {version!r}.")
+        settings = data.get("settings", {})
+        if not isinstance(settings, dict):
+            raise TimelineValidationError("Timeline settings must be a JSON object.")
+        try:
+            items = [
+                TimelineItem(**(dict(item) | {"kind": TimelineItemKind(item["kind"])}))
+                for item in data.get("items", [])
+            ]
+            audio_tracks = [AudioTrack(**dict(track)) for track in data.get("audio_tracks", [])]
+            text_overlays = [
+                TextOverlay(**dict(overlay)) for overlay in data.get("text_overlays", [])
+            ]
+            return cls(
+                project_id=data["project_id"],
+                name=data.get("name", "Untitled project"),
+                schema_version=version,
+                width=settings.get("width", 1920),
+                height=settings.get("height", 1080),
+                frame_rate=settings.get("frame_rate", 30.0),
+                items=items,
+                audio_tracks=audio_tracks,
+                text_overlays=text_overlays,
+            )
+        except TimelineValidationError:
+            raise
+        except (KeyError, TypeError, ValueError) as exc:
+            raise TimelineValidationError(f"Invalid timeline data: {exc}") from exc
