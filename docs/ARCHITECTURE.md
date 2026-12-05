@@ -10,7 +10,7 @@ The application should separate decisions about *what appears and when* from the
 
 | Concern | Initial choice | Notes |
 |---|---|---|
-| Runtime | Python 3.11+ | Use a supported, reproducible Python environment |
+| Runtime | Python 3.11+ | Use a supported, reproducible environment |
 | Desktop GUI | PySide6 | Build after the core pipeline is validated |
 | Media probing | FFprobe | Read metadata without decoding entire files |
 | Video/audio rendering | FFmpeg invoked as a subprocess | Prefer explicit command construction and logged stderr |
@@ -26,7 +26,7 @@ Do not make MoviePy a core dependency by default. FFmpeg is the primary media en
 ## 3. Package boundaries
 
 - `media`: asset models, import/scanning, metadata probing, thumbnails and library operations.
-- `generation`: random selection, duration policies, repetition constraints and timeline construction.
+- `generation`: deterministic random selection, duration policies, repetition constraints and timeline construction.
 - `audio`: music metadata, soundtrack configuration and optional analysis/transcription adapters.
 - `text`: title/overlay models, subtitle/lyric data and timing.
 - `rendering`: render-plan compilation, FFmpeg command construction, job execution and export validation.
@@ -70,7 +70,20 @@ Text content, timing, style and normalized frame positioning. The initial `TextO
 
 A versioned, serializable description of output settings, assets, timeline items, audio, text and render configuration. The render plan should be validated before FFmpeg is invoked.
 
-## 5. Rendering pipeline
+## 5. Sequence generation
+
+Implemented in `aesthetic_studio.generation.sequence`:
+1. Filter out disabled, missing and unusable visual assets.
+2. Select image or video items toward the configured video-duration share.
+3. Draw each item's duration from its independent media-kind range.
+4. Select a valid random in-point for every video segment.
+5. Avoid reusing assets within the configured recent-selection window when alternatives exist.
+6. Trim the final item to meet the exact target duration.
+7. Derive stable project and item identifiers from the seed so the same inputs/settings produce the same serialized timeline.
+
+The generator creates timeline data only. It does not decode, transform or render source media, and it does not yet attach a soundtrack.
+
+## 6. Rendering pipeline
 
 1. Validate project settings and source paths.
 2. Resolve asset metadata and timeline references.
@@ -85,7 +98,7 @@ A versioned, serializable description of output settings, assets, timeline items
 
 Long-running rendering should eventually run outside the GUI thread, with cancellation and progress reporting.
 
-## 6. Repository and data policy
+## 7. Repository and data policy
 
 - Keep application source, tests, docs and small configuration examples in Git.
 - Do not commit personal media libraries, licensed stock assets, large generated renders, caches, thumbnails or local project data.
@@ -93,7 +106,7 @@ Long-running rendering should eventually run outside the GUI thread, with cancel
 - Never overwrite source assets.
 - Treat external FFmpeg/FFprobe executables as runtime dependencies and provide clear installation/version diagnostics.
 
-## 7. Testing strategy
+## 8. Testing strategy
 
 - Unit-test metadata normalization, duration selection, valid video in-points, media ratios, repeat avoidance and timeline duration calculations.
 - Verify deterministic output for a fixed random seed.
