@@ -80,7 +80,14 @@ def test_audio_metadata_is_extracted(tmp_path: Path) -> None:
     audio_path.write_bytes(b"fake audio")
     payload = {
         "format": {"duration": "180.25", "format_name": "mp3"},
-        "streams": [{"codec_type": "audio", "codec_name": "mp3", "sample_rate": "44100", "channels": 2}],
+        "streams": [
+            {
+                "codec_type": "audio",
+                "codec_name": "mp3",
+                "sample_rate": "44100",
+                "channels": 2,
+            }
+        ],
     }
     completed = subprocess.CompletedProcess(
         args=["ffprobe"], returncode=0, stdout=json.dumps(payload), stderr=""
