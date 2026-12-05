@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: M2.2 sequence generation.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects and create deterministic mixed image/video sequences with configurable durations, target video share, repeat avoidance and valid video source in-points. Audio integration, rendering and the desktop interface are not implemented yet.
+**Implementation stage: M3.1 music duration and soundtrack mapping.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects, create deterministic mixed image/video sequences, and attach a probed music file as a timeline soundtrack. Rendering and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -82,7 +82,19 @@ After scanning your media folder, generate a 60-second timeline:
 aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
 ```
 
-The generated project is saved to `.local/generated-sequence.json`. The ratio is the target share of timeline duration occupied by video, not the share of item count. The default video segment range is 0.5–2 seconds; the default image display range is 2–5 seconds.
+To use a music file as the soundtrack, its probed duration becomes the default sequence duration:
+
+```powershell
+aesthetic-studio generate --audio "E:\\Music\\track.mp3" --video-ratio 0.5 --seed 42
+```
+
+You can shorten the soundtrack-backed project and configure its volume and fades:
+
+```powershell
+aesthetic-studio generate --audio "E:\\Music\\track.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4
+```
+
+The target duration cannot exceed the source music duration because audio looping is not implemented. Without `--audio`, `--duration` remains required. The generated project is saved to `.local/generated-sequence.json`. The ratio is the target share of timeline duration occupied by video, not the share of item count. The default video segment range is 0.5–2 seconds; the default image display range is 2–5 seconds.
 
 Customize the generation:
 
@@ -96,7 +108,10 @@ Useful options:
 
 | Option | Default | Description |
 |---|---:|---|
-| `--duration` | required | Target timeline duration in seconds |
+| `--duration` | required without audio | Target duration; defaults to music duration when `--audio` is provided |
+| `--audio` | none | Audio file to attach as the soundtrack |
+| `--audio-volume` | 1.0 | Soundtrack volume from 0 to 1 |
+| `--audio-fade-in / --audio-fade-out` | 0 / 0 | Soundtrack fade durations in seconds |
 | `--video-ratio` | 0.5 | Target video share by duration, from 0 to 1 |
 | `--video-min / --video-max` | 0.5 / 2.0 | Video segment duration range in seconds |
 | `--image-min / --image-max` | 2.0 / 5.0 | Still-image display range in seconds |
