@@ -13,12 +13,13 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: M2.1 timeline domain foundation.** The application can scan image, video and audio files, persist normalized metadata, generate JPEG preview thumbnails, validate library records, and represent a video project as a validated, versioned timeline with JSON file persistence. Automatic sequence generation, rendering and the desktop interface are not implemented yet.
+**Implementation stage: M2.2 sequence generation.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects and create deterministic mixed image/video sequences with configurable durations, target video share, repeat avoidance and valid video source in-points. Audio integration, rendering and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
 - [Architecture overview](docs/ARCHITECTURE.md)
 - [Timeline project format](docs/TIMELINE_FORMAT.md)
+- [Sequence generation](docs/SEQUENCE_GENERATION.md)
 
 ## Planned workflow
 
@@ -67,46 +68,56 @@ ruff check .
 
 ## Scan a media folder
 
-After installing the project in editable mode, scan a folder recursively:
-
 ```powershell
-aesthetic-studio scan "D:\Media\Aesthetic"
+aesthetic-studio scan "E:\Aesthetic\material"
 ```
 
-By default, discovered asset records are saved to `.local/media-library.json`. This file is local application data and is ignored by Git.
+By default, discovered asset records are saved to `.local/media-library.json`. This file is local application data and is ignored by Git. Use `--library` to choose another path or `--json` for machine-readable output.
 
-To choose another library path or receive machine-readable output:
+## Generate a mixed-media sequence
+
+After scanning your media folder, generate a 60-second timeline:
 
 ```powershell
-aesthetic-studio scan "D:\Media\Aesthetic" --library ".local/my-library.json" --json
+aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
 ```
 
-Supported initial formats:
-- Images: BMP, JPEG, PNG, TIFF and WebP.
-- Video: AVI, M4V, MKV, MOV, MP4, MPEG and WebM.
-- Audio: AAC, FLAC, M4A, MP3, OGG, Opus and WAV.
+The generated project is saved to `.local/generated-sequence.json`. The ratio is the target share of timeline duration occupied by video, not the share of item count. The default video segment range is 0.5–2 seconds; the default image display range is 2–5 seconds.
 
-Unsupported file types are ignored. Supported files that cannot be read are reported without stopping the rest of the scan.
+Customize the generation:
+
+```powershell
+aesthetic-studio generate --duration 180 --video-ratio 0.8 --video-min 0.5 --video-max 1.8 --image-min 2 --image-max 4 --no-repeat-window 2 --seed 123 --output ".local/projects/test-mix.json"
+```
+
+A fixed seed and identical library/settings produce the same timeline. The final item is shortened when necessary to end exactly at the requested duration. Video in-points are constrained to the available source duration. The generator skips disabled, missing and unusable visual assets; it does not modify source files.
+
+Useful options:
+
+| Option | Default | Description |
+|---|---:|---|
+| `--duration` | required | Target timeline duration in seconds |
+| `--video-ratio` | 0.5 | Target video share by duration, from 0 to 1 |
+| `--video-min / --video-max` | 0.5 / 2.0 | Video segment duration range in seconds |
+| `--image-min / --image-max` | 2.0 / 5.0 | Still-image display range in seconds |
+| `--no-repeat-window` | 1 | Number of recent selections to avoid reusing |
+| `--seed` | 0 | Reproducible random seed |
+| `--width / --height` | 1920 / 1080 | Output frame dimensions stored in the timeline |
+| `--frame-rate` | 30 | Output frame rate stored in the timeline |
+| `--fit-mode` | cover | Image/video fit policy: cover, contain or stretch |
+| `--output` | .local/generated-sequence.json | Destination project JSON |
+
+Use `--json` to print a machine-readable generation summary.
 
 ## Generate media thumbnails
-
-Generate cached JPEG thumbnails for all image and video assets in the library:
 
 ```powershell
 aesthetic-studio thumbnails
 ```
 
-Thumbnails are stored in `.local/thumbnails`, separate from the original media. The default maximum dimensions are 320x320 pixels; aspect ratio is preserved. Existing non-empty thumbnails are reused. To regenerate them:
-
-```powershell
-aesthetic-studio thumbnails --size 480x480 --force
-```
-
-Audio assets are skipped because they do not have visual thumbnails. Use `--library`, `--output-dir` and `--json` to customize the library, cache location and output.
+Thumbnails are stored in `.local/thumbnails`, separate from the original media. The default maximum dimensions are 320x320 pixels; aspect ratio is preserved. Existing non-empty thumbnails are reused. Use `--size 480x480 --force` to regenerate them.
 
 ## Validate the media library
-
-Check that source files still exist and that basic stored metadata is consistent:
 
 ```powershell
 aesthetic-studio validate
