@@ -228,3 +228,8 @@ Implemented on `feat/gui-text-presets-color-picker`: adds four non-destructive s
 ### M6.4 — Advanced text styling
 
 Implemented on `feat/gui-text-outline-shadow-background`: adds optional outline width/color, shadow offsets/color, and a background box with color, opacity and padding to the `TextOverlay` model. Older project files receive defaults that leave these effects disabled. FFmpeg renders the settings through `drawtext`; the Text tab exposes the controls and the live preview approximates their appearance.
+
+
+### M6.5 — Timed text fade animations
+
+Implemented on `feat/gui-text-fade-animations`: adds independent fade-in and fade-out durations to `TextOverlay`, validates that both are non-negative and fit within the overlay duration, renders opacity animation with FFmpeg `drawtext`, exposes the settings in the Text tab, and reflects the selected animation time in the live preview. Missing fields in older project files default to zero. Typewriter animation remains a follow-up slice.

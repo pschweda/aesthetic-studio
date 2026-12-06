@@ -180,3 +180,39 @@ def test_preview_paints_advanced_text_styles(application, tmp_path: Path) -> Non
     assert panel.preview._overlay is not None
     assert panel.preview._overlay.outline_width == 3
     panel.close()
+
+
+def test_preview_tracks_timestamp_for_text_fade_animation(application, tmp_path: Path) -> None:
+    image_path = tmp_path / "fade-background.png"
+    Image.new("RGB", (320, 180), "black").save(image_path)
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(image_path),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=5,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(
+                text="Fade title",
+                start_seconds=1,
+                duration_seconds=3,
+                fade_in_seconds=1,
+                fade_out_seconds=1,
+            )
+        ],
+    )
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.table.selectRow(0)
+
+    panel.preview_time.setValue(1.5)
+    assert panel.preview._timestamp_seconds == 1.5
+    assert panel.preview._overlay is not None
+
+    panel.preview_time.setValue(3.5)
+    assert panel.preview._timestamp_seconds == 3.5
+    assert panel.preview._overlay is not None
+    panel.close()

@@ -176,6 +176,8 @@ class TextOverlay:
     box_color: str = "#000000"
     box_opacity: float = 0.65
     box_padding: int = 12
+    fade_in_seconds: float = 0.0
+    fade_out_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -221,6 +223,12 @@ class TextOverlay:
         if not isinstance(self.box_enabled, bool):
             raise TimelineValidationError("box_enabled must be a boolean.")
         _validate_number(self.box_opacity, "box_opacity", minimum=0, maximum=1)
+        _validate_number(self.fade_in_seconds, "fade_in_seconds", minimum=0)
+        _validate_number(self.fade_out_seconds, "fade_out_seconds", minimum=0)
+        if self.fade_in_seconds + self.fade_out_seconds > self.duration_seconds:
+            raise TimelineValidationError(
+                "Text fade-in and fade-out durations cannot exceed the overlay duration."
+            )
 
     @property
     def end_seconds(self) -> float:

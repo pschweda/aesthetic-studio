@@ -304,3 +304,39 @@ def test_text_overlay_style_options_round_trip_and_old_projects_keep_defaults() 
 def test_text_overlay_rejects_invalid_style_settings(kwargs: dict, message: str) -> None:
     with pytest.raises(TimelineValidationError, match=message):
         TextOverlay(text="Title", start_seconds=0, duration_seconds=1, **kwargs)
+
+
+def test_text_overlay_fade_settings_round_trip_and_default_compatibility() -> None:
+    overlay = TextOverlay(
+        text="Fading title",
+        start_seconds=1,
+        duration_seconds=4,
+        fade_in_seconds=0.75,
+        fade_out_seconds=1.25,
+    )
+    timeline = Timeline(text_overlays=[overlay])
+    restored = Timeline.from_dict(json.loads(json.dumps(timeline.to_dict())))
+    assert restored.text_overlays[0] == overlay
+
+    payload = timeline.to_dict()
+    payload["text_overlays"][0].pop("fade_in_seconds")
+    payload["text_overlays"][0].pop("fade_out_seconds")
+    legacy = Timeline.from_dict(payload).text_overlays[0]
+    assert legacy.fade_in_seconds == 0
+    assert legacy.fade_out_seconds == 0
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"fade_in_seconds": -0.1}, "fade_in_seconds"),
+        ({"fade_out_seconds": -0.1}, "fade_out_seconds"),
+        (
+            {"fade_in_seconds": 1.5, "fade_out_seconds": 1.0},
+            "cannot exceed the overlay duration",
+        ),
+    ],
+)
+def test_text_overlay_rejects_invalid_fade_settings(kwargs, message) -> None:
+    with pytest.raises(TimelineValidationError, match=message):
+        TextOverlay(text="Title", start_seconds=0, duration_seconds=2, **kwargs)

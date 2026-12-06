@@ -47,6 +47,7 @@ class TextOverlayPreview(QWidget):
         source_path: str | None,
         source_label: str,
         overlay: TextOverlay | None,
+        timestamp_seconds: float = 0.0,
     ) -> None:
         """Replace the preview frame and its current draft overlay."""
         self._width = width
@@ -55,6 +56,7 @@ class TextOverlayPreview(QWidget):
         self._source_path = source_path
         self._source_label = source_label
         self._overlay = overlay
+        self._timestamp_seconds = timestamp_seconds
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -107,6 +109,25 @@ class TextOverlayPreview(QWidget):
             painter.translate(frame.topLeft())
             painter.scale(frame.width() / self._width, frame.height() / self._height)
             overlay = self._overlay
+            timestamp = self._timestamp_seconds
+            animation_alpha = 1.0
+            if overlay.fade_in_seconds:
+                animation_alpha = min(
+                    animation_alpha,
+                    max(
+                        0.0,
+                        (timestamp - overlay.start_seconds) / overlay.fade_in_seconds,
+                    ),
+                )
+            if overlay.fade_out_seconds:
+                animation_alpha = min(
+                    animation_alpha,
+                    max(
+                        0.0,
+                        (overlay.end_seconds - timestamp) / overlay.fade_out_seconds,
+                    ),
+                )
+            painter.setOpacity(animation_alpha)
             color = QColor(overlay.color)
             if not color.isValid():
                 color = QColor("#FFFFFF")

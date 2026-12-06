@@ -68,6 +68,29 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
             f"{_number(overlay.end_seconds)})'"
         ),
     ]
+    if overlay.fade_in_seconds or overlay.fade_out_seconds:
+        fade_in = overlay.fade_in_seconds
+        fade_out = overlay.fade_out_seconds
+        start = _number(overlay.start_seconds)
+        end = _number(overlay.end_seconds)
+        if fade_in and fade_out:
+            alpha = (
+                f"if(lt(t,{start}+{_number(fade_in)}),"
+                f"max(0,(t-{start})/{_number(fade_in)}),"
+                f"if(gt(t,{end}-{_number(fade_out)}),"
+                f"max(0,({end}-t)/{_number(fade_out)}),1))"
+            )
+        elif fade_in:
+            alpha = (
+                f"if(lt(t,{start}+{_number(fade_in)}),"
+                f"max(0,(t-{start})/{_number(fade_in)}),1)"
+            )
+        else:
+            alpha = (
+                f"if(gt(t,{end}-{_number(fade_out)}),"
+                f"max(0,({end}-t)/{_number(fade_out)}),1)"
+            )
+        options.append(f"alpha='{alpha}'")
     if overlay.font_family:
         options.append(f"font='{_escape_drawtext(overlay.font_family)}'")
     if overlay.outline_width:

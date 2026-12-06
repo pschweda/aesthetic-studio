@@ -290,3 +290,46 @@ def test_disabling_advanced_styling_removes_optional_effects_from_draft(applicat
     assert draft.outline_width == 0
     assert draft.box_enabled is False
     panel.close()
+
+
+def test_text_panel_persists_fade_settings_and_loads_them(application) -> None:
+    from aesthetic_studio.project.models import TextOverlay
+
+    panel = TextOverlayEditorPanel()
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(
+            text="Animated title",
+            start_seconds=1,
+            duration_seconds=4,
+            fade_in_seconds=0.5,
+            fade_out_seconds=1.0,
+        )
+    ]
+    panel.set_timeline(timeline)
+    panel.table.selectRow(0)
+    assert panel.fade_in.value() == 0.5
+    assert panel.fade_out.value() == 1.0
+
+    panel.fade_in.setValue(0.75)
+    panel.fade_out.setValue(1.25)
+    panel.update_overlay()
+    saved = panel.timeline.text_overlays[0]
+    assert saved.fade_in_seconds == 0.75
+    assert saved.fade_out_seconds == 1.25
+    panel.close()
+
+
+def test_text_panel_rejects_fade_durations_longer_than_overlay(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("Invalid fades")
+    panel.duration.setValue(2)
+    panel.fade_in.setValue(1.5)
+    panel.fade_out.setValue(1.0)
+
+    panel.add_overlay()
+
+    assert panel.table.rowCount() == 0
+    assert "cannot exceed the overlay duration" in panel.status.text()
+    panel.close()

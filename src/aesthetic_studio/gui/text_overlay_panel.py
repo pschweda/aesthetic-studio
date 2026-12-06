@@ -130,6 +130,12 @@ class TextOverlayEditorPanel(QWidget):
         self.opacity.setValue(1.0)
         form.addRow("Opacity", self.opacity)
 
+        self.fade_in = self._time_spin()
+        form.addRow("Fade in", self.fade_in)
+
+        self.fade_out = self._time_spin()
+        form.addRow("Fade out", self.fade_out)
+
         self.alignment = QComboBox(self)
         self.alignment.addItems(["left", "center", "right"])
         self.alignment.setCurrentText("center")
@@ -233,6 +239,8 @@ class TextOverlayEditorPanel(QWidget):
             (self.y, "valueChanged"),
             (self.font_size, "valueChanged"),
             (self.opacity, "valueChanged"),
+            (self.fade_in, "valueChanged"),
+            (self.fade_out, "valueChanged"),
             (self.alignment, "currentTextChanged"),
             (self.outline_width, "valueChanged"),
             (self.outline_color, "textChanged"),
@@ -384,6 +392,8 @@ class TextOverlayEditorPanel(QWidget):
         self.font_size.setValue(overlay.font_size)
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
+        self.fade_in.setValue(overlay.fade_in_seconds)
+        self.fade_out.setValue(overlay.fade_out_seconds)
         self.alignment.setCurrentText(overlay.alignment)
         self.advanced_group.setChecked(
             bool(
@@ -437,6 +447,8 @@ class TextOverlayEditorPanel(QWidget):
                 font_size=self.font_size.value(),
                 color=self.color.text().strip() or "#FFFFFF",
                 opacity=self.opacity.value(),
+                fade_in_seconds=self.fade_in.value(),
+                fade_out_seconds=self.fade_out.value(),
                 alignment=self.alignment.currentText(),
                 **self._style_values(),
             )
@@ -489,6 +501,7 @@ class TextOverlayEditorPanel(QWidget):
             source_path=item.source_path,
             source_label=label,
             overlay=overlay,
+            timestamp_seconds=timestamp,
         )
 
     def _read_overlay(self, *, overlay_id: str | None = None) -> TextOverlay:
@@ -505,6 +518,8 @@ class TextOverlayEditorPanel(QWidget):
             font_size=self.font_size.value(),
             color=self.color.text().strip(),
             opacity=self.opacity.value(),
+            fade_in_seconds=self.fade_in.value(),
+            fade_out_seconds=self.fade_out.value(),
             alignment=self.alignment.currentText(),
             **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),
