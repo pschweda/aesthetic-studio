@@ -12,7 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from aesthetic_studio.text.lyrics import LyricDocument
+from aesthetic_studio.text.lyrics import LyricDocument, LyricImportError
 
 TIMELINE_SCHEMA_VERSION = 2
 
@@ -441,5 +441,7 @@ class Timeline:
             )
         except TimelineValidationError:
             raise
+        except LyricImportError as exc:
+            raise TimelineValidationError(f"Invalid lyric document data: {exc}") from exc
         except (KeyError, TypeError, ValueError) as exc:
             raise TimelineValidationError(f"Invalid timeline data: {exc}") from exc
