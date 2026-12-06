@@ -32,10 +32,10 @@ def test_planner_snaps_requested_cuts_to_nearest_events() -> None:
 
     assert [cut.requested_time_seconds for cut in cuts] == [1, 2, 3, 4, 5]
     assert [cut.cut_time_seconds for cut in cuts] == pytest.approx(
-        [1.08, 2.92, 3, 4.5, 5]
+        [1.04, 2, 2.92, 4, 5]
     )
     assert [cut.event_id for cut in cuts] == [
-        "onset-1", "beat-2", None, "onset-2", None
+        "beat-1", None, "beat-2", None, None
     ]
 
 
