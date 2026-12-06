@@ -23,11 +23,15 @@ def make_timed_lyrics():
     return replace(lyrics, lines=[first_line, lyrics.lines[1]])
 
 
-def test_timeline_round_trip_preserves_imported_and_word_level_lyrics():
+def test_timeline_round_trip_preserves_imported_and_word_level_lyrics(tmp_path):
     lyrics = make_timed_lyrics()
     timeline = Timeline(lyrics=lyrics)
 
-    restored = Timeline.from_dict(json.loads(json.dumps(timeline.to_dict())))
+    payload = json.loads(json.dumps(timeline.to_dict()))
+    assert Timeline.from_dict(payload) == timeline
+    project_path = tmp_path / "lyrics-project.json"
+    timeline.save(project_path)
+    restored = Timeline.load(project_path)
 
     assert restored.lyrics == lyrics
     assert restored.lyrics.document_id == lyrics.document_id
