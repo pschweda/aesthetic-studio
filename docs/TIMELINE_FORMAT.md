@@ -9,7 +9,7 @@ The initial domain API is available from `aesthetic_studio.project`:
 - `Timeline`: project identity, output dimensions, frame rate and timeline elements.
 - `TimelineItem`: one image or video source placed at a timeline position.
 - `AudioTrack`: a soundtrack segment with source trim, volume and fades.
-- `TextOverlay`: timed text with normalized position and basic typography.
+- `TextOverlay`: timed text with normalized position, typography, optional outline/shadow and optional background-box styling.
 - `TimelineValidationError`: invalid or unsupported timeline data.
 - `TimelineFileError`: project file read/write failure.
 
@@ -89,9 +89,10 @@ The root document contains a schema version, stable project ID, name, output set
 - Audio volume and text opacity use normalized values from 0.0 to 1.0.
 - Audio fades must be non-negative and their combined duration cannot exceed the audio track duration.
 - A soundtrack track references its original source file; a shorter timeline duration trims the source from its in-point. The initial CLI does not loop music when the target duration exceeds the source duration.
-- Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right. Text overlays are rendered with FFmpeg `drawtext`; `x` and `y` identify the text anchor position, with horizontal alignment applied around the x coordinate. The current renderer supports font family, font size, color and opacity. It does not yet expose outline, shadow, background boxes or text animation.
+- Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right. Text overlays are rendered with FFmpeg `drawtext`; `x` and `y` identify the text anchor position, with horizontal alignment applied around the x coordinate. The renderer supports font family, font size, color and opacity, plus optional outline, shadow and background-box settings. All optional styling is disabled by default.
 : (0, 0) is top-left and (1, 1) is bottom-right.
 - Text alignment is `left`, `center` or `right`.
+- Text outline width is an integer from 0 to 20 pixels; zero disables the outline. Shadow offsets are integers from 0 to 50 pixels; both zero disables the shadow. A background box is controlled by `box_enabled`, with opacity from 0.0 to 1.0 and padding from 0 to 100 pixels. Missing styling fields in older project files use neutral defaults.
 - Image fit mode is `cover`, `contain` or `stretch`.
 - Still-image motion is `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`; it defaults to `static` for older project files and is not valid for video items. The generation CLI also accepts `random`, which resolves to a concrete per-image motion mode using the generation seed.
 - Element IDs must be unique within a timeline.
