@@ -495,6 +495,7 @@ def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
     assert not panel.audio_reactive.isEnabled()
     assert not panel.motion_strength.isEnabled()
     assert not panel.motion_sensitivity.isEnabled()
+    assert not panel.motion_sync_mode.isEnabled()
 
     timeline = Timeline(name="With soundtrack")
     timeline.audio_tracks = [
@@ -511,9 +512,12 @@ def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
     panel.audio_reactive.setChecked(True)
     assert panel.motion_strength.isEnabled()
     assert panel.motion_sensitivity.isEnabled()
+    assert panel.motion_sync_mode.isEnabled()
+    assert panel.motion_sync_mode.currentData() == "energy"
     panel.audio_reactive.setChecked(False)
     assert not panel.motion_strength.isEnabled()
     assert not panel.motion_sensitivity.isEnabled()
+    assert not panel.motion_sync_mode.isEnabled()
     panel.close()
 
 
@@ -692,3 +696,122 @@ def test_render_panel_passes_audio_reactive_curves_from_background_worker(
     assert max(point.intensity for point in curves["moving-still"].points) == pytest.approx(0.5)
     assert "audio-reactive motion on 1 image clip" in panel.status_label.text()
     panel.close()
+
+
+def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+
+    soundtrack = tmp_path / "events.wav"
+    item = TimelineItem(
+        source_path=str(tmp_path / "moving.png"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+        image_motion="zoom-in",
+        item_id="event-driven",
+    )
+    timeline = Timeline(
+        items=[item],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=0,
+                source_in_seconds=0,
+                duration_seconds=2,
+            )
+        ],
+    )
+    envelope = AudioEnergyEnvelope(
+        source_path=str(soundtrack),
+        duration_seconds=2,
+        points=(
+            AudioEnergyPoint(0, 0),
+            AudioEnergyPoint(1, 0.2),
+            AudioEnergyPoint(2, 0),
+        ),
+        hop_length=512,
+    )
+    analysis = AudioAnalysis(
+        source_path=str(soundtrack),
+        duration_seconds=2,
+        events=[
+            SyncEvent(1, SyncEventType.BEAT, event_id="beat", strength=1),
+            SyncEvent(1.5, SyncEventType.ONSET, event_id="onset", strength=0.8),
+            SyncEvent(
+                1,
+                SyncEventType.LYRIC_WORD,
+                event_id="lyric",
+                strength=1,
+                label="word",
+            ),
+        ],
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
+        lambda path: envelope,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_file",
+        lambda path: analysis,
+    )
+
+    combined = build_audio_reactive_curves(timeline, sync_mode="combined")
+    event_only = build_audio_reactive_curves(timeline, sync_mode="events")
+
+    assert combined["event-driven"].points[0].intensity == 0
+    assert max(point.intensity for point in combined["event-driven"].points) > 0
+    assert max(point.intensity for point in event_only["event-driven"].points) > 0
+    assert max(point.intensity for point in event_only["event-driven"].points) > max(
+        point.intensity for point in combined["event-driven"].points
+    )
+
+
+def test_audio_reactive_event_modes_propagate_detector_errors(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+
+    soundtrack = tmp_path / "events.wav"
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path="moving.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+                image_motion="zoom-in",
+            )
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=0,
+                source_in_seconds=0,
+                duration_seconds=2,
+            )
+        ],
+    )
+    envelope = AudioEnergyEnvelope(
+        source_path=str(soundtrack),
+        duration_seconds=2,
+        points=(AudioEnergyPoint(0, 0), AudioEnergyPoint(2, 0)),
+        hop_length=512,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
+        lambda path: envelope,
+    )
+
+    def unavailable(path):
+        raise RuntimeError("Optional beat detector unavailable.")
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_file", unavailable
+    )
+    with pytest.raises(RuntimeError, match="Optional beat detector unavailable"):
+        build_audio_reactive_curves(timeline, sync_mode="combined")
