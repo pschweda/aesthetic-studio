@@ -321,3 +321,126 @@ def test_render_panel_reports_renderer_errors_without_crashing(
     assert panel.render_button.isEnabled()
 
     panel.close()
+
+
+def test_generation_panel_audio_sync_controls_are_disabled_by_default(
+    application,
+) -> None:
+    panel = GenerationSettingsPanel()
+
+    assert not panel.sync_to_audio.isChecked()
+    assert not panel.sync_interval.isEnabled()
+    assert not panel.sync_tolerance.isEnabled()
+    assert not panel.sync_min_gap.isEnabled()
+
+    panel.sync_to_audio.setChecked(True)
+
+    assert panel.sync_interval.isEnabled()
+    assert panel.sync_tolerance.isEnabled()
+    assert panel.sync_min_gap.isEnabled()
+
+    panel.sync_to_audio.setChecked(False)
+
+    assert not panel.sync_interval.isEnabled()
+    assert not panel.sync_tolerance.isEnabled()
+    assert not panel.sync_min_gap.isEnabled()
+    panel.close()
+
+
+def test_generation_panel_passes_audio_analysis_to_sequence_generator(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
+
+    image_path = tmp_path / "sync-source.png"
+    from PIL import Image
+    Image.new("RGB", (320, 180), "teal").save(image_path)
+    library_path = tmp_path / "sync-library.json"
+    library = MediaLibrary()
+    library.add_assets([_asset("sync-image", image_path, MediaKind.IMAGE)])
+    library.save(library_path)
+
+    music_path = tmp_path / "sync-track.mp3"
+    music_path.touch()
+    music_asset = MediaAsset(
+        asset_id="sync-audio",
+        path=str(music_path.resolve()),
+        kind=MediaKind.AUDIO,
+        file_size_bytes=100,
+        duration_seconds=6,
+        audio_codec="mp3",
+        has_audio=True,
+    )
+    analysis = AudioAnalysis(
+        source_path=str(music_path),
+        duration_seconds=6,
+        events=[
+            SyncEvent(1.9, SyncEventType.BEAT, event_id="gui-beat-one"),
+            SyncEvent(4.1, SyncEventType.ONSET, event_id="gui-onset-two"),
+        ],
+        tempo_bpm=120,
+        analysis_method="test",
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.generation_panel.load_music_asset",
+        lambda path: music_asset,
+    )
+    analysis_calls = []
+    def fake_analyze(path):
+        analysis_calls.append(path)
+        return analysis
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.generation_panel.analyze_audio_file", fake_analyze
+    )
+
+    output_path = tmp_path / "gui-synced.json"
+    panel = GenerationSettingsPanel(library_path)
+    panel.music_path.setText(str(music_path))
+    panel.sync_to_audio.setChecked(True)
+    panel.sync_interval.setValue(2)
+    panel.sync_tolerance.setValue(0.2)
+    panel.sync_min_gap.setValue(0.5)
+    panel.video_ratio.setValue(0)
+    panel.duration.setValue(0)
+    panel.output_path.setText(str(output_path))
+
+    panel.generate()
+
+    generated = Timeline.load(output_path)
+    assert analysis_calls == [str(music_path)]
+    assert [item.duration_seconds for item in generated.items] == pytest.approx(
+        [1.9, 2.2, 1.9]
+    )
+    assert len(generated.audio_tracks) == 1
+    assert "Audio sync: 120.0 BPM; 2 event(s)" in panel.status_label.text()
+    assert panel.generate_button.isEnabled()
+    panel.close()
+
+
+def test_generation_panel_requires_music_when_audio_sync_is_enabled(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    image_path = tmp_path / "sync-required.png"
+    from PIL import Image
+    Image.new("RGB", (320, 180), "teal").save(image_path)
+    library_path = tmp_path / "sync-required-library.json"
+    library = MediaLibrary()
+    library.add_assets([_asset("sync-required-image", image_path, MediaKind.IMAGE)])
+    library.save(library_path)
+
+    messages = []
+    monkeypatch.setattr(
+        QMessageBox, "critical",
+        lambda parent, title, message: messages.append((title, message)),
+    )
+    panel = GenerationSettingsPanel(library_path)
+    panel.sync_to_audio.setChecked(True)
+    panel.duration.setValue(5)
+    panel.generate()
+
+    assert messages
+    assert "Choose a soundtrack" in messages[0][1]
+    assert panel.generate_button.isEnabled()
+    panel.close()
