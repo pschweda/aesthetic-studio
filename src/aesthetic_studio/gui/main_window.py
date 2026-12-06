@@ -227,6 +227,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
+            self.render_panel.wait_for_render()
             event.accept()
         else:
             event.ignore()
