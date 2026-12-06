@@ -14,7 +14,13 @@ from aesthetic_studio.audio import (
     create_soundtrack_track,
     load_music_asset,
 )
-from aesthetic_studio.generation import SequenceGenerationError, SequenceSettings, generate_sequence
+from aesthetic_studio.generation import (
+    RangeRegenerationError,
+    SequenceGenerationError,
+    SequenceSettings,
+    generate_sequence,
+    regenerate_selected_range,
+)
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
@@ -118,6 +124,47 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--json", action="store_true", help="Print the generated timeline summary as JSON."
     )
+    regenerate_parser = commands.add_parser(
+        "regenerate",
+        help="Regenerate an inclusive range of timeline items while retaining locked clips.",
+    )
+    regenerate_parser.add_argument("project", help="Timeline project JSON file.")
+    regenerate_parser.add_argument(
+        "--from-item", type=int, required=True, help="First selected item (one-based, inclusive)."
+    )
+    regenerate_parser.add_argument(
+        "--to-item", type=int, required=True, help="Last selected item (one-based, inclusive)."
+    )
+    regenerate_parser.add_argument("--library", default=".local/media-library.json")
+    regenerate_parser.add_argument(
+        "--output", help="Destination project JSON; defaults to a separate -regenerated file."
+    )
+    regenerate_parser.add_argument(
+        "--overwrite", action="store_true", help="Allow replacing an existing destination file."
+    )
+    regenerate_parser.add_argument("--video-ratio", type=float, default=0.5)
+    regenerate_parser.add_argument("--video-min", type=float, default=0.5)
+    regenerate_parser.add_argument("--video-max", type=float, default=2.0)
+    regenerate_parser.add_argument("--image-min", type=float, default=2.0)
+    regenerate_parser.add_argument("--image-max", type=float, default=5.0)
+    regenerate_parser.add_argument("--no-repeat-window", type=int, default=1)
+    regenerate_parser.add_argument("--max-asset-reuses", type=int)
+    regenerate_parser.add_argument("--seed", type=int, default=0)
+    regenerate_parser.add_argument(
+        "--fit-mode", choices=("cover", "contain", "stretch"), default="cover"
+    )
+    regenerate_parser.add_argument(
+        "--image-motion",
+        choices=(
+            "static", "random", "zoom-in", "zoom-out",
+            "pan-left", "pan-right", "pan-up", "pan-down",
+        ),
+        default="static",
+    )
+    regenerate_parser.add_argument("--visual-fade-in", type=float, default=0.0)
+    regenerate_parser.add_argument("--visual-fade-out", type=float, default=0.0)
+    regenerate_parser.add_argument("--json", action="store_true")
+
     replace_parser = commands.add_parser(
         "replace", help="Replace one visual timeline item with an asset from the media library."
     )
@@ -413,6 +460,86 @@ def _run_generate(args: argparse.Namespace) -> int:
         print(f"Video share: {summary['video_ratio']:.1%}")
         print(f"Seed: {settings.seed}")
         print(f"Saved project: {args.output}")
+    return 0
+
+
+def _run_regenerate_range(args: argparse.Namespace) -> int:
+    try:
+        timeline = Timeline.load(args.project)
+        library = _load_library(args.library)
+        settings = SequenceSettings(
+            video_min_seconds=args.video_min,
+            video_max_seconds=args.video_max,
+            image_min_seconds=args.image_min,
+            image_max_seconds=args.image_max,
+            video_ratio=args.video_ratio,
+            no_repeat_window=args.no_repeat_window,
+            max_asset_reuses=args.max_asset_reuses,
+            seed=args.seed,
+            width=timeline.width,
+            height=timeline.height,
+            frame_rate=timeline.frame_rate,
+            fit_mode=args.fit_mode,
+            image_motion=args.image_motion,
+            project_name=timeline.name,
+        )
+        updated = regenerate_selected_range(
+            timeline,
+            library.assets.values(),
+            args.from_item,
+            args.to_item,
+            settings,
+            fade_in_seconds=args.visual_fade_in,
+            fade_out_seconds=args.visual_fade_out,
+        )
+        output_path = (
+            Path(args.output)
+            if args.output
+            else Path(args.project).with_name(f"{Path(args.project).stem}-regenerated.json")
+        )
+        source_path = Path(args.project).expanduser().resolve()
+        destination = output_path.expanduser().resolve()
+        if destination.exists() and not args.overwrite:
+            raise TimelineFileError(
+                f"Output already exists: {destination}; pass --overwrite to replace it."
+            )
+        if destination == source_path and not args.overwrite:
+            raise TimelineFileError(
+                "Refusing to overwrite the source project; pass --overwrite explicitly."
+            )
+        updated.save(output_path)
+    except (
+        MediaLibraryError,
+        RangeRegenerationError,
+        SequenceGenerationError,
+        TimelineFileError,
+        TimelineValidationError,
+        OSError,
+    ) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    report = {
+        "project": args.project,
+        "output": str(output_path),
+        "from_item": args.from_item,
+        "to_item": args.to_item,
+        "duration_seconds": updated.duration_seconds,
+        "item_count": len(updated.items),
+        "locked_item_count": sum(item.locked for item in updated.items),
+        "seed": settings.seed,
+        "project_id": updated.project_id,
+    }
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"Regenerated items {args.from_item}-{args.to_item}; "
+            f"{len(updated.items)} timeline item(s) now present."
+        )
+        print(f"Duration: {updated.duration_seconds:.2f}s")
+        print(f"Locked items retained: {report['locked_item_count']}")
+        print(f"Saved project: {output_path}")
     return 0
 
 
@@ -763,6 +890,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_validate(args)
     if args.command == "generate":
         return _run_generate(args)
+    if args.command == "regenerate":
+        return _run_regenerate_range(args)
     if args.command == "replace":
         return _run_replace(args)
     if args.command == "lock":
