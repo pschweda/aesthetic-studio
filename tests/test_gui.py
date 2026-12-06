@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,16 @@ GenerationSettingsPanel = panel_module.GenerationSettingsPanel
 def application():
     """Provide one QApplication instance for the GUI test module."""
     return QApplication.instance() or QApplication([])
+
+
+def _wait_for_signal(application, spy, timeout_ms: int = 5000) -> bool:
+    from PySide6.QtTest import QTest
+
+    deadline = time.monotonic() + timeout_ms / 1000
+    while spy.count() == 0 and time.monotonic() < deadline:
+        QTest.qWait(10)
+    application.processEvents()
+    return spy.count() > 0
 
 
 def test_main_window_starts_with_an_empty_project(application) -> None:
@@ -264,9 +275,8 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
 
     panel.start_render()
 
-    if not completed.wait(5000):
-        if failed.count() == 0:
-            failed.wait(1000)
+    if not _wait_for_signal(application, completed):
+        _wait_for_signal(application, failed, 1000)
         pytest.fail(
             f"Render did not complete successfully: "
             f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
@@ -301,7 +311,7 @@ def test_render_panel_reports_renderer_errors_without_crashing(
 
     panel.start_render()
 
-    assert failed.wait(5000)
+    assert _wait_for_signal(application, failed)
     assert failed.count() == 1
     thread = panel._thread
     if thread is not None:
