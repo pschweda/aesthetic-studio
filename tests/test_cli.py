@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PIL import Image
-
 import pytest
+from PIL import Image
 
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.cli import main
