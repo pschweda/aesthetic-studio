@@ -169,6 +169,29 @@ def test_zoom_progress_scales_with_image_duration(tmp_path: Path, monkeypatch) -
 
     assert "zoompan=z='1+0.22*min(on/119,1)'" in command.filter_complex
 
+@pytest.mark.parametrize(
+    ("motion", "expected_position"),
+    [
+        ("pan-left", "x='(iw-iw/zoom)*min(on/59,1)'"),
+        ("pan-right", "x='(iw-iw/zoom)*(1-min(on/59,1))'"),
+        ("pan-up", "y='(ih-ih/zoom)*min(on/59,1)'"),
+        ("pan-down", "y='(ih-ih/zoom)*(1-min(on/59,1))'"),
+    ],
+)
+def test_directional_image_pan_uses_duration_aware_zoompan(
+    tmp_path: Path, monkeypatch, motion: str, expected_position: str
+) -> None:
+    image = make_image(tmp_path / f"{motion}.jpg")
+    image.image_motion = motion
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "zoompan=z='1.22'" in command.filter_complex
+    assert expected_position in command.filter_complex
+    assert "s=1920x1080:fps=30" in command.filter_complex
+
+
 def test_video_items_never_receive_image_motion_filter(tmp_path: Path, monkeypatch) -> None:
     video = make_video(tmp_path / "clip.mp4")
     monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
