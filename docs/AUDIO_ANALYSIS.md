@@ -70,3 +70,35 @@ energy with beat/onset and lyric events without conflating their meanings.
 The analyzer validates its frame and hop lengths, source duration, sample
 values and timestamp ordering. It loads librosa lazily, so core generation and
 rendering remain usable without the optional dependency.
+
+
+## Visual emphasis planning
+
+The generation layer can combine an `AudioEnergyEnvelope` with existing
+`SyncEvent` objects to produce a pure, reusable `VisualEmphasisPlan`:
+
+```python
+from aesthetic_studio.audio import analyze_audio_energy, AudioAnalysis
+from aesthetic_studio.generation import plan_visual_emphasis
+
+envelope = analyze_audio_energy(r"E:\\Aesthetic\\music\\YOUR_TRACK.mp3")
+analysis = AudioAnalysis.load(".local/analysis/track-sync.json")
+plan = plan_visual_emphasis(
+    envelope,
+    analysis.events,
+    energy_weight=0.7,
+    event_weight=0.3,
+    event_decay_seconds=0.35,
+)
+```
+
+Each output sample preserves its source-audio timestamp and exposes the
+combined intensity plus separate energy and event components. Event influence
+peaks at the event timestamp and decays exponentially afterwards. Event types
+can be filtered, for example to use beats and onsets without lyric events.
+The output is normalized to 0–1 and remains separate from the project timeline
+and renderer; this slice does not yet change zoom, pan, effects or clip timing.
+
+The event component uses the event's supplied `strength`. In particular,
+a lyric-word event is a timing cue, not a measurement of vocal amplitude.
+RMS energy is a relative within-track signal, not LUFS or calibrated loudness.
