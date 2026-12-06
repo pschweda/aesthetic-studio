@@ -116,7 +116,7 @@ def test_regenerates_selected_items_and_keeps_locked_anchor_and_other_project_da
     assert updated.items[-2].end_seconds == pytest.approx(8)
     assert all(
         current.start_seconds == pytest.approx(previous.end_seconds)
-        for previous, current in zip(updated.items, updated.items[1:])
+        for previous, current in zip(updated.items, updated.items[1:], strict=False)
     )
 
 
