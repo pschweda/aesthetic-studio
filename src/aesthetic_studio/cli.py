@@ -305,6 +305,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         MusicIntegrationError,
         SequenceGenerationError,
         TimelineFileError,
+        TimelineValidationError,
     ) as exc:
         print(f"ERROR: {exc}")
         return 1
