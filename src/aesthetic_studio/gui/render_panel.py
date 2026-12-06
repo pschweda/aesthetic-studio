@@ -307,11 +307,9 @@ class RenderSettingsPanel(QWidget):
         self.progress.show()
         audio_reactive = self.audio_reactive.isChecked()
         self.status_label.setText(
-            (
-                "Preparing audio-reactive render…"
-                if audio_reactive
-                else "Rendering MP4… This may take a while."
-            )
+            "Preparing audio-reactive render…"
+            if audio_reactive
+            else "Rendering MP4… This may take a while."
         )
         self._thread = RenderThread(
             self.timeline,
