@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from aesthetic_studio.generation.visual_effect_sync import (
-    VisualEffectCurve,
     VisualEffectPlanningError,
     VisualEffectPoint,
     map_emphasis_to_visual_effects,
@@ -49,7 +48,7 @@ def test_maps_emphasis_to_images_and_videos_in_clip_relative_time() -> None:
     assert curves[1].points[-1] == VisualEffectPoint(2.0, 0.0)
 
 
-def test_maps_source_in_point_and_partial_soundtrack_coverage() -> None:
+def test_maps_source_in_point_when_soundtrack_covers_full_visual_clip() -> None:
     timeline = Timeline(
         items=[TimelineItem("clip.mp4", TimelineItemKind.VIDEO, 5.0, 2.0, item_id="clip")],
         audio_tracks=[AudioTrack("track.wav", 4.0, 3.0, source_in_seconds=1.0)],
@@ -57,8 +56,8 @@ def test_maps_source_in_point_and_partial_soundtrack_coverage() -> None:
 
     (curve,) = map_emphasis_to_visual_effects(timeline, make_plan())
 
-    assert curve.points[0].intensity == pytest.approx(1.0)
-    assert curve.points[-1].intensity == pytest.approx(0.25)
+    assert curve.points[0].intensity == pytest.approx(0.5)
+    assert curve.points[-1].intensity == pytest.approx(0.0)
 
 
 def test_rejects_missing_or_ambiguous_matching_soundtrack() -> None:

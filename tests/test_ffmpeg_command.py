@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve, VisualEffectPoint
 from aesthetic_studio.project.models import (
     AudioTrack,
     TextOverlay,
@@ -435,3 +436,48 @@ def test_default_image_motion_filter_is_unchanged_without_curve(
     command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
 
     assert "zoompan=z='1+0.22*min(on/59,1)'" in command.filter_complex
+
+
+def test_applies_audio_reactive_visual_effect_to_image_and_video(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.item_id = "image"
+    video = make_video(tmp_path / "clip.mp4", start=2)
+    video.item_id = "video"
+    image_curve = VisualEffectCurve(
+        "image", 2.0, (VisualEffectPoint(0.0, 0.0), VisualEffectPoint(2.0, 1.0))
+    )
+    video_curve = VisualEffectCurve(
+        "video", 2.0, (VisualEffectPoint(0.0, 1.0), VisualEffectPoint(2.0, 0.0))
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=[image, video]),
+        tmp_path / "render.mp4",
+        visual_effect_curves={"image": image_curve, "video": video_curve},
+    )
+
+    assert command.filter_complex.count("eq=brightness=") == 2
+    assert "saturation='1+0.20*" in command.filter_complex
+    assert "eval=frame" in command.filter_complex
+    assert "zoompan" not in command.filter_complex
+
+
+def test_rejects_visual_effect_curves_with_incomplete_clip_coverage(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.item_id = "image"
+    curve = VisualEffectCurve(
+        "image", 1.0, (VisualEffectPoint(0.0, 0.0), VisualEffectPoint(1.0, 1.0))
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    with pytest.raises(FFmpegRenderError, match="duration for 'image' must match"):
+        build_ffmpeg_command(
+            Timeline(items=[image]),
+            tmp_path / "render.mp4",
+            visual_effect_curves={"image": curve},
+        )
