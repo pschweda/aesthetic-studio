@@ -14,7 +14,7 @@ from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItem
 def test_regenerate_command_preserves_locked_items_and_original_project(
     tmp_path: Path, capsys
 ) -> None:
-    sources = [tmp_path / f"source-{index}.jpg" for index in range(4)]
+    sources = [tmp_path / f"source-{index}.jpg" for index in range(5)]
     for source in sources:
         source.touch()
     project = tmp_path / "project.json"
@@ -34,7 +34,11 @@ def test_regenerate_command_preserves_locked_items_and_original_project(
             ),
             TimelineItem(
                 source_path=str(sources[3]), kind=TimelineItemKind.IMAGE,
-                start_seconds=6, duration_seconds=2, item_id="after",
+                start_seconds=6, duration_seconds=2, item_id="replace-b",
+            ),
+            TimelineItem(
+                source_path=str(sources[4]), kind=TimelineItemKind.IMAGE,
+                start_seconds=8, duration_seconds=2, item_id="after",
             ),
         ],
         project_id="cli-project",
@@ -70,7 +74,7 @@ def test_regenerate_command_preserves_locked_items_and_original_project(
     assert exit_code == 0
     assert report["from_item"] == 2
     assert report["to_item"] == 4
-    assert report["duration_seconds"] == 8
+    assert report["duration_seconds"] == 10
     assert updated.project_id == "cli-project"
     assert updated.items[0].item_id == "before"
     assert updated.items[-1].item_id == "after"
