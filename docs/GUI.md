@@ -40,7 +40,7 @@ The **Generate** tab exposes the existing deterministic sequence generator:
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
 - Configure music volume and audio fades, plus visual fades applied to generated items.
 - Optionally enable **Align visual cuts to detected beats and onsets**. This requires a soundtrack and the optional `audio-analysis` dependency (`python -m pip install -e ".[audio-analysis]"`). Configure the requested cut interval, event snap tolerance and minimum cut spacing. The panel reports the estimated tempo and detected event count after generation.
-- Audio analysis currently runs during the Generate action; the panel displays an analysis status message while it is running. Very long tracks can temporarily make the interface unresponsive.
+- When audio synchronization is enabled, soundtrack analysis runs on a dedicated background thread. The Generate button is disabled and generation settings are temporarily locked while analysis runs; the interface remains responsive. The panel reports analysis failures and restores the controls when the task finishes. Closing the application waits for an active analysis to finish.
 - Set the project name and output timeline JSON path.
 
 Generation reads the media library selected in the **Media library** tab and writes a normal versioned timeline project. The generated timeline becomes the active project in the main window. This step creates a timeline project; use the **Render** tab to export it to MP4.
