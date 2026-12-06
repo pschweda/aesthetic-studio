@@ -454,7 +454,9 @@ def test_lock_command_sets_locked_flag_and_preserves_original(
     ]).save(project)
     output = tmp_path / "locked.json"
 
-    exit_code = main(["lock", str(project), "--item", "1", "--output", str(output), "--json"])
+    exit_code = main(
+        ["lock", str(project), "--item", "1", "--output", str(output), "--json"]
+    )
 
     report = json.loads(capsys.readouterr().out)
     assert exit_code == 0
