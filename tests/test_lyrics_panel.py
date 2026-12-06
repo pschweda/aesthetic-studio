@@ -1,4 +1,4 @@
-"""Tests for the GUI lyric import workflow."""
+"""Tests for the GUI lyric import and word-overlay workflow."""
 
 from __future__ import annotations
 
@@ -7,8 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from aesthetic_studio.project.models import Timeline
-from aesthetic_studio.text.lyrics import import_lyrics
+from aesthetic_studio.project.models import (
+    AudioTrack,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
+from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord, import_lyrics
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -104,6 +109,86 @@ def test_remove_lyrics_emits_updated_project(gui) -> None:
     assert changed == [panel.timeline]
     assert panel.table.rowCount() == 0
     assert not panel.remove_button.isEnabled()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_generate_word_overlays_updates_project_and_emits_change(
+    gui, tmp_path: Path
+) -> None:
+    application, panel_class = gui
+    image = tmp_path / "background.jpg"
+    image.touch()
+    lyrics = LyricDocument(
+        lines=[
+            LyricLine(
+                text="Hello world",
+                words=[
+                    LyricWord("Hello", 1.0, 1.4),
+                    LyricWord("world", 1.5, 2.0),
+                ],
+            )
+        ]
+    )
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(image),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=10,
+            )
+        ],
+        audio_tracks=[AudioTrack("song.wav", 0, 10)],
+        lyrics=lyrics,
+    )
+    panel = panel_class()
+    panel.set_timeline(timeline)
+    changed = []
+    panel.timeline_changed.connect(changed.append)
+
+    assert panel.generate_word_overlays()
+
+    assert [overlay.text for overlay in panel.timeline.text_overlays] == [
+        "Hello",
+        "world",
+    ]
+    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [
+        1.0,
+        1.5,
+    ]
+    assert changed == [panel.timeline]
+    assert "2 word-synchronized" in panel.status.text()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_generate_word_overlays_reports_missing_word_timings(
+    gui, tmp_path: Path
+) -> None:
+    application, panel_class = gui
+    image = tmp_path / "background.jpg"
+    image.touch()
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(image),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=10,
+            )
+        ],
+        audio_tracks=[AudioTrack("song.wav", 0, 10)],
+        lyrics=import_lyrics("No timings yet"),
+    )
+    panel = panel_class()
+    panel.set_timeline(timeline)
+
+    assert not panel.generate_word_overlays()
+    assert panel.timeline.text_overlays == []
+    assert "No words have both" in panel.status.text()
 
     panel.close()
     application.processEvents()

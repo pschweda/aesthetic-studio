@@ -1,0 +1,99 @@
+"""Generate timed text overlays from corrected lyric word timestamps."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from aesthetic_studio.project.models import Timeline
+
+
+GENERATED_LYRIC_OVERLAY_PREFIX = "lyric-word-"
+
+
+class LyricOverlayError(ValueError):
+    """Raised when lyric timings cannot be represented on the active timeline."""
+
+
+def create_lyric_word_overlays(
+    timeline: Timeline,
+    *,
+    font_size: int = 48,
+    color: str = "#FFFFFF",
+    x: float = 0.5,
+    y: float = 0.8,
+    alignment: str = "center",
+) -> Timeline:
+    """Replace generated lyric-word overlays using available source-audio timings.
+
+    Lyric timestamps are relative to the original soundtrack file. They are
+    translated to project time using the soundtrack's timeline start and source
+    in-point. Words without both timestamps are ignored.
+    """
+    from aesthetic_studio.project.models import TextOverlay
+
+    if timeline.lyrics is None:
+        raise LyricOverlayError("Import lyrics before generating lyric overlays.")
+    if len(timeline.audio_tracks) != 1:
+        raise LyricOverlayError(
+            "Lyric overlay generation requires exactly one soundtrack."
+        )
+
+    soundtrack = timeline.audio_tracks[0]
+    visual_duration = max((item.end_seconds for item in timeline.items), default=0.0)
+    if visual_duration <= 0:
+        raise LyricOverlayError("The project must contain visual timeline items.")
+
+    generated: list[TextOverlay] = []
+    for line in timeline.lyrics.lines:
+        for word in line.words:
+            if word.start_seconds is None or word.end_seconds is None:
+                continue
+            if (
+                word.start_seconds < soundtrack.source_in_seconds
+                or word.end_seconds
+                > soundtrack.source_in_seconds + soundtrack.duration_seconds
+            ):
+                raise LyricOverlayError(
+                    f"Word timing for {word.text!r} falls outside the soundtrack segment."
+                )
+            start = (
+                soundtrack.start_seconds
+                + word.start_seconds
+                - soundtrack.source_in_seconds
+            )
+            end = (
+                soundtrack.start_seconds
+                + word.end_seconds
+                - soundtrack.source_in_seconds
+            )
+            if start < 0 or end > visual_duration + 1e-6:
+                raise LyricOverlayError(
+                    f"Word timing for {word.text!r} falls outside the visual timeline."
+                )
+            generated.append(
+                TextOverlay(
+                    text=word.text,
+                    start_seconds=start,
+                    duration_seconds=end - start,
+                    x=x,
+                    y=y,
+                    font_size=font_size,
+                    color=color,
+                    alignment=alignment,
+                    overlay_id=f"{GENERATED_LYRIC_OVERLAY_PREFIX}{word.word_id}",
+                )
+            )
+
+    if not generated:
+        raise LyricOverlayError(
+            "No words have both a start and end timestamp. Align or correct word timings first."
+        )
+
+    retained = [
+        overlay
+        for overlay in timeline.text_overlays
+        if not overlay.overlay_id.startswith(GENERATED_LYRIC_OVERLAY_PREFIX)
+    ]
+    return replace(timeline, text_overlays=[*retained, *generated])

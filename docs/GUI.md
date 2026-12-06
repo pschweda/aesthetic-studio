@@ -105,9 +105,16 @@ The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` fi
 - Choose **Clear word timing** to remove both timestamps from the selected word without removing or changing the word itself.
 - Corrections preserve the lyric document, line and word IDs, update the active project immediately and mark it as modified. Use **File → Save** to persist them.
 
-Forced alignment estimates where the supplied words occur; it does not transcribe the recording or verify that the supplied lyrics are correct. Review the timestamps, especially for rap, singing, backing vocals and heavily processed recordings. Alignment is a draft, not a guarantee. Manual corrections are source-audio-relative and can be used to repair missed, shifted or partially aligned words.
+### Generate word-synchronized overlays
 
-Synchronized lyric rendering and using word events to drive visual changes are separate follow-up steps.
+- After alignment and manual review, choose **Create word-synchronized text overlays** in the Lyrics tab.
+- The application creates one timed text layer for each word with both a start and end timestamp. Untimed or partially timed words are skipped.
+- Word times are translated from source-audio time to project time using the soundtrack's timeline start and source in-point. Words outside the selected soundtrack segment or visual timeline are rejected rather than silently shifted or clipped.
+- Generated layers use a centered, white, 48-pixel default style near the lower portion of the frame. Open the **Text** tab to review and adjust their typography, position, color, styling and animations.
+- Generating again refreshes the generated lyric-word layers while preserving manually authored text overlays. Stable word IDs are used to keep generated layer identities consistent.
+- The generated layers are normal project text overlays. They render through the existing FFmpeg text renderer and are saved with the timeline project. No additional transcription or alignment dependency is needed at render time.
+
+Forced alignment estimates where the supplied words occur; it does not transcribe the recording or verify that the supplied lyrics are correct. Review the timestamps, especially for rap, singing, backing vocals and heavily processed recordings. Alignment is a draft, not a guarantee. Manual corrections are source-audio-relative and can be used to repair missed, shifted or partially aligned words.
 
 
 ## Timeline overview and editing
