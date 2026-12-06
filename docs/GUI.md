@@ -55,7 +55,21 @@ The **Render** tab renders the active project through the existing FFmpeg render
 - An indeterminate activity bar is shown while rendering. It intentionally does not display a percentage because the current renderer does not expose frame-level progress.
 - On success, the application reports the verified MP4 path, duration, resolution, file size and soundtrack presence. On failure, the renderer's diagnostic message is shown in the tab.
 
-FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback, cancellation, or text-overlay rendering. Text overlays remain unsupported by the current FFmpeg renderer.
+FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback or render cancellation. Timed text overlays are supported by the renderer and can be authored in the Text tab.
+
+
+## Text overlays
+
+The **Text** tab manages timed text layers on the active project:
+
+- Add, select, update and remove multiple text layers.
+- Set text content, start time and duration in seconds.
+- Set normalized horizontal/vertical position (0 is the left/top edge; 1 is the right/bottom edge).
+- Configure optional font family, font size, color, opacity and left/center/right alignment.
+- Text layers must end within the visual clip duration; this is checked before an edit is applied.
+- Changes update the active project, keep the Timeline and Render tabs synchronized, and mark the project as unsaved. Use **File → Save** to persist them.
+
+The renderer draws layers in their project order. This first editor does not yet include a live preview, color picker, title presets, outline/shadow/background styling, animation or lyric synchronization.
 
 
 ## Timeline overview and editing
