@@ -151,6 +151,17 @@ def _choose_asset(
     return rng.choice(available)
 
 
+def _has_remaining_assets(
+    candidates: list[MediaAsset],
+    usage_counts: dict[str, int],
+    max_reuses: int | None,
+) -> bool:
+    """Return whether a media pool still contains an asset below its reuse cap."""
+    return max_reuses is None or any(
+        usage_counts.get(asset.asset_id, 0) < max_reuses for asset in candidates
+    )
+
+
 def generate_sequence(
     assets: Iterable[MediaAsset],
     target_duration_seconds: float,
@@ -211,6 +222,20 @@ def generate_sequence(
         else:
             current_ratio = video_elapsed / elapsed if elapsed else settings.video_ratio
             kind = MediaKind.VIDEO if current_ratio < settings.video_ratio else MediaKind.IMAGE
+
+        if settings.max_asset_reuses is not None:
+            preferred_assets = videos if kind is MediaKind.VIDEO else images
+            alternative_assets = images if kind is MediaKind.VIDEO else videos
+            if not _has_remaining_assets(
+                preferred_assets, usage_counts, settings.max_asset_reuses
+            ) and _has_remaining_assets(
+                alternative_assets, usage_counts, settings.max_asset_reuses
+            ):
+                kind = (
+                    MediaKind.IMAGE
+                    if kind is MediaKind.VIDEO
+                    else MediaKind.VIDEO
+                )
 
         if kind is MediaKind.VIDEO:
             asset = _choose_asset(
