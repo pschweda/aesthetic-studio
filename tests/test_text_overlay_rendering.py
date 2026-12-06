@@ -174,7 +174,14 @@ def test_default_text_overlay_does_not_emit_optional_style_filters(
 @pytest.mark.parametrize(
     ("fade_in", "fade_out", "expected"),
     [
-        (0.5, 0.75, "alpha='if(lt(t,1.5+0.5),max(0,(t-1.5)/0.5),if(gt(t,4.5-0.75),max(0,(4.5-t)/0.75),1))'"),
+        (
+            0.5,
+            0.75,
+            (
+                "alpha='if(lt(t,1.5+0.5),max(0,(t-1.5)/0.5),"
+                "if(gt(t,4.5-0.75),max(0,(4.5-t)/0.75),1))'"
+            ),
+        ),
         (0.5, 0.0, "alpha='if(lt(t,1.5+0.5),max(0,(t-1.5)/0.5),1)'"),
         (0.0, 0.75, "alpha='if(gt(t,4.5-0.75),max(0,(4.5-t)/0.75),1)'"),
     ],
