@@ -33,6 +33,7 @@ class SequenceSettings:
     image_max_seconds: float = 5.0
     video_ratio: float = 0.5
     no_repeat_window: int = 1
+    max_asset_reuses: int | None = None
     seed: int = 0
     width: int = 1920
     height: int = 1080
@@ -71,6 +72,14 @@ class SequenceSettings:
             or self.no_repeat_window < 0
         ):
             raise SequenceGenerationError("no_repeat_window must be a non-negative integer.")
+        if self.max_asset_reuses is not None and (
+            isinstance(self.max_asset_reuses, bool)
+            or not isinstance(self.max_asset_reuses, int)
+            or self.max_asset_reuses < 1
+        ):
+            raise SequenceGenerationError(
+                "max_asset_reuses must be a positive integer or None."
+            )
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise SequenceGenerationError("seed must be an integer.")
         for name in ("width", "height"):
@@ -118,13 +127,25 @@ def _usable_assets(assets: Iterable[MediaAsset]) -> tuple[list[MediaAsset], list
 def _choose_asset(
     candidates: list[MediaAsset],
     recent_ids: list[str],
+    usage_counts: dict[str, int],
     rng: random.Random,
     repeat_window: int,
+    max_reuses: int | None,
 ) -> MediaAsset:
     available = candidates
+    if max_reuses is not None:
+        available = [
+            asset for asset in available
+            if usage_counts.get(asset.asset_id, 0) < max_reuses
+        ]
+        if not available:
+            raise SequenceGenerationError(
+                "The max_asset_reuses limit has been reached for every eligible "
+                "asset of the required media type. Add more assets or increase the limit."
+            )
     if repeat_window:
         excluded = set(recent_ids[-repeat_window:])
-        filtered = [asset for asset in candidates if asset.asset_id not in excluded]
+        filtered = [asset for asset in available if asset.asset_id not in excluded]
         if filtered:
             available = filtered
     return rng.choice(available)
@@ -162,6 +183,7 @@ def generate_sequence(
     rng = random.Random(settings.seed)
     items: list[TimelineItem] = []
     recent_ids: list[str] = []
+    usage_counts: dict[str, int] = {}
     elapsed = 0.0
     video_elapsed = 0.0
     identity_payload = {
@@ -191,7 +213,10 @@ def generate_sequence(
             kind = MediaKind.VIDEO if current_ratio < settings.video_ratio else MediaKind.IMAGE
 
         if kind is MediaKind.VIDEO:
-            asset = _choose_asset(videos, recent_ids, rng, settings.no_repeat_window)
+            asset = _choose_asset(
+                videos, recent_ids, usage_counts, rng,
+                settings.no_repeat_window, settings.max_asset_reuses,
+            )
             source_duration = float(asset.duration_seconds)
             upper = min(settings.video_max_seconds, source_duration)
             lower = min(settings.video_min_seconds, upper)
@@ -200,7 +225,10 @@ def generate_sequence(
             source_in = rng.uniform(0.0, max_in_point) if max_in_point else 0.0
             item_kind = TimelineItemKind.VIDEO
         else:
-            asset = _choose_asset(images, recent_ids, rng, settings.no_repeat_window)
+            asset = _choose_asset(
+                images, recent_ids, usage_counts, rng,
+                settings.no_repeat_window, settings.max_asset_reuses,
+            )
             segment_duration = min(
                 rng.uniform(settings.image_min_seconds, settings.image_max_seconds),
                 remaining,
@@ -243,6 +271,7 @@ def generate_sequence(
             )
         )
         recent_ids.append(asset.asset_id)
+        usage_counts[asset.asset_id] = usage_counts.get(asset.asset_id, 0) + 1
         elapsed += segment_duration
         if item_kind is TimelineItemKind.VIDEO:
             video_elapsed += segment_duration
