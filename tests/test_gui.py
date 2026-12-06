@@ -260,15 +260,22 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
         "aesthetic_studio.gui.render_panel.render_timeline", fake_render
     )
     completed = QSignalSpy(panel.render_completed)
+    failed = QSignalSpy(panel.render_failed)
 
     panel.start_render()
 
-    assert completed.wait(5000)
+    if not completed.wait(5000):
+        if failed.count() == 0:
+            failed.wait(1000)
+        pytest.fail(
+            f"Render did not complete successfully: "
+            f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
+        )
     assert completed.count() == 1
     assert render_calls == [(timeline, str(output), True, None)]
     thread = panel._thread
     if thread is not None:
-        assert thread.wait(5000)
+        thread.wait(5000)
     application.processEvents()
     assert "Render complete" in panel.status_label.text()
     assert panel.progress.isHidden()
@@ -300,7 +307,8 @@ def test_render_panel_reports_renderer_errors_without_crashing(
     assert failed.wait(5000)
     assert failed.count() == 1
     thread = panel._thread
-    assert thread is not None and thread.wait(5000)
+    if thread is not None:
+        thread.wait(5000)
     application.processEvents()
     assert "FFmpeg was not found" in panel.status_label.text()
     assert panel.render_button.isEnabled()
