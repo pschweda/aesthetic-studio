@@ -60,6 +60,12 @@ The **Render** tab renders the active project through the existing FFmpeg render
 - An indeterminate activity bar is shown while rendering. It intentionally does not display a percentage because the current renderer does not expose frame-level progress.
 - On success, the application reports the verified MP4 path, duration, resolution, file size and soundtrack presence. On failure, the renderer's diagnostic message is shown in the tab.
 
+Enable **Use soundtrack energy to drive image zoom and pan** to make moving still-image clips respond to the selected soundtrack. This option requires exactly one soundtrack and the optional audio-analysis dependency (`python -m pip install -e ".[audio-analysis]"`). The renderer analyzes relative RMS energy in the background, then applies the resulting motion curves to zoom/pan clips fully covered by the soundtrack. Static images and video clips are not modified.
+
+- **Motion strength** scales the resulting movement from 0% (no additional movement) to 200% (up to twice the analyzed intensity).
+- **Motion sensitivity** controls how strongly quieter passages respond. Values above 1 increase the response to lower-energy passages; values below 1 emphasize only stronger passages.
+- Audio analysis and rendering run in the same background worker. Missing optional dependencies or invalid soundtrack coverage are reported as render errors; ordinary rendering remains available with the option disabled.
+
 FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback or render cancellation. Timed text overlays are supported by the renderer and can be authored in the Text tab.
 
 

@@ -11,7 +11,7 @@ import pytest
 
 from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.media.models import MediaAsset, MediaKind
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 qt_widgets = pytest.importorskip("PySide6.QtWidgets")
@@ -481,4 +481,214 @@ def test_generation_panel_requires_music_when_audio_sync_is_enabled(
     assert messages
     assert "Choose a soundtrack" in messages[0][1]
     assert panel.generate_button.isEnabled()
+    panel.close()
+
+
+
+def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
+    application,
+) -> None:
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="No soundtrack"), None)
+    assert not panel.audio_reactive.isEnabled()
+    assert not panel.motion_strength.isEnabled()
+    assert not panel.motion_sensitivity.isEnabled()
+
+    timeline = Timeline(name="With soundtrack")
+    timeline.audio_tracks = [
+        AudioTrack(
+            source_path="track.mp3",
+            start_seconds=0,
+            source_in_seconds=0,
+            duration_seconds=4,
+        )
+    ]
+    panel.set_project(timeline, None)
+    assert panel.audio_reactive.isEnabled()
+    assert not panel.audio_reactive.isChecked()
+    panel.audio_reactive.setChecked(True)
+    assert panel.motion_strength.isEnabled()
+    assert panel.motion_sensitivity.isEnabled()
+    panel.audio_reactive.setChecked(False)
+    assert not panel.motion_strength.isEnabled()
+    assert not panel.motion_sensitivity.isEnabled()
+    panel.close()
+
+
+def test_audio_reactive_curve_builder_filters_static_and_partial_clips(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+    from aesthetic_studio.project.models import AudioTrack
+
+    soundtrack = tmp_path / "track.wav"
+    moving = TimelineItem(
+        source_path=str(tmp_path / "moving.png"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+        image_motion="zoom-in",
+        item_id="moving",
+    )
+    static = TimelineItem(
+        source_path=str(tmp_path / "static.png"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=2,
+        duration_seconds=2,
+        image_motion="static",
+        item_id="static",
+    )
+    timeline = Timeline(
+        items=[moving, static],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=0,
+                source_in_seconds=0,
+                duration_seconds=4,
+            )
+        ],
+    )
+    envelope = AudioEnergyEnvelope(
+        source_path=str(soundtrack),
+        duration_seconds=4,
+        points=(
+            AudioEnergyPoint(0, 0),
+            AudioEnergyPoint(2, 1),
+            AudioEnergyPoint(4, 0),
+        ),
+        hop_length=512,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
+        lambda path: envelope,
+    )
+
+    curves = build_audio_reactive_curves(timeline, strength=0.5, sensitivity=1.0)
+
+    assert list(curves) == ["moving"]
+    assert curves["moving"].points[0].intensity == 0
+    assert curves["moving"].points[-1].intensity == pytest.approx(0.5)
+    assert max(point.intensity for point in curves["moving"].points) == pytest.approx(0.5)
+
+
+def test_audio_reactive_curve_builder_rejects_missing_moving_images(
+    application,
+) -> None:
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path="still.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+                image_motion="static",
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="at least one image clip"):
+        build_audio_reactive_curves(timeline)
+
+
+def test_render_panel_passes_audio_reactive_curves_from_background_worker(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    source = tmp_path / "source.png"
+    source.touch()
+    soundtrack = tmp_path / "track.wav"
+    soundtrack.touch()
+    timeline = Timeline(
+        name="Reactive render",
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+                image_motion="zoom-in",
+                item_id="moving-still",
+            )
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=0,
+                source_in_seconds=0,
+                duration_seconds=2,
+            )
+        ],
+    )
+    envelope = AudioEnergyEnvelope(
+        source_path=str(soundtrack),
+        duration_seconds=2,
+        points=(
+            AudioEnergyPoint(0, 0),
+            AudioEnergyPoint(1, 1),
+            AudioEnergyPoint(2, 0),
+        ),
+        hop_length=512,
+    )
+    analysis_threads = []
+    render_calls = []
+
+    def fake_analysis(path):
+        analysis_threads.append(threading.get_ident())
+        return envelope
+
+    def fake_render(
+        received_timeline, output_path, *, overwrite, timeout_seconds, image_motion_curves
+    ):
+        render_calls.append(
+            (received_timeline, output_path, overwrite, timeout_seconds, image_motion_curves)
+        )
+        return FFmpegRenderResult(
+            output_path=str(output_path),
+            duration_seconds=2,
+            file_size_bytes=1024,
+            width=1920,
+            height=1080,
+            has_audio=True,
+            command=("ffmpeg",),
+        )
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_energy", fake_analysis
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.render_timeline", fake_render
+    )
+
+    panel = RenderSettingsPanel()
+    panel.set_project(timeline, None)
+    panel.output_path.setText(str(tmp_path / "reactive.mp4"))
+    panel.audio_reactive.setChecked(True)
+    panel.motion_strength.setValue(50)
+    completed = QSignalSpy(panel.render_completed)
+    failed = QSignalSpy(panel.render_failed)
+
+    panel.start_render()
+
+    if not _wait_for_signal(application, completed):
+        _wait_for_signal(application, failed, 1000)
+        pytest.fail(
+            f"Reactive render failed: "
+            f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
+        )
+    assert analysis_threads and analysis_threads[0] != threading.get_ident()
+    assert len(render_calls) == 1
+    curves = render_calls[0][4]
+    assert list(curves) == ["moving-still"]
+    assert max(point.intensity for point in curves["moving-still"].points) == pytest.approx(0.5)
+    assert "audio-reactive motion on 1 image clip" in panel.status_label.text()
     panel.close()

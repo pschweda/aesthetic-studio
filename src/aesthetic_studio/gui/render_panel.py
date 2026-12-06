@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -20,8 +22,81 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.project.models import Timeline
+from aesthetic_studio.audio import analyze_audio_energy
+from aesthetic_studio.generation import (
+    ImageMotionCurve,
+    map_emphasis_to_image_motion,
+    plan_visual_emphasis,
+)
+from aesthetic_studio.project.models import Timeline, TimelineItemKind
 from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
+
+
+def build_audio_reactive_curves(
+    timeline: Timeline,
+    *,
+    strength: float = 1.0,
+    sensitivity: float = 1.0,
+) -> dict[str, ImageMotionCurve]:
+    """Analyze the soundtrack and build complete curves for moving image clips."""
+    if not math.isfinite(strength) or not 0 <= strength <= 2:
+        raise ValueError("Audio-reactive motion strength must be between 0 and 2.")
+    if not math.isfinite(sensitivity) or not 0.25 <= sensitivity <= 3:
+        raise ValueError("Audio-reactive motion sensitivity must be between 0.25 and 3.")
+
+    moving_items = {
+        item.item_id: item
+        for item in timeline.items
+        if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static"
+    }
+    if not moving_items:
+        raise ValueError(
+            "Audio-reactive motion requires at least one image clip with zoom or pan motion."
+        )
+    if len(timeline.audio_tracks) != 1:
+        raise ValueError("Audio-reactive motion requires exactly one soundtrack.")
+
+    envelope = analyze_audio_energy(timeline.audio_tracks[0].source_path)
+    emphasis = plan_visual_emphasis(
+        envelope,
+        energy_weight=1.0,
+        event_weight=0.0,
+    )
+    mapped_curves = map_emphasis_to_image_motion(timeline, emphasis)
+    curves: dict[str, ImageMotionCurve] = {}
+    for curve in mapped_curves:
+        item = moving_items.get(curve.item_id)
+        if item is None:
+            continue
+        if not math.isclose(
+            curve.duration_seconds, item.duration_seconds, abs_tol=1e-6
+        ):
+            continue
+        if (
+            not math.isclose(curve.points[0].time_seconds, 0.0, abs_tol=1e-6)
+            or not math.isclose(
+                curve.points[-1].time_seconds, item.duration_seconds, abs_tol=1e-6
+            )
+        ):
+            continue
+        adjusted_points = tuple(
+            type(point)(
+                time_seconds=point.time_seconds,
+                intensity=min(1.0, strength * point.intensity ** (1.0 / sensitivity)),
+            )
+            for point in curve.points
+        )
+        curves[curve.item_id] = type(curve)(
+            item_id=curve.item_id,
+            duration_seconds=curve.duration_seconds,
+            points=adjusted_points,
+        )
+    if not curves:
+        raise ValueError(
+            "No moving image clip is fully covered by the soundtrack. "
+            "Check the soundtrack start, source in-point and clip timing."
+        )
+    return curves
 
 
 class RenderThread(QThread):
@@ -29,6 +104,7 @@ class RenderThread(QThread):
 
     render_succeeded = Signal()
     render_failed = Signal(str)
+    status_changed = Signal(str)
     result: FFmpegRenderResult | None = None
 
     def __init__(
@@ -38,6 +114,9 @@ class RenderThread(QThread):
         *,
         overwrite: bool,
         timeout_seconds: float | None,
+        audio_reactive: bool = False,
+        motion_strength: float = 1.0,
+        motion_sensitivity: float = 1.0,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -45,14 +124,33 @@ class RenderThread(QThread):
         self.output_path = output_path
         self.overwrite = overwrite
         self.timeout_seconds = timeout_seconds
+        self.audio_reactive = audio_reactive
+        self.motion_strength = motion_strength
+        self.motion_sensitivity = motion_sensitivity
+        self.motion_curve_count = 0
 
     def run(self) -> None:
         try:
+            motion_curves = None
+            if self.audio_reactive:
+                self.status_changed.emit("Analyzing soundtrack energy for image motion…")
+                motion_curves = build_audio_reactive_curves(
+                    self.timeline,
+                    strength=self.motion_strength,
+                    sensitivity=self.motion_sensitivity,
+                )
+                self.motion_curve_count = len(motion_curves)
+            self.status_changed.emit("Rendering MP4… This may take a while.")
+            render_options = {
+                "overwrite": self.overwrite,
+                "timeout_seconds": self.timeout_seconds,
+            }
+            if motion_curves is not None:
+                render_options["image_motion_curves"] = motion_curves
             result = render_timeline(
                 self.timeline,
                 self.output_path,
-                overwrite=self.overwrite,
-                timeout_seconds=self.timeout_seconds,
+                **render_options,
             )
         except Exception as exc:
             self.render_failed.emit(str(exc))
@@ -91,6 +189,29 @@ class RenderSettingsPanel(QWidget):
         self.overwrite = QCheckBox("Replace an existing output file", self)
         form.addRow("Overwrite", self.overwrite)
 
+        self.audio_reactive = QCheckBox(
+            "Use soundtrack energy to drive image zoom and pan", self
+        )
+        self.audio_reactive.toggled.connect(self._update_audio_reactive_controls)
+        form.addRow("Audio-reactive motion", self.audio_reactive)
+
+        self.motion_strength = QSpinBox(self)
+        self.motion_strength.setRange(0, 200)
+        self.motion_strength.setValue(100)
+        self.motion_strength.setSingleStep(5)
+        self.motion_strength.setSuffix(" %")
+        self.motion_strength.setEnabled(False)
+        form.addRow("Motion strength", self.motion_strength)
+
+        self.motion_sensitivity = QDoubleSpinBox(self)
+        self.motion_sensitivity.setRange(0.25, 3.0)
+        self.motion_sensitivity.setValue(1.0)
+        self.motion_sensitivity.setSingleStep(0.25)
+        self.motion_sensitivity.setDecimals(2)
+        self.motion_sensitivity.setSuffix("×")
+        self.motion_sensitivity.setEnabled(False)
+        form.addRow("Motion sensitivity", self.motion_sensitivity)
+
         self.timeout = QSpinBox(self)
         self.timeout.setRange(0, 86400)
         self.timeout.setValue(0)
@@ -126,6 +247,17 @@ class RenderSettingsPanel(QWidget):
         """Set the project that the next render action will use."""
         self.timeline = timeline
         self.project_path = Path(path) if path is not None else None
+        has_single_soundtrack = len(timeline.audio_tracks) == 1
+        self.audio_reactive.setEnabled(has_single_soundtrack)
+        if not has_single_soundtrack:
+            self.audio_reactive.setChecked(False)
+            self.audio_reactive.setToolTip(
+                "Add exactly one soundtrack to enable audio-reactive image motion."
+            )
+        else:
+            self.audio_reactive.setToolTip(
+                "Analyze relative soundtrack energy and modulate moving still-image clips."
+            )
         self.project_label.setText(
             f"{timeline.name}: {len(timeline.items)} visual item(s), "
             f"{timeline.duration_seconds:.2f} seconds, "
@@ -138,6 +270,10 @@ class RenderSettingsPanel(QWidget):
                 stem = re.sub(r"[^A-Za-z0-9._-]+", "-", timeline.name).strip("-")
                 stem = stem or "untitled-project"
             self.output_path.setText(f".local/renders/{stem}.mp4")
+
+    def _update_audio_reactive_controls(self, enabled: bool) -> None:
+        self.motion_strength.setEnabled(enabled)
+        self.motion_sensitivity.setEnabled(enabled)
 
     def _mark_output_customized(self, _text: str) -> None:
         self._output_customized = True
@@ -169,16 +305,25 @@ class RenderSettingsPanel(QWidget):
 
         self.render_button.setEnabled(False)
         self.progress.show()
-        self.status_label.setText("Rendering MP4… This may take a while.")
+        audio_reactive = self.audio_reactive.isChecked()
+        self.status_label.setText(
+            "Preparing audio-reactive render…"
+            if audio_reactive
+            else "Rendering MP4… This may take a while."
+        )
         self._thread = RenderThread(
             self.timeline,
             output,
             overwrite=self.overwrite.isChecked(),
             timeout_seconds=timeout,
+            audio_reactive=audio_reactive,
+            motion_strength=self.motion_strength.value() / 100,
+            motion_sensitivity=self.motion_sensitivity.value(),
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_render_succeeded)
         self._thread.render_failed.connect(self._on_render_failed)
+        self._thread.status_changed.connect(self.status_label.setText)
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
 
@@ -191,8 +336,13 @@ class RenderSettingsPanel(QWidget):
             return
         size_mib = result.file_size_bytes / (1024 * 1024)
         soundtrack = "with soundtrack" if result.has_audio else "without soundtrack"
+        motion_note = (
+            f" · audio-reactive motion on {thread.motion_curve_count} image clip(s)"
+            if thread is not None and thread.motion_curve_count
+            else ""
+        )
         self.status_label.setText(
-            f"Render complete: {result.output_path}\n"
+            f"Render complete: {result.output_path}{motion_note}\n"
             f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
             f"{size_mib:.1f} MiB · {soundtrack}"
         )
