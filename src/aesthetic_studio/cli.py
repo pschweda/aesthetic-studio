@@ -486,7 +486,11 @@ def _run_generate(args: argparse.Namespace) -> int:
         print(f"Video share: {summary['video_ratio']:.1%}")
         print(f"Seed: {settings.seed}")
         if audio_analysis is not None:
-            tempo = f"{audio_analysis.tempo_bpm:.1f} BPM" if audio_analysis.tempo_bpm else "unknown tempo"
+            tempo = (
+                f"{audio_analysis.tempo_bpm:.1f} BPM"
+                if audio_analysis.tempo_bpm
+                else "unknown tempo"
+            )
             print(
                 f"Audio sync: {tempo}; {len(audio_analysis.events)} beat/onset event(s) detected."
             )
