@@ -71,6 +71,8 @@ class TimelineItem:
     item_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     locked: bool = False
     fit_mode: str = "cover"
+    fade_in_seconds: float = 0.0
+    fade_out_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.source_path, "source_path")
@@ -95,6 +97,10 @@ class TimelineItem:
             raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
         if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
             raise TimelineValidationError("Image timeline items cannot have a source in-point.")
+        _validate_number(self.fade_in_seconds, "fade_in_seconds", minimum=0)
+        _validate_number(self.fade_out_seconds, "fade_out_seconds", minimum=0)
+        if self.fade_in_seconds + self.fade_out_seconds > self.duration_seconds:
+            raise TimelineValidationError("Visual fades cannot exceed the item duration.")
         if not isinstance(self.locked, bool):
             raise TimelineValidationError("locked must be a boolean.")
 
