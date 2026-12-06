@@ -135,7 +135,7 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 - **M2.1 - Timeline domain models and serialization:** implemented on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
 - **M2.2 - Sequence generation:** implemented on `feat/sequence-generation`. Generates a reproducible mixed-media timeline from enabled, existing library assets; supports target video share, separate image/video duration ranges, no-repeat windows, valid randomized video in-points and exact target-duration trimming.
-- **M2.3 - Generation constraints and refinement:** planned. Add richer weighting/selection policies, reuse caps and user-configurable generation profiles.
+- **M2.3 - Generation constraints and refinement:** in progress. Adds an optional hard per-asset reuse cap (`max_asset_reuses`) alongside the existing soft no-repeat window. The cap is deterministic, applies independently to image/video assets, and fails clearly if the eligible pool is exhausted. Weighted selection and reusable generation profiles remain planned.
 - **M2.4 - Sequence inspection and editing:** planned. Add timeline inspection, clip locking/replacement and selected-range regeneration.
 
 ## 4. Initial MVP boundary

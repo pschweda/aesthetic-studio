@@ -163,6 +163,96 @@ def test_no_repeat_window_avoids_reusing_previous_asset(tmp_path: Path) -> None:
             assert item.asset_id != timeline.items[index - 1].asset_id
 
 
+def test_max_asset_reuses_limits_each_asset_usage(tmp_path: Path) -> None:
+    image_a = make_asset(
+        tmp_path / "limited-a.jpg", kind=MediaKind.IMAGE, asset_id="limited-a"
+    )
+    image_b = make_asset(
+        tmp_path / "limited-b.jpg", kind=MediaKind.IMAGE, asset_id="limited-b"
+    )
+    timeline = generate_sequence(
+        [image_a, image_b],
+        8,
+        SequenceSettings(
+            image_min_seconds=2,
+            image_max_seconds=2,
+            max_asset_reuses=2,
+            no_repeat_window=0,
+            seed=14,
+        ),
+    )
+    counts = {
+        asset_id: sum(item.asset_id == asset_id for item in timeline.items)
+        for asset_id in ("limited-a", "limited-b")
+    }
+
+    assert counts == {"limited-a": 2, "limited-b": 2}
+
+
+def test_reuse_cap_falls_back_to_other_media_type_when_preferred_pool_is_exhausted(
+    tmp_path: Path,
+) -> None:
+    image = make_asset(
+        tmp_path / "fallback.jpg", kind=MediaKind.IMAGE, asset_id="fallback-image"
+    )
+    video = make_asset(
+        tmp_path / "preferred.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="preferred-video",
+        duration=2,
+    )
+    timeline = generate_sequence(
+        [image, video],
+        2,
+        SequenceSettings(
+            video_min_seconds=1,
+            video_max_seconds=1,
+            image_min_seconds=1,
+            image_max_seconds=1,
+            video_ratio=1,
+            max_asset_reuses=1,
+            no_repeat_window=0,
+        ),
+    )
+
+    assert [item.kind for item in timeline.items] == [
+        TimelineItemKind.VIDEO,
+        TimelineItemKind.IMAGE,
+    ]
+
+
+def test_max_asset_reuses_fails_clearly_when_pool_is_exhausted(
+    tmp_path: Path,
+) -> None:
+    image = make_asset(
+        tmp_path / "single-limited.jpg", kind=MediaKind.IMAGE, asset_id="single-limited"
+    )
+
+    with pytest.raises(SequenceGenerationError, match="max_asset_reuses limit"):
+        generate_sequence(
+            [image],
+            5,
+            SequenceSettings(
+                image_min_seconds=2,
+                image_max_seconds=2,
+                max_asset_reuses=1,
+            ),
+        )
+
+
+def test_max_asset_reuses_is_reproducible(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    settings = SequenceSettings(seed=29, max_asset_reuses=3)
+    first = generate_sequence(assets, 20, settings)
+    second = generate_sequence(assets, 20, settings)
+
+    assert first.to_dict() == second.to_dict()
+    assert all(
+        sum(item.asset_id == asset.asset_id for item in first.items) <= 3
+        for asset in assets
+    )
+
+
 def test_disabled_and_missing_assets_are_not_selected(tmp_path: Path) -> None:
     assets = make_assets(tmp_path)
     disabled = make_asset(
@@ -218,6 +308,9 @@ def test_single_asset_can_repeat_when_repeat_window_exceeds_pool(tmp_path: Path)
         {"video_ratio": -0.1},
         {"video_ratio": 1.1},
         {"no_repeat_window": -1},
+        {"max_asset_reuses": 0},
+        {"max_asset_reuses": -1},
+        {"max_asset_reuses": 1.5},
         {"seed": 1.5},
         {"width": 0},
     ],
