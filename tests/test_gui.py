@@ -182,7 +182,7 @@ def test_generation_panel_creates_and_saves_timeline(
     library.save(library_path)
 
     lyrics_path = tmp_path / "generated-lyrics.txt"
-    lyrics_path.write_text("A simple lyric line\\n", encoding="utf-8")
+    lyrics_path.write_text("A simple lyric line\n", encoding="utf-8")
     output_path = tmp_path / "generated.json"
     panel = GenerationSettingsPanel(library_path)
     panel.lyric_path.setText(str(lyrics_path))
@@ -412,7 +412,7 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
 
     lyric_path = tmp_path / "sync-lyrics.lrc"
     lyric_path.write_text(
-        "[00:02.10]First phrase\\n[00:04.20]Second phrase\\n",
+        "[00:02.10]First phrase\n[00:04.20]Second phrase\n",
         encoding="utf-8",
     )
     output_path = tmp_path / "gui-synced.json"
