@@ -41,9 +41,20 @@ timeline.save(".local/projects/visual-sequence.json")
 
 ```powershell
 aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
+
+# Optional audio-driven synchronization (requires: python -m pip install -e ".[audio-analysis]")
+aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --sync-to-audio --sync-interval 1.5 --sync-tolerance 0.18 --sync-min-gap 0.5 --seed 42
 ```
 
 The command reads `.local/media-library.json` and writes `.local/generated-sequence.json` by default. Use `--library` and `--output` to override those paths.
+
+## CLI synchronization options
+
+- `--sync-to-audio` enables beat/onset analysis of the same file supplied to `--audio`.
+- `--sync-interval` sets the requested regular cut interval (default 1.5 seconds).
+- `--sync-tolerance` sets how close a detected event must be to a requested boundary to snap it (default 0.15 seconds).
+- `--sync-min-gap` sets the minimum allowed distance between planned cuts (default 0.25 seconds).
+- Synchronization is opt-in and requires `python -m pip install -e ".[audio-analysis]"`. If no event is within tolerance, the regular boundary is retained.
 
 ## Selection rules
 
@@ -62,4 +73,4 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 
 ## Output
 
-The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is available through the Python API by supplying an `AudioAnalysis`; the CLI and desktop controls will be connected in a subsequent step.
+The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is available through the Python API and the `generate --sync-to-audio` CLI option. The CLI analyzes the soundtrack supplied with `--audio`; install the optional `audio-analysis` extra first. The desktop controls will be connected in a subsequent step.

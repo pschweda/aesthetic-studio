@@ -85,7 +85,7 @@ aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
 To use a music file as the soundtrack, its probed duration becomes the default sequence duration:
 
 ```powershell
-aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --video-ratio 0.5 --seed 42
+aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --video-ratio 0.5 --seed 42
 ```
 
 You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades can be configured independently:
@@ -93,6 +93,15 @@ You can shorten the soundtrack-backed project and configure its volume and audio
 ```powershell
 aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25
 ```
+
+To align visual cuts with detected beats and percussive onsets in that same soundtrack, install the optional analysis dependency and enable synchronization:
+
+```powershell
+python -m pip install -e ".[audio-analysis]"
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --sync-to-audio --sync-interval 1.5 --sync-tolerance 0.18 --sync-min-gap 0.5 --video-ratio 0.5 --seed 42
+```
+
+Synchronization is opt-in. The analysis uses librosa and may take a little time for long tracks. The generator aligns visual segment boundaries to nearby detected events; if no event is close enough, it keeps the requested interval boundary. In synchronized mode, the regular image/video duration ranges are replaced by the planned sync intervals. This can produce segments outside the normal duration ranges. The CLI summary reports estimated tempo and detected event count.
 
 The target duration cannot exceed the source music duration because audio looping is not implemented. Without `--audio`, `--duration` remains required. The generated project is saved to `.local/generated-sequence.json`. The ratio is the target share of timeline duration occupied by video, not the share of item count. The default video segment range is 0.5–2 seconds; the default image display range is 2–5 seconds.
 
@@ -112,6 +121,10 @@ Useful options:
 | `--audio` | none | Audio file to attach as the soundtrack |
 | `--audio-volume` | 1.0 | Soundtrack volume from 0 to 1 |
 | `--audio-fade-in / --audio-fade-out` | 0 / 0 | Soundtrack fade durations in seconds |
+| `--sync-to-audio` | off | Analyze the soundtrack and align visual cuts to detected beats/onsets; requires `--audio` and the `audio-analysis` extra |
+| `--sync-interval` | 1.5 | Requested spacing between visual cuts, in seconds, when synchronization is enabled |
+| `--sync-tolerance` | 0.15 | Maximum distance from a requested cut to a detected event for snapping, in seconds |
+| `--sync-min-gap` | 0.25 | Minimum spacing between synchronized cuts, in seconds |
 | `--visual-fade-in / --visual-fade-out` | 0 / 0 | Fade each image/video segment from/to black, in seconds; combined duration cannot exceed the segment |
 | `--video-ratio` | 0.5 | Target video share by duration, from 0 to 1 |
 | `--video-min / --video-max` | 0.5 / 2.0 | Video segment duration range in seconds |

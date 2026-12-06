@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
+from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.cli import main
 from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.media.models import MediaAsset, MediaKind
@@ -802,3 +804,113 @@ def test_render_command_reports_renderer_error(tmp_path: Path, capsys, monkeypat
 
     assert exit_code == 1
     assert "synthetic render failure" in capsys.readouterr().out
+
+
+def test_generate_command_syncs_to_detected_soundtrack_events(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.media.probe import probe_media
+    from aesthetic_studio.project.models import Timeline
+
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+
+    music_path = tmp_path / "track.mp3"
+    music_path.write_bytes(b"fake audio")
+    music = MediaAsset(
+        asset_id="music",
+        path=str(music_path.resolve()),
+        kind=MediaKind.AUDIO,
+        file_size_bytes=100,
+        duration_seconds=6,
+        audio_codec="mp3",
+        has_audio=True,
+    )
+    analysis = AudioAnalysis(
+        source_path=str(music_path),
+        duration_seconds=6,
+        events=[
+            SyncEvent(1.9, SyncEventType.BEAT, event_id="beat-one"),
+            SyncEvent(4.1, SyncEventType.ONSET, event_id="onset-two"),
+        ],
+        tempo_bpm=120,
+        analysis_method="test",
+    )
+    monkeypatch.setattr("aesthetic_studio.cli.load_music_asset", lambda path: music)
+    calls = {}
+    def fake_analyze(path):
+        calls["path"] = path
+        return analysis
+    monkeypatch.setattr("aesthetic_studio.cli.analyze_audio_file", fake_analyze)
+    output_path = tmp_path / "synced.json"
+
+    exit_code = main([
+        "generate", "--audio", str(music_path), "--sync-to-audio",
+        "--sync-interval", "2", "--sync-tolerance", "0.2",
+        "--sync-min-gap", "0.5", "--video-ratio", "0",
+        "--library", str(library_path), "--output", str(output_path), "--json",
+    ])
+
+    report = json.loads(capsys.readouterr().out)
+    timeline = Timeline.load(output_path)
+    assert exit_code == 0
+    assert calls["path"] == str(music_path)
+    assert report["audio_sync_enabled"] is True
+    assert report["audio_sync_tempo_bpm"] == 120
+    assert report["audio_sync_event_count"] == 2
+    assert [item.duration_seconds for item in timeline.items] == pytest.approx(
+        [1.9, 2.2, 1.9]
+    )
+    assert len(timeline.audio_tracks) == 1
+
+
+def test_generate_command_requires_audio_for_sync_mode(tmp_path: Path, capsys) -> None:
+    exit_code = main([
+        "generate", "--duration", "6", "--sync-to-audio",
+        "--library", str(tmp_path / "missing-library.json"),
+    ])
+
+    assert exit_code == 1
+    assert "--sync-to-audio requires --audio" in capsys.readouterr().out
+
+
+def test_generate_command_reports_missing_audio_analysis_extra(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.detection import AudioAnalysisDependencyError
+
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+    music_path = tmp_path / "track.mp3"
+    music_path.write_bytes(b"fake audio")
+    music = MediaAsset(
+        asset_id="music",
+        path=str(music_path.resolve()),
+        kind=MediaKind.AUDIO,
+        file_size_bytes=100,
+        duration_seconds=6,
+        audio_codec="mp3",
+        has_audio=True,
+    )
+    monkeypatch.setattr("aesthetic_studio.cli.load_music_asset", lambda path: music)
+    monkeypatch.setattr(
+        "aesthetic_studio.cli.analyze_audio_file",
+        lambda path: (_ for _ in ()).throw(
+            AudioAnalysisDependencyError("install audio-analysis extra")
+        ),
+    )
+
+    exit_code = main([
+        "generate", "--audio", str(music_path), "--sync-to-audio",
+        "--library", str(library_path), "--output", str(tmp_path / "project.json"),
+    ])
+
+    assert exit_code == 1
+    assert "install audio-analysis extra" in capsys.readouterr().out
