@@ -12,7 +12,9 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-TIMELINE_SCHEMA_VERSION = 1
+from aesthetic_studio.text.lyrics import LyricDocument, LyricImportError
+
+TIMELINE_SCHEMA_VERSION = 2
 
 
 class TimelineValidationError(ValueError):
@@ -296,6 +298,7 @@ class Timeline:
     text_overlays: list[TextOverlay] = field(default_factory=list)
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = TIMELINE_SCHEMA_VERSION
+    lyrics: LyricDocument | None = None
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -324,6 +327,8 @@ class Timeline:
             isinstance(overlay, TextOverlay) for overlay in self.text_overlays
         ):
             raise TimelineValidationError("text_overlays must be a list of TextOverlay instances.")
+        if self.lyrics is not None and not isinstance(self.lyrics, LyricDocument):
+            raise TimelineValidationError("lyrics must be a LyricDocument instance or None.")
         identifiers = [item.item_id for item in self.items]
         identifiers.extend(track.track_id for track in self.audio_tracks)
         identifiers.extend(overlay.overlay_id for overlay in self.text_overlays)
@@ -352,6 +357,7 @@ class Timeline:
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
+            "lyrics": self.lyrics.to_dict() if self.lyrics is not None else None,
         }
 
     def save(self, path: str | Path) -> None:
@@ -402,7 +408,7 @@ class Timeline:
         if (
             isinstance(version, bool)
             or not isinstance(version, int)
-            or version != TIMELINE_SCHEMA_VERSION
+            or version not in {1, TIMELINE_SCHEMA_VERSION}
         ):
             raise TimelineValidationError(f"Unsupported timeline schema version: {version!r}.")
         settings = data.get("settings", {})
@@ -420,15 +426,22 @@ class Timeline:
             return cls(
                 project_id=data["project_id"],
                 name=data.get("name", "Untitled project"),
-                schema_version=version,
+                schema_version=TIMELINE_SCHEMA_VERSION,
                 width=settings.get("width", 1920),
                 height=settings.get("height", 1080),
                 frame_rate=settings.get("frame_rate", 30.0),
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,
+                lyrics=(
+                    LyricDocument.from_dict(data["lyrics"])
+                    if data.get("lyrics") is not None
+                    else None
+                ),
             )
         except TimelineValidationError:
             raise
+        except LyricImportError as exc:
+            raise TimelineValidationError(f"Invalid lyric document data: {exc}") from exc
         except (KeyError, TypeError, ValueError) as exc:
             raise TimelineValidationError(f"Invalid timeline data: {exc}") from exc

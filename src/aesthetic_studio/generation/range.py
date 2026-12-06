@@ -142,6 +142,7 @@ def regenerate_selected_range(
             items=updated_items,
             audio_tracks=list(timeline.audio_tracks),
             text_overlays=list(timeline.text_overlays),
+            lyrics=timeline.lyrics,
             project_id=timeline.project_id,
             schema_version=timeline.schema_version,
         )

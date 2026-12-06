@@ -169,6 +169,7 @@ class TimelineEditorPanel(QWidget):
             items=updated_items,
             audio_tracks=list(self.timeline.audio_tracks),
             text_overlays=list(self.timeline.text_overlays),
+            lyrics=self.timeline.lyrics,
             project_id=self.timeline.project_id,
             schema_version=self.timeline.schema_version,
         )
@@ -227,6 +228,7 @@ class TimelineEditorPanel(QWidget):
                 items=updated_items,
                 audio_tracks=list(self.timeline.audio_tracks),
                 text_overlays=list(self.timeline.text_overlays),
+                lyrics=self.timeline.lyrics,
                 project_id=self.timeline.project_id,
                 schema_version=self.timeline.schema_version,
             )

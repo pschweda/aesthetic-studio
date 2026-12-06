@@ -154,7 +154,9 @@ Implemented on `feat/gui-text-overlay-editor`: adds a Text tab for creating, sel
 Audio synchronization makes visual timing respond to musical structure and vocal delivery. It is intentionally separated from the renderer: analysis produces reusable, editable timing events, while generation and rendering decide how to use them.
 
 
-- **M10.3 - Optional word-level forced alignment:** implemented on `feat/whisperx-lyric-alignment`. Adds a lazy-loaded WhisperX adapter that aligns supplied lyric tokens against an audio analysis, preserves document/word IDs, retains missing timestamps as missing, and rejects token-sequence or timestamp mismatches instead of applying partial results. The dependency is isolated in the optional `lyric-alignment` extra; no transcription is performed.
+- **M10.3 - Optional word-level forced alignment:** implemented on `feat/whisperx-lyric-alignment`.
+
+- **M10.4 - Lyric project persistence:** implemented on `feat/project-lyric-persistence`. Embeds the reusable lyric document in timeline project JSON, preserves stable document/line/word IDs and optional phrase/word timestamps, and upgrades schema version 1 projects to version 2 when loaded. Adds a lazy-loaded WhisperX adapter that aligns supplied lyric tokens against an audio analysis, preserves document/word IDs, retains missing timestamps as missing, and rejects token-sequence or timestamp mismatches instead of applying partial results. The dependency is isolated in the optional `lyric-alignment` extra; no transcription is performed.
 
 - **M10.1 - Reusable synchronization event model:** implemented on `feat/audio-sync-event-model`. Adds versioned, standalone JSON analysis documents and validated `SyncEvent` records for beats, downbeats, onsets, lyric words and lyric phrases. Events retain detected/imported/manual provenance, strength, confidence and optional text labels. Analysis files store source audio path/duration, optional tempo and analysis-method metadata. The model is independent of the visual timeline and has no mandatory analysis dependency.
 

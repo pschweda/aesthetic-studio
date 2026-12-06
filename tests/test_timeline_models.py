@@ -87,7 +87,7 @@ def test_timeline_json_round_trip_preserves_all_fields() -> None:
 def test_timeline_serialization_is_versioned_and_json_compatible() -> None:
     payload = make_timeline().to_dict()
 
-    assert payload["schema_version"] == 1
+    assert payload["schema_version"] == 2
     assert payload["settings"] == {"width": 1080, "height": 1920, "frame_rate": 29.97}
     assert payload["items"][0]["kind"] == "video"
     assert isinstance(json.dumps(payload), str)

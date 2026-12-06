@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from aesthetic_studio.audio.analysis import (
     AudioAnalysis,
@@ -101,6 +101,65 @@ class LyricDocument:
         word_ids = [word.word_id for line in self.lines for word in line.words]
         if len(ids) != len(set(ids)) or len(word_ids) != len(set(word_ids)):
             raise LyricImportError("Lyric line and word IDs must be unique.")
+
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-compatible representation with stable lyric IDs."""
+        return {
+            "document_id": self.document_id,
+            "source_format": self.source_format,
+            "offset_seconds": self.offset_seconds,
+            "lines": [
+                {
+                    "line_id": line.line_id,
+                    "text": line.text,
+                    "start_seconds": line.start_seconds,
+                    "end_seconds": line.end_seconds,
+                    "words": [asdict(word) for word in line.words],
+                }
+                for line in self.lines
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> LyricDocument:
+        """Restore and validate a lyric document from JSON-compatible data."""
+        if not isinstance(data, dict):
+            raise LyricImportError("Lyric document data must be a JSON object.")
+        raw_lines = data.get("lines")
+        if not isinstance(raw_lines, list):
+            raise LyricImportError("Lyric document lines must be a list.")
+        try:
+            lines = []
+            for raw_line in raw_lines:
+                if not isinstance(raw_line, dict):
+                    raise LyricImportError("Each lyric line must be a JSON object.")
+                raw_words = raw_line.get("words", [])
+                if not isinstance(raw_words, list):
+                    raise LyricImportError("Lyric line words must be a list.")
+                words = []
+                for raw_word in raw_words:
+                    if not isinstance(raw_word, dict):
+                        raise LyricImportError("Each lyric word must be a JSON object.")
+                    words.append(LyricWord(**raw_word))
+                lines.append(
+                    LyricLine(
+                        text=raw_line["text"],
+                        words=words,
+                        start_seconds=raw_line.get("start_seconds"),
+                        end_seconds=raw_line.get("end_seconds"),
+                        line_id=raw_line.get("line_id", str(uuid.uuid4())),
+                    )
+                )
+            return cls(
+                lines=lines,
+                source_format=data.get("source_format", "plain"),
+                offset_seconds=data.get("offset_seconds", 0.0),
+                document_id=data.get("document_id", str(uuid.uuid4())),
+            )
+        except LyricImportError:
+            raise
+        except (KeyError, TypeError, ValueError) as exc:
+            raise LyricImportError(f"Invalid lyric document data: {exc}") from exc
 
     def to_sync_events(self) -> list[SyncEvent]:
         """Convert only known timings; never invent word timestamps."""
