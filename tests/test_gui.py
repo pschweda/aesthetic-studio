@@ -705,6 +705,8 @@ def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
     tmp_path: Path, monkeypatch
 ) -> None:
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.audio.visual import AudioVisualAnalysis
     from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
 
     soundtrack = tmp_path / "events.wav"
@@ -772,7 +774,6 @@ def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
 def test_audio_reactive_event_modes_propagate_detector_errors(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
     from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
 
     soundtrack = tmp_path / "events.wav"
