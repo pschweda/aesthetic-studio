@@ -39,29 +39,3 @@ expression size. An image without a supplied curve retains its existing motion;
 static images and video items are never changed. Curves must cover the complete
 image duration and match the corresponding item ID. They remain transient render
 inputs and are not persisted in timeline JSON.
-
-
-## Audio-reactive visual color treatment
-
-The generation API can map a `VisualEmphasisPlan` onto complete image and video
-clips using `map_emphasis_to_visual_effects`. The renderer accepts the returned
-curves through `visual_effect_curves`:
-
-```python
-from aesthetic_studio.generation import map_emphasis_to_visual_effects
-from aesthetic_studio.rendering import render_timeline
-
-curves = map_emphasis_to_visual_effects(timeline, emphasis)
-render_timeline(
-    timeline,
-    r".local/renders/audio-reactive-color.mp4",
-    visual_effect_curves={curve.item_id: curve for curve in curves},
-)
-```
-
-The current treatment is intentionally restrained: brightness increases by up
-to 0.08 and saturation by up to 20% at maximum emphasis. It applies to both
-still-image and video clips, uses clip-relative timing, and does not change the
-project timeline or source media. Only clips fully covered by the matching
-soundtrack are returned; partial-coverage clips are left untouched. The
-`visual_effect_curves` input is optional and is not stored in timeline JSON.
