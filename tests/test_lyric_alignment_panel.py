@@ -1,4 +1,4 @@
-"""Tests for GUI forced lyric alignment controls and worker."""
+"""Tests for GUI forced alignment and manual lyric timing controls."""
 
 from __future__ import annotations
 
@@ -194,6 +194,99 @@ def test_panel_rejects_nonzero_soundtrack_offset(gui) -> None:
 
     assert panel._alignment_thread is None
     assert "starting at zero" in panel.status.text()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_manual_word_timing_updates_project_and_preserves_word_identity(gui) -> None:
+    application, panel_class, _ = gui
+    document = import_lyrics("Hello world")
+    original_id = document.lines[0].words[0].word_id
+    panel = panel_class()
+    panel.set_timeline(_timeline_with_soundtrack(document))
+    changed = []
+    panel.timeline_changed.connect(changed.append)
+
+    panel.word_table.setCurrentCell(0, 0)
+    panel.word_start.setText("1.125")
+    panel.word_end.setText("1.480")
+
+    assert panel.apply_word_timing()
+
+    corrected = panel.timeline.lyrics.lines[0].words[0]
+    assert corrected.word_id == original_id
+    assert corrected.start_seconds == 1.125
+    assert corrected.end_seconds == 1.480
+    assert changed == [panel.timeline]
+    assert panel.word_table.item(0, 2).text() == "1.125"
+    assert panel.word_table.item(0, 3).text() == "1.480"
+    assert "Save the project" in panel.status.text()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_manual_word_timing_rejects_invalid_interval_without_mutation(gui) -> None:
+    application, panel_class, _ = gui
+    document = import_lyrics("Hello world")
+    panel = panel_class()
+    panel.set_timeline(_timeline_with_soundtrack(document))
+    changed = []
+    panel.timeline_changed.connect(changed.append)
+    original_document = panel.timeline.lyrics
+
+    panel.word_table.setCurrentCell(0, 0)
+    panel.word_start.setText("2.0")
+    panel.word_end.setText("1.0")
+
+    assert not panel.apply_word_timing()
+    assert panel.timeline.lyrics is original_document
+    assert changed == []
+    assert "Invalid word timing" in panel.status.text()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_manual_word_timing_must_fit_soundtrack_duration(gui) -> None:
+    application, panel_class, _ = gui
+    panel = panel_class()
+    panel.set_timeline(_timeline_with_soundtrack(import_lyrics("Hello")))
+
+    panel.word_table.setCurrentCell(0, 0)
+    panel.word_start.setText("29.0")
+    panel.word_end.setText("30.1")
+
+    assert not panel.apply_word_timing()
+    assert "soundtrack duration" in panel.status.text()
+
+    panel.close()
+    application.processEvents()
+
+
+def test_manual_word_timing_can_be_cleared_without_changing_word_identity(gui) -> None:
+    application, panel_class, _ = gui
+    document = import_lyrics("Hello")
+    original = document.lines[0].words[0]
+    document.lines[0].words[0] = LyricWord(
+        original.text, 1.0, 1.5, word_id=original.word_id
+    )
+    panel = panel_class()
+    panel.set_timeline(_timeline_with_soundtrack(document))
+    changed = []
+    panel.timeline_changed.connect(changed.append)
+
+    panel.word_table.setCurrentCell(0, 0)
+    assert panel.clear_word_timing()
+
+    cleared = panel.timeline.lyrics.lines[0].words[0]
+    assert cleared.word_id == original.word_id
+    assert cleared.start_seconds is None
+    assert cleared.end_seconds is None
+    assert changed == [panel.timeline]
+    assert panel.word_table.item(0, 2).text() == "—"
+    assert panel.word_table.item(0, 3).text() == "—"
 
     panel.close()
     application.processEvents()

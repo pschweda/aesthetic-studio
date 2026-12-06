@@ -84,9 +84,10 @@ The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` fi
 - Use **Import lyrics…** to choose a file. UTF-8 byte-order marks are accepted.
 - Plain-text files create ordered lyric lines without timestamps. LRC files preserve their supplied line timestamps.
 - Each line is tokenized into words for later alignment, but import does not invent word-level timestamps.
-- The table shows each line's start time, text, word count and any known word timing.
+- The line table shows each line's start time, text, word count and any known word timing.
+- The word table lists every token with its line number and optional start/end times. Select a word to inspect or edit its timing.
 - **Remove lyrics** clears the lyric document from the project.
-- Lyrics are stored inside the timeline project JSON. Importing, aligning or removing lyrics marks the project as modified; use **File → Save** to persist the change.
+- Lyrics are stored inside the timeline project JSON. Importing, aligning, manually editing or removing lyrics marks the project as modified; use **File → Save** to persist the change.
 
 ### Word-level alignment
 
@@ -97,9 +98,17 @@ The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` fi
 - The original lyric document is replaced only after the alignment operation completes successfully. Dependency, decoding or alignment errors leave the existing lyrics unchanged.
 - The table reports how many words have both start and end timestamps. Words the aligner cannot time remain untimed.
 
-Forced alignment estimates where the supplied words occur; it does not transcribe the recording or verify that the supplied lyrics are correct. Review the timestamps, especially for rap, singing, backing vocals and heavily processed recordings. Alignment is a draft, not a guarantee. Save the project after reviewing it.
+### Manual word timing correction
 
-Manual timing correction and synchronized lyric rendering are separate follow-up steps.
+- Select a word in the word table. Its current start and end values are loaded into the timing fields; untimed values remain blank.
+- Enter both timestamps in seconds and choose **Apply word timing**. The interval must be finite, non-negative and have an end later than its start. When the project has one soundtrack, the interval must also fit within its duration.
+- Choose **Clear word timing** to remove both timestamps from the selected word without removing or changing the word itself.
+- Corrections preserve the lyric document, line and word IDs, update the active project immediately and mark it as modified. Use **File → Save** to persist them.
+
+Forced alignment estimates where the supplied words occur; it does not transcribe the recording or verify that the supplied lyrics are correct. Review the timestamps, especially for rap, singing, backing vocals and heavily processed recordings. Alignment is a draft, not a guarantee. Manual corrections are source-audio-relative and can be used to repair missed, shifted or partially aligned words.
+
+Synchronized lyric rendering and using word events to drive visual changes are separate follow-up steps.
+
 
 ## Timeline overview and editing
 

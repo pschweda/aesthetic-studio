@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from pathlib import Path
 
@@ -22,7 +23,12 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio.detection import analyze_audio_file
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.alignment import align_lyrics_to_audio
-from aesthetic_studio.text.lyrics import LyricDocument, LyricImportError, import_lyrics
+from aesthetic_studio.text.lyrics import (
+    LyricDocument,
+    LyricImportError,
+    LyricWord,
+    import_lyrics,
+)
 
 
 class LyricAlignmentThread(QThread):
@@ -61,7 +67,7 @@ class LyricAlignmentThread(QThread):
 
 
 class LyricsEditorPanel(QWidget):
-    """Import plain-text or LRC lyrics and persist them with the active project."""
+    """Import, align and manually correct word timings in the active project."""
 
     timeline_changed = Signal(object)
 
@@ -69,6 +75,8 @@ class LyricsEditorPanel(QWidget):
         super().__init__(parent)
         self.timeline: Timeline | None = None
         self._alignment_thread: LyricAlignmentThread | None = None
+        self._word_rows: list[tuple[int, int]] = []
+        self._selected_word: tuple[int, int] | None = None
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -119,6 +127,36 @@ class LyricsEditorPanel(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         root.addWidget(self.table, 1)
 
+        root.addWidget(QLabel("Manual word timing correction", self))
+        self.word_table = QTableWidget(0, 4, self)
+        self.word_table.setHorizontalHeaderLabels(["Line", "Word", "Start (s)", "End (s)"])
+        self.word_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.word_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.word_table.horizontalHeader().setStretchLastSection(True)
+        self.word_table.currentCellChanged.connect(self._select_word)
+        root.addWidget(self.word_table, 1)
+
+        timing_form = QFormLayout()
+        self.word_start = QLineEdit(self)
+        self.word_start.setPlaceholderText("Seconds, e.g. 12.350")
+        timing_form.addRow("Word start (s)", self.word_start)
+        self.word_end = QLineEdit(self)
+        self.word_end.setPlaceholderText("Seconds, e.g. 12.720")
+        timing_form.addRow("Word end (s)", self.word_end)
+        root.addLayout(timing_form)
+
+        timing_actions = QHBoxLayout()
+        self.apply_timing_button = QPushButton("Apply word timing", self)
+        self.apply_timing_button.clicked.connect(self.apply_word_timing)
+        self.apply_timing_button.setEnabled(False)
+        timing_actions.addWidget(self.apply_timing_button)
+        self.clear_timing_button = QPushButton("Clear word timing", self)
+        self.clear_timing_button.clicked.connect(self.clear_word_timing)
+        self.clear_timing_button.setEnabled(False)
+        timing_actions.addWidget(self.clear_timing_button)
+        timing_actions.addStretch(1)
+        root.addLayout(timing_actions)
+
         self.status = QLabel(
             "Import a .txt lyric sheet or a timestamped .lrc file. "
             "Plain-text and LRC line imports do not create word-level timings.",
@@ -135,10 +173,18 @@ class LyricsEditorPanel(QWidget):
     def _populate(self) -> None:
         document = self.timeline.lyrics if self.timeline is not None else None
         self.table.setRowCount(0)
+        self.word_table.blockSignals(True)
+        self.word_table.setRowCount(0)
+        self._word_rows = []
+        self._selected_word = None
+        self.word_start.clear()
+        self.word_end.clear()
         if document is None:
             self.summary.setText("No lyrics imported")
             self.remove_button.setEnabled(False)
             self.align_button.setEnabled(False)
+            self._update_word_controls()
+            self.word_table.blockSignals(False)
             return
 
         timed_lines = sum(line.start_seconds is not None for line in document.lines)
@@ -152,7 +198,7 @@ class LyricsEditorPanel(QWidget):
             f"{timed_lines} line timestamp(s) · {timed_words}/{len(words)} "
             "fully timed word(s)"
         )
-        for line in document.lines:
+        for line_index, line in enumerate(document.lines):
             row = self.table.rowCount()
             self.table.insertRow(row)
             start = (
@@ -172,9 +218,26 @@ class LyricsEditorPanel(QWidget):
             values = (start, line.text, f"{timed}/{len(line.words)}", word_times)
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(value))
+
+            for word_index, word in enumerate(line.words):
+                word_row = self.word_table.rowCount()
+                self.word_table.insertRow(word_row)
+                self._word_rows.append((line_index, word_index))
+                values = (
+                    str(line_index + 1),
+                    word.text,
+                    f"{word.start_seconds:.3f}" if word.start_seconds is not None else "—",
+                    f"{word.end_seconds:.3f}" if word.end_seconds is not None else "—",
+                )
+                for column, value in enumerate(values):
+                    self.word_table.setItem(word_row, column, QTableWidgetItem(value))
+
         self.table.resizeColumnsToContents()
-        self.remove_button.setEnabled(True)
+        self.word_table.resizeColumnsToContents()
+        self.remove_button.setEnabled(self._alignment_thread is None)
         self._update_alignment_availability()
+        self.word_table.blockSignals(False)
+        self._update_word_controls()
 
     def _update_alignment_availability(self) -> None:
         has_lyrics = self.timeline is not None and self.timeline.lyrics is not None
@@ -182,6 +245,42 @@ class LyricsEditorPanel(QWidget):
         self.align_button.setEnabled(
             bool(has_lyrics and has_soundtrack and self._alignment_thread is None)
         )
+
+    def _update_word_controls(self) -> None:
+        enabled = (
+            self._selected_word is not None
+            and self.timeline is not None
+            and self.timeline.lyrics is not None
+            and self._alignment_thread is None
+        )
+        self.word_start.setEnabled(enabled)
+        self.word_end.setEnabled(enabled)
+        self.apply_timing_button.setEnabled(enabled)
+        self.clear_timing_button.setEnabled(enabled)
+
+    def _select_word(
+        self,
+        current_row: int,
+        _current_column: int,
+        _previous_row: int,
+        _previous_column: int,
+    ) -> None:
+        if not 0 <= current_row < len(self._word_rows):
+            self._selected_word = None
+            self.word_start.clear()
+            self.word_end.clear()
+            self._update_word_controls()
+            return
+        self._selected_word = self._word_rows[current_row]
+        line_index, word_index = self._selected_word
+        word = self.timeline.lyrics.lines[line_index].words[word_index]
+        self.word_start.setText(
+            f"{word.start_seconds:.3f}" if word.start_seconds is not None else ""
+        )
+        self.word_end.setText(
+            f"{word.end_seconds:.3f}" if word.end_seconds is not None else ""
+        )
+        self._update_word_controls()
 
     def _open_import_dialog(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
@@ -197,6 +296,8 @@ class LyricsEditorPanel(QWidget):
         """Read and import a UTF-8 lyric file; leave the project unchanged on failure."""
         if self.timeline is None:
             self.status.setText("Open or generate a project before importing lyrics.")
+            return False
+        if self._alignment_thread is not None:
             return False
         source = Path(path).expanduser()
         try:
@@ -217,6 +318,79 @@ class LyricsEditorPanel(QWidget):
         self.timeline = updated
         self._populate()
         self.timeline_changed.emit(updated)
+
+    def apply_word_timing(self) -> bool:
+        """Apply a manually entered source-audio interval to the selected word."""
+        if (
+            self._selected_word is None
+            or self.timeline is None
+            or self.timeline.lyrics is None
+            or self._alignment_thread is not None
+        ):
+            return False
+        try:
+            start = float(self.word_start.text().strip())
+            end = float(self.word_end.text().strip())
+            if not math.isfinite(start) or not math.isfinite(end):
+                raise ValueError("Times must be finite numbers.")
+            if len(self.timeline.audio_tracks) == 1:
+                duration = self.timeline.audio_tracks[0].duration_seconds
+                if start > duration or end > duration:
+                    raise ValueError(
+                        f"Word timings must fall within the soundtrack duration ({duration:.3f} s)."
+                    )
+            line_index, word_index = self._selected_word
+            lines = list(self.timeline.lyrics.lines)
+            line = lines[line_index]
+            words = list(line.words)
+            current = words[word_index]
+            words[word_index] = LyricWord(
+                text=current.text,
+                start_seconds=start,
+                end_seconds=end,
+                word_id=current.word_id,
+            )
+            lines[line_index] = replace(line, words=words)
+            document = replace(self.timeline.lyrics, lines=lines)
+        except (ValueError, LyricImportError) as exc:
+            self.status.setText(f"Invalid word timing: {exc}")
+            return False
+
+        selected = self._selected_word
+        self._apply_document(document)
+        self._restore_word_selection(selected)
+        self.status.setText("Word timing updated. Save the project to keep this correction.")
+        return True
+
+    def clear_word_timing(self) -> bool:
+        """Remove both timestamps from the selected word without changing its identity."""
+        if (
+            self._selected_word is None
+            or self.timeline is None
+            or self.timeline.lyrics is None
+            or self._alignment_thread is not None
+        ):
+            return False
+        selected = self._selected_word
+        line_index, word_index = selected
+        lines = list(self.timeline.lyrics.lines)
+        line = lines[line_index]
+        words = list(line.words)
+        current = words[word_index]
+        words[word_index] = LyricWord(text=current.text, word_id=current.word_id)
+        lines[line_index] = replace(line, words=words)
+        document = replace(self.timeline.lyrics, lines=lines)
+        self._apply_document(document)
+        self._restore_word_selection(selected)
+        self.status.setText("Word timing cleared. Save the project to keep this change.")
+        return True
+
+    def _restore_word_selection(self, selected: tuple[int, int]) -> None:
+        try:
+            row = self._word_rows.index(selected)
+        except ValueError:
+            return
+        self.word_table.setCurrentCell(row, 0)
 
     def start_alignment(self) -> None:
         """Align the active lyric document against its single soundtrack."""
@@ -262,6 +436,7 @@ class LyricsEditorPanel(QWidget):
             self,
         )
         self._alignment_thread = thread
+        self._update_word_controls()
         thread.alignment_succeeded.connect(self._on_alignment_succeeded)
         thread.alignment_failed.connect(self._on_alignment_failed)
         thread.finished.connect(self._on_alignment_finished)
