@@ -235,7 +235,7 @@ class TextOverlay:
                 "Text fade-in and fade-out durations cannot exceed the overlay duration."
             )
         animation_modes = {
-            "none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"
+            "none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter"
         }
         for field_name, value in (
             ("animation_in", self.animation_in),
@@ -271,6 +271,10 @@ class TextOverlay:
         ):
             raise TimelineValidationError(
                 "animation_distance must be an integer between 1 and 1000."
+            )
+        if self.animation_in == "typewriter" and len(self.text) > 200:
+            raise TimelineValidationError(
+                "Typewriter animation is limited to 200 characters per text layer."
             )
 
     @property
