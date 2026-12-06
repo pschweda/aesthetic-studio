@@ -64,7 +64,8 @@ Enable **Use soundtrack energy to drive image zoom and pan** to make moving stil
 
 - **Motion strength** scales the resulting movement from 0% (no additional movement) to 200% (up to twice the analyzed intensity).
 - **Motion sensitivity** controls how strongly quieter passages respond. Values above 1 increase the response to lower-energy passages; values below 1 emphasize only stronger passages.
-- Audio analysis and rendering run in the same background worker. Missing optional dependencies or invalid soundtrack coverage are reported as render errors; ordinary rendering remains available with the option disabled.
+- **Audio response** offers energy-only mode (the default), a weighted combination of energy and detected beats/transients, or beat/transient events only. Event modes use librosa's beat tracker and onset detector; downbeats are not inferred by the current detector.
+- Beat/transient detection adds an optional analysis pass. It runs in the same background worker as RMS analysis and rendering. Missing optional dependencies or invalid soundtrack coverage are reported as render errors; ordinary rendering remains available with the option disabled.
 
 FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback or render cancellation. Timed text overlays are supported by the renderer and can be authored in the Text tab.
 
