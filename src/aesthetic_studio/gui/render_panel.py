@@ -80,6 +80,7 @@ class RenderSettingsPanel(QWidget):
         self.project_path: Path | None = None
         self._output_customized = False
         self._render_running = False
+        self._render_task: RenderTask | None = None
         self._thread_pool = QThreadPool(self)
         self._render_signals = RenderSignals(self)
         self._render_signals.succeeded.connect(self._on_render_succeeded)
@@ -183,14 +184,14 @@ class RenderSettingsPanel(QWidget):
         self.progress.show()
         self.status_label.setText("Rendering MP4… This may take a while.")
         self._render_running = True
-        task = RenderTask(
+        self._render_task = RenderTask(
             self.timeline,
             output,
             self._render_signals,
             overwrite=self.overwrite.isChecked(),
             timeout_seconds=timeout,
         )
-        self._thread_pool.start(task)
+        self._thread_pool.start(self._render_task)
 
     @Slot(object)
     def _on_render_succeeded(self, result: FFmpegRenderResult) -> None:
@@ -211,6 +212,7 @@ class RenderSettingsPanel(QWidget):
     @Slot()
     def _on_render_task_finished(self) -> None:
         self._render_running = False
+        self._render_task = None
         self.progress.hide()
         self.render_button.setEnabled(True)
 
