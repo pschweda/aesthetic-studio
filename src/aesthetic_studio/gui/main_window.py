@@ -266,6 +266,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
             self.generation_panel.wait_for_analysis()
+            self.lyrics_panel.wait_for_alignment()
             self.render_panel.wait_for_render()
             event.accept()
         else:
