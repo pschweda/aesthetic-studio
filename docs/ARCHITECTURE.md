@@ -68,7 +68,7 @@ Text content, timing, style and normalized frame positioning. The initial `TextO
 
 ### SyncEvent / AudioAnalysis
 
-A future audio-analysis result should be represented independently of rendering. A `SyncEvent` can carry a timestamp, event type (beat, downbeat, onset/transient, lyric word or phrase), optional confidence and optional associated text. An `AudioAnalysis` result groups events with analysis metadata such as detected tempo, source identity and analysis version. These records should be serializable and editable so users can correct automatic detections and reuse the same analysis across different visual generations.
+Implemented in `aesthetic_studio.audio.analysis` as a standalone, versioned JSON document. A `SyncEvent` carries a timestamp, event type (beat, downbeat, onset/transient, lyric word or phrase), origin (detected, imported or manual), optional confidence and optional associated text. An `AudioAnalysis` groups events with source path, duration, optional tempo and analysis-method metadata. The records are validated, serializable and editable so later detection and GUI workflows can correct events and reuse the same analysis across visual generations. The analysis document is deliberately separate from the visual timeline and adds no mandatory audio-analysis dependency.
 
 ### Project / RenderPlan
 
