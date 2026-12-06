@@ -8,10 +8,12 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
+    QCheckBox,
     QColorDialog,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -132,7 +134,52 @@ class TextOverlayEditorPanel(QWidget):
         self.alignment.addItems(["left", "center", "right"])
         self.alignment.setCurrentText("center")
         form.addRow("Alignment", self.alignment)
+
+        advanced_group = QGroupBox("Advanced styling", self)
+        advanced_group.setCheckable(True)
+        advanced_group.setChecked(False)
+        advanced_form = QFormLayout(advanced_group)
+
+        self.advanced_group = advanced_group
+        self.outline_width = QSpinBox(self)
+        self.outline_width.setRange(0, 20)
+        self.outline_width.setSuffix(" px")
+        advanced_form.addRow("Outline width (0 = off)", self.outline_width)
+
+        self.outline_color = QLineEdit("#000000", self)
+        advanced_form.addRow("Outline color", self.outline_color)
+
+        self.shadow_x = QSpinBox(self)
+        self.shadow_x.setRange(0, 50)
+        self.shadow_x.setSuffix(" px")
+        advanced_form.addRow("Shadow horizontal offset", self.shadow_x)
+
+        self.shadow_y = QSpinBox(self)
+        self.shadow_y.setRange(0, 50)
+        self.shadow_y.setSuffix(" px")
+        advanced_form.addRow("Shadow vertical offset", self.shadow_y)
+
+        self.shadow_color = QLineEdit("#000000", self)
+        advanced_form.addRow("Shadow color", self.shadow_color)
+
+        self.box_enabled = QCheckBox("Show background box", self)
+        advanced_form.addRow("Background", self.box_enabled)
+
+        self.box_color = QLineEdit("#000000", self)
+        advanced_form.addRow("Background color", self.box_color)
+
+        self.box_opacity = self._normalized_spin()
+        self.box_opacity.setValue(0.65)
+        advanced_form.addRow("Background opacity", self.box_opacity)
+
+        self.box_padding = QSpinBox(self)
+        self.box_padding.setRange(0, 100)
+        self.box_padding.setSuffix(" px")
+        self.box_padding.setValue(12)
+        advanced_form.addRow("Background padding", self.box_padding)
+        advanced_group.toggled.connect(self._refresh_preview)
         root.addLayout(form)
+        root.addWidget(advanced_group)
 
         buttons = QHBoxLayout()
         self.add_button = QPushButton("Add text layer", self)
@@ -187,6 +234,15 @@ class TextOverlayEditorPanel(QWidget):
             (self.font_size, "valueChanged"),
             (self.opacity, "valueChanged"),
             (self.alignment, "currentTextChanged"),
+            (self.outline_width, "valueChanged"),
+            (self.outline_color, "textChanged"),
+            (self.shadow_x, "valueChanged"),
+            (self.shadow_y, "valueChanged"),
+            (self.shadow_color, "textChanged"),
+            (self.box_enabled, "toggled"),
+            (self.box_color, "textChanged"),
+            (self.box_opacity, "valueChanged"),
+            (self.box_padding, "valueChanged"),
         ):
             getattr(widget, signal_name).connect(self._refresh_preview)
 
@@ -329,10 +385,43 @@ class TextOverlayEditorPanel(QWidget):
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
         self.alignment.setCurrentText(overlay.alignment)
+        self.advanced_group.setChecked(
+            bool(
+                overlay.outline_width
+                or overlay.shadow_x
+                or overlay.shadow_y
+                or overlay.box_enabled
+            )
+        )
+        self.outline_width.setValue(overlay.outline_width)
+        self.outline_color.setText(overlay.outline_color)
+        self.shadow_x.setValue(overlay.shadow_x)
+        self.shadow_y.setValue(overlay.shadow_y)
+        self.shadow_color.setText(overlay.shadow_color)
+        self.box_enabled.setChecked(overlay.box_enabled)
+        self.box_color.setText(overlay.box_color)
+        self.box_opacity.setValue(overlay.box_opacity)
+        self.box_padding.setValue(overlay.box_padding)
         self.preview_time.setValue(overlay.start_seconds)
         self.update_button.setEnabled(True)
         self.remove_button.setEnabled(True)
         self._refresh_preview()
+
+    def _style_values(self) -> dict[str, object]:
+        """Return optional style settings, or neutral defaults when disabled."""
+        if not self.advanced_group.isChecked():
+            return {}
+        return {
+            "outline_width": self.outline_width.value(),
+            "outline_color": self.outline_color.text().strip(),
+            "shadow_x": self.shadow_x.value(),
+            "shadow_y": self.shadow_y.value(),
+            "shadow_color": self.shadow_color.text().strip(),
+            "box_enabled": self.box_enabled.isChecked(),
+            "box_color": self.box_color.text().strip(),
+            "box_opacity": self.box_opacity.value(),
+            "box_padding": self.box_padding.value(),
+        }
 
     def _draft_overlay(self) -> TextOverlay | None:
         if not self.text.text().strip() or self.duration.value() <= 0:
@@ -349,6 +438,7 @@ class TextOverlayEditorPanel(QWidget):
                 color=self.color.text().strip() or "#FFFFFF",
                 opacity=self.opacity.value(),
                 alignment=self.alignment.currentText(),
+                **self._style_values(),
             )
         except (TimelineValidationError, ValueError):
             return None
@@ -416,6 +506,7 @@ class TextOverlayEditorPanel(QWidget):
             color=self.color.text().strip(),
             opacity=self.opacity.value(),
             alignment=self.alignment.currentText(),
+            **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),
         )
         if overlay.end_seconds > self._visual_duration() + 1e-6:

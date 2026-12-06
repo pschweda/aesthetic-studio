@@ -144,7 +144,7 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 ### M6.2 — GUI text overlay editing
 
-Implemented on `feat/gui-text-overlay-editor`: adds a Text tab for creating, selecting, editing and removing timed text layers on the active project. Exposes text content, start/duration, normalized position, font family, font size, color, opacity and horizontal alignment. Validates that overlays remain within the visual timeline duration, preserves stable overlay IDs when editing, and synchronizes edits with the Timeline and Render tabs. Live still-frame preview is implemented on `feat/gui-live-text-preview`; title presets and a native color picker are implemented on `feat/gui-text-presets-color-picker`. Outline/shadow/background styling, animation and lyric workflows remain planned.
+Implemented on `feat/gui-text-overlay-editor`: adds a Text tab for creating, selecting, editing and removing timed text layers on the active project. Exposes text content, start/duration, normalized position, font family, font size, color, opacity and horizontal alignment. Validates that overlays remain within the visual timeline duration, preserves stable overlay IDs when editing, and synchronizes edits with the Timeline and Render tabs. Live still-frame preview is implemented on `feat/gui-live-text-preview`; title presets and a native color picker are implemented on `feat/gui-text-presets-color-picker`; outline, shadow and background-box styling is implemented on `feat/gui-text-outline-shadow-background`. Text animation and lyric workflows remain planned.
 
 ### M10 - Audio synchronization (planned)
 
@@ -215,7 +215,7 @@ Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock
 
 ### M6.1 — FFmpeg text overlay rendering
 
-Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls are implemented in M6.2. Title-card presets, outline/shadow/background styling, animation and lyric alignment remain future slices.
+Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls are implemented in M6.2. Title-card presets and color selection are implemented in M6.3; outline/shadow/background styling is implemented in M6.4. Text animation and lyric alignment remain future slices.
 
 
 
@@ -223,3 +223,8 @@ Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `Tex
 ### M6.3 — Text style presets and color selection
 
 Implemented on `feat/gui-text-presets-color-picker`: adds four non-destructive style presets (centered title, lower third, top-left label and soft caption) and a native color picker to the Text tab. Presets update the draft position, size, color, opacity and alignment without changing text content or timing; changes are committed only when the user adds or updates the text layer. The live preview reflects these draft values immediately.
+
+
+### M6.4 — Advanced text styling
+
+Implemented on `feat/gui-text-outline-shadow-background`: adds optional outline width/color, shadow offsets/color, and a background box with color, opacity and padding to the `TextOverlay` model. Older project files receive defaults that leave these effects disabled. FFmpeg renders the settings through `drawtext`; the Text tab exposes the controls and the live preview approximates their appearance.

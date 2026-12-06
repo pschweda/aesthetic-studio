@@ -70,6 +70,29 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     ]
     if overlay.font_family:
         options.append(f"font='{_escape_drawtext(overlay.font_family)}'")
+    if overlay.outline_width:
+        options.extend(
+            [
+                f"borderw={overlay.outline_width}",
+                f"bordercolor={overlay.outline_color}",
+            ]
+        )
+    if overlay.shadow_x or overlay.shadow_y:
+        options.extend(
+            [
+                f"shadowx={overlay.shadow_x}",
+                f"shadowy={overlay.shadow_y}",
+                f"shadowcolor={overlay.shadow_color}",
+            ]
+        )
+    if overlay.box_enabled:
+        options.extend(
+            [
+                "box=1",
+                f"boxcolor={overlay.box_color}@{_number(overlay.box_opacity)}",
+                f"boxborderw={overlay.box_padding}",
+            ]
+        )
     output_label = f"vtext{index}"
     return f"[{input_label}]drawtext={':'.join(options)}[{output_label}]"
 

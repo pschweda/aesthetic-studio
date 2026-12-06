@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPixmap,
+)
 from PySide6.QtWidgets import QWidget
 
 from aesthetic_studio.project.models import TextOverlay
@@ -106,7 +114,6 @@ class TextOverlayPreview(QWidget):
             font = QFont(overlay.font_family or "")
             font.setPixelSize(overlay.font_size)
             painter.setFont(font)
-            painter.setPen(color)
             metrics = QFontMetricsF(font)
             lines = overlay.text.splitlines() or [""]
             text_width = max(
@@ -121,11 +128,44 @@ class TextOverlayPreview(QWidget):
             else:
                 text_x = anchor_x
             text_y = overlay.y * self._height
-            painter.drawText(
-                QRectF(text_x, text_y, max(text_width, 1.0), text_height),
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-                overlay.text,
-            )
+            text_rect = QRectF(text_x, text_y, max(text_width, 1.0), text_height)
+
+            if overlay.box_enabled:
+                box_color = QColor(overlay.box_color)
+                if box_color.isValid():
+                    box_color.setAlphaF(overlay.box_opacity)
+                    padding = overlay.box_padding
+                    painter.fillRect(
+                        text_rect.adjusted(-padding, -padding, padding, padding),
+                        box_color,
+                    )
+
+            text_path = QPainterPath()
+            for line_index, line in enumerate(lines):
+                text_path.addText(
+                    text_x,
+                    text_y + metrics.ascent() + line_index * metrics.lineSpacing(),
+                    font,
+                    line,
+                )
+
+            if overlay.shadow_x or overlay.shadow_y:
+                shadow = QPainterPath(text_path)
+                shadow.translate(overlay.shadow_x, overlay.shadow_y)
+                shadow_color = QColor(overlay.shadow_color)
+                if shadow_color.isValid():
+                    shadow_color.setAlphaF(overlay.opacity)
+                    painter.fillPath(shadow, shadow_color)
+
+            if overlay.outline_width:
+                outline_color = QColor(overlay.outline_color)
+                if outline_color.isValid():
+                    outline_color.setAlphaF(overlay.opacity)
+                    stroker = QPainterPathStroker()
+                    stroker.setWidth(overlay.outline_width * 2)
+                    painter.fillPath(stroker.createStroke(text_path), outline_color)
+
+            painter.fillPath(text_path, color)
             painter.restore()
 
         painter.setPen(QColor("#e4e7eb"))
