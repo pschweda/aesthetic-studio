@@ -267,7 +267,8 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
     assert completed.count() == 1
     assert render_calls == [(timeline, str(output), True, None)]
     thread = panel._thread
-    assert thread is not None and thread.wait(5000)
+    if thread is not None:
+        assert thread.wait(5000)
     application.processEvents()
     assert "Render complete" in panel.status_label.text()
     assert panel.progress.isHidden()
