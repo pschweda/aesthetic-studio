@@ -423,7 +423,6 @@ class LyricsEditorPanel(QWidget):
         self.align_button.setEnabled(False)
         self.language_code.setEnabled(False)
         self.device.setEnabled(False)
-        self._update_word_controls()
         self.progress_label.setText(
             "Analyzing the soundtrack and aligning lyric words in the background. "
             "The first WhisperX run may download an alignment model."
@@ -437,6 +436,7 @@ class LyricsEditorPanel(QWidget):
             self,
         )
         self._alignment_thread = thread
+        self._update_word_controls()
         thread.alignment_succeeded.connect(self._on_alignment_succeeded)
         thread.alignment_failed.connect(self._on_alignment_failed)
         thread.finished.connect(self._on_alignment_finished)
