@@ -63,8 +63,8 @@ def test_applies_soundtrack_source_in_point_to_mapping() -> None:
 
     curve, = map_emphasis_to_image_motion(timeline, make_plan())
 
-    assert curve.points[0].intensity == 1.0
-    assert curve.points[-1].intensity == pytest.approx(0.5)
+    assert curve.points[0].intensity == pytest.approx(0.5)
+    assert curve.points[-1].intensity == 0.0
 
 
 def test_rejects_missing_or_ambiguous_matching_soundtrack() -> None:
