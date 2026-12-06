@@ -189,6 +189,38 @@ def test_max_asset_reuses_limits_each_asset_usage(tmp_path: Path) -> None:
     assert counts == {"limited-a": 2, "limited-b": 2}
 
 
+def test_reuse_cap_falls_back_to_other_media_type_when_preferred_pool_is_exhausted(
+    tmp_path: Path,
+) -> None:
+    image = make_asset(
+        tmp_path / "fallback.jpg", kind=MediaKind.IMAGE, asset_id="fallback-image"
+    )
+    video = make_asset(
+        tmp_path / "preferred.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="preferred-video",
+        duration=2,
+    )
+    timeline = generate_sequence(
+        [image, video],
+        2,
+        SequenceSettings(
+            video_min_seconds=1,
+            video_max_seconds=1,
+            image_min_seconds=1,
+            image_max_seconds=1,
+            video_ratio=1,
+            max_asset_reuses=1,
+            no_repeat_window=0,
+        ),
+    )
+
+    assert [item.kind for item in timeline.items] == [
+        TimelineItemKind.VIDEO,
+        TimelineItemKind.IMAGE,
+    ]
+
+
 def test_max_asset_reuses_fails_clearly_when_pool_is_exhausted(
     tmp_path: Path,
 ) -> None:
