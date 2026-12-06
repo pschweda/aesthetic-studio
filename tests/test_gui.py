@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -350,6 +351,8 @@ def test_generation_panel_audio_sync_controls_are_disabled_by_default(
 def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     application, tmp_path: Path, monkeypatch
 ) -> None:
+    from PySide6.QtTest import QSignalSpy
+
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 
     image_path = tmp_path / "sync-source.png"
@@ -386,8 +389,11 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
         lambda path: music_asset,
     )
     analysis_calls = []
+    analysis_thread_ids = []
+
     def fake_analyze(path):
         analysis_calls.append(path)
+        analysis_thread_ids.append(threading.get_ident())
         return analysis
     monkeypatch.setattr(
         "aesthetic_studio.gui.generation_panel.analyze_audio_file", fake_analyze
@@ -404,16 +410,26 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     panel.duration.setValue(0)
     panel.output_path.setText(str(output_path))
 
+    generated_spy = QSignalSpy(panel.timeline_generated)
     panel.generate()
+    assert not panel.generate_button.isEnabled()
+    assert not panel._settings_content.isEnabled()
 
+    assert _wait_for_signal(application, generated_spy)
+    if panel._analysis_thread is not None:
+        panel._analysis_thread.wait(5000)
+    application.processEvents()
     generated = Timeline.load(output_path)
     assert analysis_calls == [str(music_path)]
+    assert len(analysis_thread_ids) == 1
+    assert analysis_thread_ids[0] != threading.get_ident()
     assert [item.duration_seconds for item in generated.items] == pytest.approx(
         [1.9, 2.2, 1.9]
     )
     assert len(generated.audio_tracks) == 1
     assert "Audio sync: 120.0 BPM; 2 event(s)" in panel.status_label.text()
     assert panel.generate_button.isEnabled()
+    assert panel._analysis_thread is None
     panel.close()
 
 
