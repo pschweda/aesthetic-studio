@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import math
 import shutil
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -319,7 +319,12 @@ def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     return cursor, soundtrack
 
 
-def _visual_filter(\n    item: TimelineItem,\n    index: int,\n    timeline: Timeline,\n    motion_curve: ImageMotionCurve | None = None,\n) -> str:
+def _visual_filter(
+    item: TimelineItem,
+    index: int,
+    timeline: Timeline,
+    motion_curve: ImageMotionCurve | None = None,
+) -> str:
     width = timeline.width
     height = timeline.height
     frame_rate = _number(timeline.frame_rate)
