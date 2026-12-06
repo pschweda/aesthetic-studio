@@ -311,6 +311,7 @@ def test_inspect_command_reports_timeline_as_json(tmp_path: Path, capsys) -> Non
         audio_tracks=[
             AudioTrack(
                 source_path=str(tmp_path / "song.mp3"),
+                start_seconds=0,
                 duration_seconds=10,
                 volume=0.8,
             )
