@@ -172,10 +172,10 @@ def test_zoom_progress_scales_with_image_duration(tmp_path: Path, monkeypatch) -
 @pytest.mark.parametrize(
     ("motion", "expected_position"),
     [
-        ("pan-left", "x='(iw-iw/zoom)*min(on/59,1)'"),
-        ("pan-right", "x='(iw-iw/zoom)*(1-min(on/59,1))'"),
-        ("pan-up", "y='(ih-ih/zoom)*min(on/59,1)'"),
-        ("pan-down", "y='(ih-ih/zoom)*(1-min(on/59,1))'"),
+        ("pan-left", "x='(iw-iw/zoom)*(1-min(on/59,1))'"),
+        ("pan-right", "x='(iw-iw/zoom)*min(on/59,1)'"),
+        ("pan-up", "y='(ih-ih/zoom)*(1-min(on/59,1))'"),
+        ("pan-down", "y='(ih-ih/zoom)*min(on/59,1)'"),
     ],
 )
 def test_directional_image_pan_uses_duration_aware_zoompan(
