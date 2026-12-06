@@ -5,6 +5,7 @@ The sequence generator converts the local media library into a serializable visu
 ## Python API
 
 ```python
+from aesthetic_studio.audio import analyze_audio_file
 from aesthetic_studio.generation import SequenceSettings, generate_sequence
 from aesthetic_studio.media.library import MediaLibrary
 
@@ -19,6 +20,20 @@ settings = SequenceSettings(
     seed=123,
 )
 timeline = generate_sequence(library.assets.values(), 180, settings)
+
+# Optional: snap visual boundaries to detected beats and onsets.
+analysis = analyze_audio_file(r"E:\Aesthetic\music\YOUR_TRACK.mp3")
+sync_settings = SequenceSettings(
+    video_ratio=0.8,
+    sync_interval_seconds=1.5,
+    sync_tolerance_seconds=0.18,
+    sync_min_gap_seconds=0.5,
+    seed=123,
+)
+synced_timeline = generate_sequence(
+    library.assets.values(), 180, sync_settings, audio_analysis=analysis
+)
+synced_timeline.save(".local/projects/synced-sequence.json")
 timeline.save(".local/projects/visual-sequence.json")
 ```
 
@@ -40,7 +55,11 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 - The no-repeat window excludes recently used assets when alternatives exist. If the eligible pool is smaller than the window, reuse is allowed rather than failing generation.
 - The last item is shortened to end exactly at the requested target duration.
 - The seed determines the random choices and stable generated identifiers. The same ordered library, seed and settings produce the same serialized timeline.
+- When an `AudioAnalysis` is supplied to `generate_sequence`, each visual segment ends at a detected beat/onset when one falls within the configured tolerance. `sync_interval_seconds` defines the regular requested cut interval.
+- In synchronized mode, planned sync intervals replace the independent image/video duration ranges. This makes the visual boundaries follow the selected musical events rather than the normal randomized duration ranges.
+- A synchronized video segment is only assigned to a source video long enough to contain the full segment. If no eligible video is available, an image is used when possible; generation fails clearly if no image fallback exists.
+- The synchronized target duration cannot exceed the analyzed audio duration. Audio analysis remains optional; ordinary generation does not import or require librosa.
 
 ## Output
 
-The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is planned as a separate analysis layer; sequence generation does not currently react to musical events.
+The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is available through the Python API by supplying an `AudioAnalysis`; the CLI and desktop controls will be connected in a subsequent step.

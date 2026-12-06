@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.generation import (
     SequenceGenerationError,
     SequenceSettings,
@@ -340,3 +341,132 @@ def test_generation_supports_image_only_and_video_only_libraries(tmp_path: Path)
 
     assert all(item.kind is TimelineItemKind.IMAGE for item in image_timeline.items)
     assert all(item.kind is TimelineItemKind.VIDEO for item in video_timeline.items)
+
+
+def make_audio_analysis(
+    duration: float = 6.0,
+    events: list[SyncEvent] | None = None,
+) -> AudioAnalysis:
+    return AudioAnalysis(
+        source_path="track.mp3",
+        duration_seconds=duration,
+        events=events or [],
+        analysis_method="test",
+        analysis_id="test-analysis",
+    )
+
+
+def test_audio_analysis_snaps_generated_sequence_boundaries(tmp_path: Path) -> None:
+    assets = [
+        make_asset(tmp_path / "sync-a.jpg", kind=MediaKind.IMAGE, asset_id="sync-a"),
+        make_asset(tmp_path / "sync-b.jpg", kind=MediaKind.IMAGE, asset_id="sync-b"),
+    ]
+    analysis = make_audio_analysis(
+        events=[
+            SyncEvent(1.9, SyncEventType.BEAT, event_id="beat-one"),
+            SyncEvent(4.1, SyncEventType.ONSET, event_id="onset-two"),
+        ]
+    )
+    settings = SequenceSettings(
+        video_ratio=0,
+        sync_interval_seconds=2,
+        sync_tolerance_seconds=0.2,
+        sync_min_gap_seconds=0.5,
+        seed=7,
+    )
+
+    timeline = generate_sequence(assets, 6, settings, audio_analysis=analysis)
+
+    assert [item.duration_seconds for item in timeline.items] == pytest.approx(
+        [1.9, 2.2, 1.9]
+    )
+    assert [item.start_seconds for item in timeline.items] == pytest.approx(
+        [0, 1.9, 4.1]
+    )
+    assert timeline.duration_seconds == pytest.approx(6)
+
+
+def test_audio_synchronized_video_segments_stay_within_source_bounds(
+    tmp_path: Path,
+) -> None:
+    video = make_asset(
+        tmp_path / "sync-video.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="sync-video",
+        duration=10,
+    )
+    timeline = generate_sequence(
+        [video],
+        6,
+        SequenceSettings(video_ratio=1, sync_interval_seconds=2, seed=19),
+        audio_analysis=make_audio_analysis(),
+    )
+
+    assert len(timeline.items) == 3
+    for item in timeline.items:
+        assert item.kind is TimelineItemKind.VIDEO
+        assert item.source_in_seconds >= 0
+        assert item.source_in_seconds + item.duration_seconds <= 10 + 1e-9
+
+
+def test_audio_sync_uses_images_when_no_video_is_long_enough(tmp_path: Path) -> None:
+    image = make_asset(tmp_path / "fallback-sync.jpg", kind=MediaKind.IMAGE, asset_id="fallback")
+    video = make_asset(
+        tmp_path / "too-short-sync.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="short-sync",
+        duration=1,
+    )
+    timeline = generate_sequence(
+        [image, video],
+        4,
+        SequenceSettings(video_ratio=1, sync_interval_seconds=2),
+        audio_analysis=make_audio_analysis(duration=4),
+    )
+
+    assert all(item.kind is TimelineItemKind.IMAGE for item in timeline.items)
+
+
+def test_audio_sync_fails_when_only_video_sources_are_too_short(tmp_path: Path) -> None:
+    video = make_asset(
+        tmp_path / "too-short-only.mp4",
+        kind=MediaKind.VIDEO,
+        asset_id="short-only",
+        duration=1,
+    )
+
+    with pytest.raises(SequenceGenerationError, match="No video source is long enough"):
+        generate_sequence(
+            [video],
+            4,
+            SequenceSettings(video_ratio=1, sync_interval_seconds=2),
+            audio_analysis=make_audio_analysis(duration=4),
+        )
+
+
+def test_audio_sync_rejects_target_longer_than_analysis(tmp_path: Path) -> None:
+    image = make_asset(tmp_path / "analysis-too-short.jpg", kind=MediaKind.IMAGE, asset_id="img")
+
+    with pytest.raises(SequenceGenerationError, match="audio-synchronized cuts"):
+        generate_sequence(
+            [image],
+            7,
+            SequenceSettings(video_ratio=0),
+            audio_analysis=make_audio_analysis(duration=6),
+        )
+
+
+def test_audio_synchronized_generation_is_deterministic(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    analysis = make_audio_analysis(
+        events=[
+            SyncEvent(1.95, SyncEventType.BEAT, event_id="beat-a"),
+            SyncEvent(4.05, SyncEventType.BEAT, event_id="beat-b"),
+        ]
+    )
+    settings = SequenceSettings(seed=51, sync_interval_seconds=2)
+
+    first = generate_sequence(assets, 6, settings, audio_analysis=analysis)
+    second = generate_sequence(assets, 6, settings, audio_analysis=analysis)
+
+    assert first.to_dict() == second.to_dict()

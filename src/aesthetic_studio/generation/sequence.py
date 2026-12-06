@@ -10,6 +10,8 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from aesthetic_studio.audio.analysis import AudioAnalysis
+from aesthetic_studio.audio.sync import SyncPlanningError, plan_sync_cuts
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
@@ -40,6 +42,9 @@ class SequenceSettings:
     frame_rate: float = 30.0
     fit_mode: str = "cover"
     image_motion: str = "static"
+    sync_interval_seconds: float = 1.5
+    sync_tolerance_seconds: float = 0.15
+    sync_min_gap_seconds: float = 0.25
     project_name: str = "Generated sequence"
 
     def __post_init__(self) -> None:
@@ -49,12 +54,27 @@ class SequenceSettings:
             "image_min_seconds",
             "image_max_seconds",
             "frame_rate",
+            "sync_interval_seconds",
+            "sync_min_gap_seconds",
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise SequenceGenerationError(f"{name} must be a number.")
             if not math.isfinite(value) or value <= 0:
                 raise SequenceGenerationError(f"{name} must be finite and greater than zero.")
+        if (
+            isinstance(self.sync_tolerance_seconds, bool)
+            or not isinstance(self.sync_tolerance_seconds, (int, float))
+            or not math.isfinite(self.sync_tolerance_seconds)
+            or self.sync_tolerance_seconds < 0
+        ):
+            raise SequenceGenerationError(
+                "sync_tolerance_seconds must be finite and non-negative."
+            )
+        if self.sync_min_gap_seconds > self.sync_interval_seconds:
+            raise SequenceGenerationError(
+                "sync_min_gap_seconds cannot exceed sync_interval_seconds."
+            )
         if self.video_min_seconds > self.video_max_seconds:
             raise SequenceGenerationError("video_min_seconds cannot exceed video_max_seconds.")
         if self.image_min_seconds > self.image_max_seconds:
@@ -166,6 +186,8 @@ def generate_sequence(
     assets: Iterable[MediaAsset],
     target_duration_seconds: float,
     settings: SequenceSettings | None = None,
+    *,
+    audio_analysis: AudioAnalysis | None = None,
 ) -> Timeline:
     """Create a reproducible timeline from enabled, existing image/video assets.
 
@@ -185,6 +207,9 @@ def generate_sequence(
             "target_duration_seconds must be finite and greater than zero."
         )
 
+    if audio_analysis is not None and not isinstance(audio_analysis, AudioAnalysis):
+        raise SequenceGenerationError("audio_analysis must be an AudioAnalysis instance or None.")
+
     images, videos = _usable_assets(assets)
     if not images and not videos:
         raise SequenceGenerationError(
@@ -201,6 +226,7 @@ def generate_sequence(
         "seed": settings.seed,
         "target_duration_seconds": target_duration_seconds,
         "settings": asdict(settings),
+        "audio_analysis": audio_analysis.to_dict() if audio_analysis is not None else None,
         "assets": sorted(
             (asset.asset_id, asset.path, asset.kind.value, asset.duration_seconds)
             for asset in (*images, *videos)
@@ -209,11 +235,44 @@ def generate_sequence(
     identity = json.dumps(identity_payload, sort_keys=True, separators=(",", ":"))
     project_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"aesthetic-studio:{identity}"))
 
+    sync_boundaries: list[float] = []
+    if audio_analysis is not None:
+        try:
+            sync_cuts = plan_sync_cuts(
+                audio_analysis,
+                target_duration_seconds=target_duration_seconds,
+                interval_seconds=settings.sync_interval_seconds,
+                tolerance_seconds=settings.sync_tolerance_seconds,
+                min_gap_seconds=settings.sync_min_gap_seconds,
+            )
+        except SyncPlanningError as exc:
+            raise SequenceGenerationError(f"Could not plan audio-synchronized cuts: {exc}") from exc
+        sync_boundaries = [
+            0.0,
+            *(cut.cut_time_seconds for cut in sync_cuts),
+            target_duration_seconds,
+        ]
+
+    sync_segment_index = 0
     while elapsed < target_duration_seconds:
         remaining = target_duration_seconds - elapsed
+        segment_duration_target = remaining
+        eligible_videos = videos
+        if audio_analysis is not None:
+            segment_duration_target = sync_boundaries[sync_segment_index + 1] - elapsed
+            eligible_videos = [
+                asset for asset in videos
+                if float(asset.duration_seconds) >= segment_duration_target
+            ]
+
         if not images:
+            if audio_analysis is not None and not eligible_videos:
+                raise SequenceGenerationError(
+                    "No video source is long enough for an audio-synchronized segment. "
+                    "Add images or use a shorter sync interval."
+                )
             kind = MediaKind.VIDEO
-        elif not videos:
+        elif not eligible_videos:
             kind = MediaKind.IMAGE
         elif settings.video_ratio <= 0:
             kind = MediaKind.IMAGE
@@ -224,8 +283,8 @@ def generate_sequence(
             kind = MediaKind.VIDEO if current_ratio < settings.video_ratio else MediaKind.IMAGE
 
         if settings.max_asset_reuses is not None:
-            preferred_assets = videos if kind is MediaKind.VIDEO else images
-            alternative_assets = images if kind is MediaKind.VIDEO else videos
+            preferred_assets = eligible_videos if kind is MediaKind.VIDEO else images
+            alternative_assets = images if kind is MediaKind.VIDEO else eligible_videos
             if not _has_remaining_assets(
                 preferred_assets, usage_counts, settings.max_asset_reuses
             ) and _has_remaining_assets(
@@ -239,13 +298,16 @@ def generate_sequence(
 
         if kind is MediaKind.VIDEO:
             asset = _choose_asset(
-                videos, recent_ids, usage_counts, rng,
+                eligible_videos, recent_ids, usage_counts, rng,
                 settings.no_repeat_window, settings.max_asset_reuses,
             )
             source_duration = float(asset.duration_seconds)
-            upper = min(settings.video_max_seconds, source_duration)
-            lower = min(settings.video_min_seconds, upper)
-            segment_duration = min(rng.uniform(lower, upper), remaining)
+            if audio_analysis is not None:
+                segment_duration = segment_duration_target
+            else:
+                upper = min(settings.video_max_seconds, source_duration)
+                lower = min(settings.video_min_seconds, upper)
+                segment_duration = min(rng.uniform(lower, upper), remaining)
             max_in_point = max(0.0, source_duration - segment_duration)
             source_in = rng.uniform(0.0, max_in_point) if max_in_point else 0.0
             item_kind = TimelineItemKind.VIDEO
@@ -254,10 +316,13 @@ def generate_sequence(
                 images, recent_ids, usage_counts, rng,
                 settings.no_repeat_window, settings.max_asset_reuses,
             )
-            segment_duration = min(
-                rng.uniform(settings.image_min_seconds, settings.image_max_seconds),
-                remaining,
-            )
+            if audio_analysis is not None:
+                segment_duration = segment_duration_target
+            else:
+                segment_duration = min(
+                    rng.uniform(settings.image_min_seconds, settings.image_max_seconds),
+                    remaining,
+                )
             source_in = 0.0
             item_kind = TimelineItemKind.IMAGE
 
@@ -300,6 +365,8 @@ def generate_sequence(
         elapsed += segment_duration
         if item_kind is TimelineItemKind.VIDEO:
             video_elapsed += segment_duration
+        if audio_analysis is not None:
+            sync_segment_index += 1
 
     return Timeline(
         name=settings.project_name,
