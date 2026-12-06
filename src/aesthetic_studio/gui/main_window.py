@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
-from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
+from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
