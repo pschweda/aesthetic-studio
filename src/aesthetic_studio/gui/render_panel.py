@@ -63,6 +63,7 @@ class RenderSettingsPanel(QWidget):
     """Render the active project and report verified output metadata."""
 
     render_completed = Signal(object)
+    render_failed = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -199,6 +200,7 @@ class RenderSettingsPanel(QWidget):
     @Slot(str)
     def _on_render_failed(self, message: str) -> None:
         self.status_label.setText(f"Render failed: {message}")
+        self.render_failed.emit(message)
 
     @Slot()
     def _on_thread_finished(self) -> None:
