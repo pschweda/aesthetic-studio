@@ -90,7 +90,6 @@ The root document contains a schema version, stable project ID, name, output set
 - Audio fades must be non-negative and their combined duration cannot exceed the audio track duration.
 - A soundtrack track references its original source file; a shorter timeline duration trims the source from its in-point. The initial CLI does not loop music when the target duration exceeds the source duration.
 - Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right. Text overlays are rendered with FFmpeg `drawtext`; `x` and `y` identify the text anchor position, with horizontal alignment applied around the x coordinate. The renderer supports font family, font size, color and opacity, plus optional outline, shadow and background-box settings. All optional styling is disabled by default.
-: (0, 0) is top-left and (1, 1) is bottom-right.
 - Text alignment is `left`, `center` or `right`.
 - Text outline width is an integer from 0 to 20 pixels; zero disables the outline. Shadow offsets are integers from 0 to 50 pixels; both zero disables the shadow. A background box is controlled by `box_enabled`, with opacity from 0.0 to 1.0 and padding from 0 to 100 pixels. Missing styling fields in older project files use neutral defaults.
 - Image fit mode is `cover`, `contain` or `stretch`.
