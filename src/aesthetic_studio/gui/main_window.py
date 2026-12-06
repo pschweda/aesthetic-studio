@@ -175,8 +175,11 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Could not save project", str(exc))
 
     def _save_project_as(self) -> None:
+        selected_path = self._ask_save_as_path()
+        if selected_path is None:
+            return
         try:
-            self.save_project(None if self.project_path is None else self._ask_save_as_path())
+            self.save_project(selected_path)
         except TimelineFileError as exc:
             QMessageBox.critical(self, "Could not save project", str(exc))
 
@@ -201,7 +204,7 @@ class MainWindow(QMainWindow):
         )
         return answer == QMessageBox.StandardButton.Discard
 
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override naming
+    def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
             event.accept()
         else:
