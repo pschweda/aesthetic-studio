@@ -84,11 +84,11 @@ class SequenceSettings:
         }:
             raise SequenceGenerationError("fit_mode must be cover, contain or stretch.")
         if self.image_motion not in {
-            "static", "zoom-in", "zoom-out",
+            "static", "random", "zoom-in", "zoom-out",
             "pan-left", "pan-right", "pan-up", "pan-down",
         }:
             raise SequenceGenerationError(
-                "image_motion must be static, zoom-in, zoom-out, "
+                "image_motion must be static, random, zoom-in, zoom-out, "
                 "pan-left, pan-right, pan-up or pan-down."
             )
         if not isinstance(self.project_name, str) or not self.project_name.strip():
@@ -225,7 +225,18 @@ def generate_sequence(
                 item_id=item_id,
                 fit_mode=settings.fit_mode,
                 image_motion=(
-                    settings.image_motion if item_kind is TimelineItemKind.IMAGE else "static"
+                    (
+                        rng.choice(
+                            (
+                                "zoom-in", "zoom-out",
+                                "pan-left", "pan-right", "pan-up", "pan-down",
+                            )
+                        )
+                        if settings.image_motion == "random"
+                        else settings.image_motion
+                    )
+                    if item_kind is TimelineItemKind.IMAGE
+                    else "static"
                 ),
             )
         )
