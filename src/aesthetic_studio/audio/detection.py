@@ -31,7 +31,7 @@ def _load_librosa() -> Any:
     except ImportError as exc:
         raise AudioAnalysisDependencyError(
             "Beat and onset detection requires the optional audio-analysis "
-            "dependencies. Install them with: python -m pip install -e ".[audio-analysis]""
+            'dependencies. Install them with: python -m pip install -e ".[audio-analysis]"'
         ) from exc
 
 
