@@ -122,12 +122,27 @@ def _build_parser() -> argparse.ArgumentParser:
         "replace", help="Replace one visual timeline item with an asset from the media library."
     )
     replace_parser.add_argument("project", help="Timeline project JSON file.")
-    replace_parser.add_argument("--item", type=int, required=True, help="One-based timeline item number.")
-    replace_parser.add_argument("--asset-id", required=True, help="Replacement media library asset ID.")
+    replace_parser.add_argument(
+        "--item", type=int, required=True, help="One-based timeline item number."
+    )
+    replace_parser.add_argument(
+        "--asset-id", required=True, help="Replacement media library asset ID."
+    )
     replace_parser.add_argument("--library", default=".local/media-library.json")
-    replace_parser.add_argument("--source-in", type=float, help="Video source in-point in seconds (defaults to 0).")
-    replace_parser.add_argument("--output", help="Destination project JSON; defaults to a separate -replaced file.")
-    replace_parser.add_argument("--overwrite", action="store_true", help="Allow replacing an existing destination file.")
+    replace_parser.add_argument(
+        "--source-in",
+        type=float,
+        help="Video source in-point in seconds (defaults to 0).",
+    )
+    replace_parser.add_argument(
+        "--output",
+        help="Destination project JSON; defaults to a separate -replaced file.",
+    )
+    replace_parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Allow replacing an existing destination file.",
+    )
     replace_parser.add_argument("--json", action="store_true")
 
     inspect_parser = commands.add_parser(
