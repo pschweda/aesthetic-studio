@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
@@ -18,29 +22,48 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.text_preview import TextOverlayPreview
 from aesthetic_studio.project.models import (
     TextOverlay,
     Timeline,
+    TimelineItem,
+    TimelineItemKind,
     TimelineValidationError,
 )
 
 
 class TextOverlayEditorPanel(QWidget):
-    """Create, edit and remove timed text layers without changing source media."""
+    """Create, edit and preview timed text layers without changing source media."""
 
     timeline_changed = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        thumbnail_dir: str | Path = ".local/thumbnails",
+    ) -> None:
         super().__init__(parent)
         self.timeline: Timeline | None = None
+        self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._selected_overlay_id: str | None = None
         self._build_layout()
+        self._connect_preview_inputs()
 
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
+
+        preview_toolbar = QHBoxLayout()
+        preview_toolbar.addWidget(QLabel("Preview at", self))
+        self.preview_time = self._time_spin()
+        self.preview_time.setMaximumWidth(140)
+        preview_toolbar.addWidget(self.preview_time)
+        preview_toolbar.addStretch(1)
+        root.addLayout(preview_toolbar)
+        self.preview = TextOverlayPreview(self)
+        root.addWidget(self.preview)
 
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(
@@ -109,8 +132,8 @@ class TextOverlayEditorPanel(QWidget):
         root.addLayout(buttons)
 
         self.status = QLabel(
-            "Text timing must stay within the visual clip duration. "
-            "Positions are normalized: 0 is the left/top edge and 1 is right/bottom.",
+            "The preview follows the selected time and current form values. "
+            "Video clips use cached thumbnails when available; playback is not included.",
             self,
         )
         self.status.setWordWrap(True)
@@ -133,6 +156,22 @@ class TextOverlayEditorPanel(QWidget):
         spin.setSingleStep(0.05)
         return spin
 
+    def _connect_preview_inputs(self) -> None:
+        self.preview_time.valueChanged.connect(self._refresh_preview)
+        for widget, signal_name in (
+            (self.text, "textChanged"),
+            (self.font_family, "textChanged"),
+            (self.color, "textChanged"),
+            (self.start, "valueChanged"),
+            (self.duration, "valueChanged"),
+            (self.x, "valueChanged"),
+            (self.y, "valueChanged"),
+            (self.font_size, "valueChanged"),
+            (self.opacity, "valueChanged"),
+            (self.alignment, "currentTextChanged"),
+        ):
+            getattr(widget, signal_name).connect(self._refresh_preview)
+
     def set_timeline(self, timeline: Timeline) -> None:
         """Attach a project and refresh the list of text layers."""
         self.timeline = timeline
@@ -141,10 +180,16 @@ class TextOverlayEditorPanel(QWidget):
         self._selection_changed()
         has_visuals = bool(timeline.items)
         self.add_button.setEnabled(has_visuals)
+        self.preview_time.setMaximum(self._visual_duration())
         if has_visuals:
             self.duration.setValue(min(3.0, self._visual_duration()))
+            self.status.setText(
+                "The preview follows the selected time and current form values. "
+                "Video clips use cached thumbnails when available; playback is not included."
+            )
         else:
             self.status.setText("Generate or open a project with visual clips to add text.")
+        self._refresh_preview()
 
     def _visual_duration(self) -> float:
         if self.timeline is None:
@@ -184,6 +229,7 @@ class TextOverlayEditorPanel(QWidget):
             self._selected_overlay_id = None
             self.update_button.setEnabled(False)
             self.remove_button.setEnabled(False)
+            self._refresh_preview()
             return
         row = rows[0].row()
         overlay_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
@@ -208,8 +254,77 @@ class TextOverlayEditorPanel(QWidget):
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
         self.alignment.setCurrentText(overlay.alignment)
+        self.preview_time.setValue(overlay.start_seconds)
         self.update_button.setEnabled(True)
         self.remove_button.setEnabled(True)
+        self._refresh_preview()
+
+    def _draft_overlay(self) -> TextOverlay | None:
+        if not self.text.text().strip() or self.duration.value() <= 0:
+            return None
+        try:
+            return TextOverlay(
+                text=self.text.text(),
+                start_seconds=self.start.value(),
+                duration_seconds=self.duration.value(),
+                x=self.x.value(),
+                y=self.y.value(),
+                font_family=self.font_family.text().strip() or None,
+                font_size=self.font_size.value(),
+                color=self.color.text().strip() or "#FFFFFF",
+                opacity=self.opacity.value(),
+                alignment=self.alignment.currentText(),
+            )
+        except (TimelineValidationError, ValueError):
+            return None
+
+    def _preview_frame(self, item: TimelineItem) -> tuple[QPixmap, str]:
+        source = Path(item.source_path).expanduser()
+        if item.kind is TimelineItemKind.IMAGE:
+            pixmap = QPixmap(str(source))
+            return pixmap, source.name if not pixmap.isNull() else "Image preview unavailable"
+        if item.asset_id:
+            safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", item.asset_id)
+            thumbnail = self.thumbnail_dir / f"{safe_id}_320x320.jpg"
+            pixmap = QPixmap(str(thumbnail))
+            if not pixmap.isNull():
+                return pixmap, f"{source.name} · cached video thumbnail"
+        return QPixmap(), f"{source.name} · video thumbnail unavailable"
+
+    def _refresh_preview(self, *_args: object) -> None:
+        if self.timeline is None or not self.timeline.items:
+            self.preview.set_scene(
+                width=1920,
+                height=1080,
+                pixmap=None,
+                source_path=None,
+                source_label="No visual timeline loaded",
+                overlay=None,
+            )
+            return
+        timestamp = self.preview_time.value()
+        item = next(
+            (
+                clip
+                for clip in self.timeline.items
+                if clip.start_seconds <= timestamp < clip.end_seconds
+            ),
+            self.timeline.items[-1],
+        )
+        pixmap, label = self._preview_frame(item)
+        overlay = self._draft_overlay()
+        if overlay is not None and not (
+            overlay.start_seconds <= timestamp < overlay.end_seconds
+        ):
+            overlay = None
+        self.preview.set_scene(
+            width=self.timeline.width,
+            height=self.timeline.height,
+            pixmap=pixmap,
+            source_path=item.source_path,
+            source_label=label,
+            overlay=overlay,
+        )
 
     def _read_overlay(self, *, overlay_id: str | None = None) -> TextOverlay:
         text = self.text.text()
