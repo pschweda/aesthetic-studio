@@ -62,7 +62,9 @@ def _motion_intensity_expression(
     if frames[-1] != frame_count:
         frames.append(frame_count)
     values = [
-        intensity_at(min(frame / frame_rate, curve.duration_seconds))
+        intensity_at(
+            curve.duration_seconds * frame / frame_count if frame_count else 0.0
+        )
         for frame in frames
     ]
     expression = _number(values[-1])
