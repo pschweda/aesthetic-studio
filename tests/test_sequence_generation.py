@@ -55,10 +55,37 @@ def test_image_motion_defaults_to_static_and_accepts_zoom_modes() -> None:
 
 @pytest.mark.parametrize(
     "motion",
-    ["zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down"],
+    ["random", "zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down"],
 )
 def test_image_motion_accepts_supported_modes(motion: str) -> None:
     assert SequenceSettings(image_motion=motion).image_motion == motion
+
+
+def test_random_image_motion_is_resolved_per_item_and_reproducible(
+    tmp_path: Path,
+) -> None:
+    assets = [
+        make_asset(tmp_path / f"image-{index}.jpg", kind=MediaKind.IMAGE, asset_id=f"image-{index}")
+        for index in range(8)
+    ]
+    settings = SequenceSettings(
+        image_min_seconds=1,
+        image_max_seconds=1,
+        image_motion="random",
+        seed=123,
+    )
+
+    first = generate_sequence(assets, 40, settings)
+    second = generate_sequence(assets, 40, settings)
+    motions = {item.image_motion for item in first.items}
+
+    assert first.to_dict() == second.to_dict()
+    assert len(motions) > 1
+    assert "random" not in motions
+    assert motions <= {
+        "zoom-in", "zoom-out",
+        "pan-left", "pan-right", "pan-up", "pan-down",
+    }
 
 
 def test_image_motion_rejects_unsupported_mode() -> None:
