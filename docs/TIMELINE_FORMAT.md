@@ -101,3 +101,40 @@ The root document contains a schema version, stable project ID, name, output set
 - The initial schema version is 1. Unsupported schema versions are rejected rather than silently interpreted.
 
 Source paths are stored as supplied. Relative paths are allowed, but path resolution and project portability policies will be handled in a later project-management slice. The timeline model does not probe media or guarantee that a referenced source file exists; those checks belong to the media validation and future project validation layers.
+
+## Audio synchronization analysis documents
+
+Audio timing analysis is stored separately from the visual timeline as a versioned JSON document. This keeps beat/lyric event data reusable across multiple generated projects and allows corrections without modifying the soundtrack track or rerunning analysis.
+
+The public API is available from `aesthetic_studio.audio`:
+
+- `SyncEvent`: one timestamped beat, downbeat, onset, lyric word or lyric phrase.
+- `SyncEventType`: supported event categories.
+- `SyncEventSource`: `detected`, `imported` or `manual` provenance.
+- `AudioAnalysis`: source audio path/duration, optional tempo, analysis method and ordered event records.
+- `AudioAnalysisValidationError` and `AudioAnalysisFileError`: validation and persistence errors.
+
+Example:
+
+```python
+from aesthetic_studio.audio import AudioAnalysis, SyncEvent, SyncEventType
+
+analysis = AudioAnalysis(
+    source_path="E:/Aesthetic/music/demo.mp3",
+    duration_seconds=180.0,
+    tempo_bpm=92.0,
+    analysis_method="manual",
+    events=[
+        SyncEvent(time_seconds=0.65, event_type=SyncEventType.DOWNBEAT),
+        SyncEvent(
+            time_seconds=2.1,
+            event_type=SyncEventType.LYRIC_WORD,
+            label="hello",
+        ),
+    ],
+)
+analysis.save(".local/analysis/demo-sync.json")
+reopened = AudioAnalysis.load(".local/analysis/demo-sync.json")
+```
+
+All event timestamps are seconds from the beginning of the source audio and must fall within its duration. Strength and confidence use normalized values from 0.0 to 1.0. Lyric-word and lyric-phrase events require a non-empty label. Event IDs are unique within an analysis document. The document currently defines the shared data contract; beat detection, lyric alignment, synchronization policies and GUI correction are subsequent slices. No optional analysis package is required to create, load or edit these records.
