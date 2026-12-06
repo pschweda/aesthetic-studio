@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from aesthetic_studio.audio.analysis import SyncEventType
 from aesthetic_studio.audio.detection import (
     AudioAnalysisDependencyError,
     AudioDetectionError,
     analyze_audio_file,
 )
-from aesthetic_studio.audio.analysis import SyncEventType
 
 
 def fake_librosa():
@@ -90,7 +90,9 @@ def test_detector_wraps_decoder_errors(tmp_path, monkeypatch) -> None:
     source = tmp_path / "track.wav"
     source.write_bytes(b"fixture")
     broken = fake_librosa()
-    broken.load = lambda **kwargs: (_ for _ in ()).throw(ValueError("decoder failed"))
+    broken.load = lambda path, sr, mono: (_ for _ in ()).throw(
+        ValueError("decoder failed")
+    )
     monkeypatch.setitem(sys.modules, "librosa", broken)
 
     with pytest.raises(AudioDetectionError, match="decoder failed"):
