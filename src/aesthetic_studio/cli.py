@@ -117,6 +117,12 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--json", action="store_true", help="Print the generated timeline summary as JSON."
     )
+    inspect_parser = commands.add_parser(
+        "inspect", help="Inspect the contents and timing of a saved timeline project."
+    )
+    inspect_parser.add_argument("project", help="Timeline project JSON file.")
+    inspect_parser.add_argument("--json", action="store_true")
+
     render_parser = commands.add_parser(
         "render", help="Render a saved timeline project to an MP4 video."
     )
@@ -362,6 +368,131 @@ def _run_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _timeline_inspection(timeline: Timeline, project_path: str) -> dict:
+    """Build a JSON-compatible overview of a saved timeline."""
+    video_items = [item for item in timeline.items if item.kind.value == "video"]
+    image_items = [item for item in timeline.items if item.kind.value == "image"]
+    video_duration = sum(item.duration_seconds for item in video_items)
+    image_duration = sum(item.duration_seconds for item in image_items)
+    total_duration = timeline.duration_seconds
+
+    return {
+        "project": project_path,
+        "project_name": timeline.name,
+        "project_id": timeline.project_id,
+        "duration_seconds": total_duration,
+        "resolution": {"width": timeline.width, "height": timeline.height},
+        "frame_rate": timeline.frame_rate,
+        "summary": {
+            "item_count": len(timeline.items),
+            "image_count": len(image_items),
+            "video_count": len(video_items),
+            "image_duration_seconds": image_duration,
+            "video_duration_seconds": video_duration,
+            "image_ratio": image_duration / total_duration if total_duration else 0.0,
+            "video_ratio": video_duration / total_duration if total_duration else 0.0,
+            "audio_track_count": len(timeline.audio_tracks),
+            "text_overlay_count": len(timeline.text_overlays),
+        },
+        "items": [
+            {
+                "index": index,
+                "kind": item.kind.value,
+                "asset_id": item.asset_id,
+                "source_path": item.source_path,
+                "start_seconds": item.start_seconds,
+                "duration_seconds": item.duration_seconds,
+                "end_seconds": item.end_seconds,
+                "source_in_seconds": item.source_in_seconds,
+                "fit_mode": item.fit_mode,
+                "image_motion": item.image_motion,
+                "fade_in_seconds": item.fade_in_seconds,
+                "fade_out_seconds": item.fade_out_seconds,
+                "locked": item.locked,
+            }
+            for index, item in enumerate(timeline.items, start=1)
+        ],
+        "audio_tracks": [
+            {
+                "source_path": track.source_path,
+                "start_seconds": track.start_seconds,
+                "duration_seconds": track.duration_seconds,
+                "source_in_seconds": track.source_in_seconds,
+                "volume": track.volume,
+                "fade_in_seconds": track.fade_in_seconds,
+                "fade_out_seconds": track.fade_out_seconds,
+            }
+            for track in timeline.audio_tracks
+        ],
+        "text_overlays": [
+            {
+                "text": overlay.text,
+                "start_seconds": overlay.start_seconds,
+                "duration_seconds": overlay.duration_seconds,
+                "x": overlay.x,
+                "y": overlay.y,
+                "font_family": overlay.font_family,
+                "font_size": overlay.font_size,
+                "color": overlay.color,
+                "opacity": overlay.opacity,
+                "alignment": overlay.alignment,
+            }
+            for overlay in timeline.text_overlays
+        ],
+    }
+
+
+def _run_inspect(args: argparse.Namespace) -> int:
+    try:
+        timeline = Timeline.load(args.project)
+    except (TimelineFileError, TimelineValidationError, OSError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    report = _timeline_inspection(timeline, args.project)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+
+    summary = report["summary"]
+    print(f"Project: {timeline.name}")
+    print(f"File: {args.project}")
+    print(
+        f"Duration: {timeline.duration_seconds:.2f}s | "
+        f"Resolution: {timeline.width}x{timeline.height} | "
+        f"Frame rate: {timeline.frame_rate:g} fps"
+    )
+    print(
+        f"Items: {summary['item_count']} "
+        f"({summary['image_count']} image, {summary['video_count']} video) | "
+        f"Image share: {summary['image_ratio']:.1%} | "
+        f"Video share: {summary['video_ratio']:.1%}"
+    )
+    print(
+        f"Audio tracks: {summary['audio_track_count']} | "
+        f"Text overlays: {summary['text_overlay_count']}"
+    )
+    print("Timeline:")
+    for item in report["items"]:
+        motion = (
+            f" | motion: {item['image_motion']}"
+            if item["kind"] == "image" and item["image_motion"] != "static"
+            else ""
+        )
+        print(
+            f"  {item['index']:>3}. [{item['kind']}] "
+            f"{item['start_seconds']:.2f}-{item['end_seconds']:.2f}s "
+            f"({item['duration_seconds']:.2f}s) "
+            f"{Path(item['source_path']).name}{motion}"
+        )
+    for index, track in enumerate(report["audio_tracks"], start=1):
+        print(
+            f"Audio {index}: {track['source_path']} "
+            f"({track['duration_seconds']:.2f}s, volume {track['volume']:.2f})"
+        )
+    return 0
+
+
 def _run_render(args: argparse.Namespace) -> int:
     try:
         timeline = Timeline.load(args.project)
@@ -419,6 +550,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_validate(args)
     if args.command == "generate":
         return _run_generate(args)
+    if args.command == "inspect":
+        return _run_inspect(args)
     if args.command == "render":
         return _run_render(args)
     parser.error("Unknown command.")
