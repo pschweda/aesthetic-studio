@@ -13,7 +13,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ImportError as exc:
         raise SystemExit(
             "The desktop interface requires PySide6. Install it with "
-            "'python -m pip install -e ".[gui]"'."
+            "'python -m pip install -e \".[gui]\"'."
         ) from exc
 
     from aesthetic_studio.gui.main_window import MainWindow
