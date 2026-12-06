@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.audio.detection import (
