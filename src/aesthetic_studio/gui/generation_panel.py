@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -54,7 +55,11 @@ class GenerationSettingsPanel(QWidget):
 
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
-        group = QGroupBox("Generate a sequence", self)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        group = QGroupBox("Generate a sequence", content)
         form = QFormLayout(group)
 
         music_row = QHBoxLayout()
@@ -70,7 +75,8 @@ class GenerationSettingsPanel(QWidget):
         self.duration.setSpecialValueText("Use full music duration")
         form.addRow("Target duration (s)", self.duration)
 
-        self.video_ratio = self._double_spin(0.5, 0, 1, 0.05, 2)
+        self.video_ratio = self._double_spin(50, 0, 100, 5, 0)
+        self.video_ratio.setSuffix("%")
         form.addRow("Video share", self.video_ratio)
 
         self.video_min = self._double_spin(0.5, 0.01, 120, 0.1)
@@ -132,7 +138,11 @@ class GenerationSettingsPanel(QWidget):
         output_row.addWidget(browse_output)
         form.addRow("Save timeline to", output_row)
 
-        root.addWidget(group)
+        content_layout.addWidget(group)
+        content_layout.addStretch(1)
+        scroll.setWidget(content)
+        root.addWidget(scroll, 1)
+
         self.generate_button = QPushButton("Generate timeline", self)
         self.generate_button.clicked.connect(self.generate)
         root.addWidget(self.generate_button)
@@ -229,7 +239,7 @@ class GenerationSettingsPanel(QWidget):
                 video_max_seconds=self.video_max.value(),
                 image_min_seconds=self.image_min.value(),
                 image_max_seconds=self.image_max.value(),
-                video_ratio=self.video_ratio.value(),
+                video_ratio=self.video_ratio.value() / 100,
                 no_repeat_window=self.no_repeat.value(),
                 max_asset_reuses=self.max_reuses.value() or None,
                 seed=self.seed.value(),
