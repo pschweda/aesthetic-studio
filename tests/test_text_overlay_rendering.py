@@ -122,3 +122,50 @@ def test_empty_text_overlay_does_not_add_drawtext_filter(
 
     assert "drawtext=" not in command.filter_complex
     assert command.arguments[command.arguments.index("-map") + 1] == "[vout]"
+
+
+
+def test_drawtext_renders_outline_shadow_and_background_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Styled title",
+        start_seconds=0.5,
+        duration_seconds=3,
+        outline_width=3,
+        outline_color="#112233",
+        shadow_x=4,
+        shadow_y=6,
+        shadow_color="#445566",
+        box_enabled=True,
+        box_color="#778899",
+        box_opacity=0.4,
+        box_padding=18,
+    )
+
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "styled.mp4"
+    )
+
+    assert "borderw=3" in command.filter_complex
+    assert "bordercolor=#112233" in command.filter_complex
+    assert "shadowx=4" in command.filter_complex
+    assert "shadowy=6" in command.filter_complex
+    assert "shadowcolor=#445566" in command.filter_complex
+    assert "box=1" in command.filter_complex
+    assert "boxcolor=#778899@0.4" in command.filter_complex
+    assert "boxborderw=18" in command.filter_complex
+
+
+def test_default_text_overlay_does_not_emit_optional_style_filters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [TextOverlay(text="Plain", start_seconds=0, duration_seconds=2)]),
+        tmp_path / "plain.mp4",
+    )
+
+    for option in ("borderw=", "shadowx=", "box=1"):
+        assert option not in command.filter_complex
