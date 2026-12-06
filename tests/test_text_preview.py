@@ -132,3 +132,50 @@ def test_preview_hides_draft_outside_its_timing_window(application, tmp_path) ->
     assert panel.preview._overlay is not None
     assert panel.preview._overlay.text == "Existing title"
     panel.close()
+
+
+
+def test_preview_paints_advanced_text_styles(application, tmp_path: Path) -> None:
+    from PySide6.QtGui import QPixmap
+
+    image_path = tmp_path / "styled-background.png"
+    Image.new("RGB", (640, 360), "white").save(image_path)
+    timeline = Timeline(
+        width=1280,
+        height=720,
+        items=[
+            TimelineItem(
+                source_path=str(image_path),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=4,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(
+                text="Outlined title",
+                start_seconds=0,
+                duration_seconds=4,
+                outline_width=3,
+                outline_color="#000000",
+                shadow_x=4,
+                shadow_y=5,
+                box_enabled=True,
+                box_color="#222222",
+                box_opacity=0.5,
+                box_padding=16,
+            )
+        ],
+    )
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.preview.resize(640, 360)
+    panel.preview.show()
+    application.processEvents()
+    rendered = QPixmap(panel.preview.size())
+    panel.preview.render(rendered)
+
+    assert not rendered.isNull()
+    assert panel.preview._overlay is not None
+    assert panel.preview._overlay.outline_width == 3
+    panel.close()
