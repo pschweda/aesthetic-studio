@@ -80,3 +80,16 @@ def test_add_to_analysis_preserves_existing_events():
 def test_invalid_word_interval_is_rejected():
     with pytest.raises(LyricImportError, match="later than its start"):
         LyricWord("bad", start_seconds=2, end_seconds=1)
+
+
+
+def test_lrc_millisecond_precision_is_preserved():
+    document = import_lyrics("[00:01.125]Precise timestamp")
+
+    assert document.lines[0].start_seconds == 1.125
+
+
+def test_negative_offset_is_allowed_when_result_stays_nonnegative():
+    document = import_lyrics("[00:05.00]Line", offset_seconds=-1)
+
+    assert document.lines[0].start_seconds == 4.0
