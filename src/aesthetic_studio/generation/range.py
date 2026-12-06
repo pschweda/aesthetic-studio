@@ -66,7 +66,7 @@ def regenerate_selected_range(
     if range_end <= range_start:
         raise RangeRegenerationError("The selected range must have a positive duration.")
 
-    for previous, current in zip(selected, selected[1:]):
+    for previous, current in zip(selected, selected[1:], strict=False):
         if not math.isclose(previous.end_seconds, current.start_seconds, abs_tol=1e-7):
             raise RangeRegenerationError(
                 "Selected timeline items must be contiguous; gaps or overlaps are not supported."
