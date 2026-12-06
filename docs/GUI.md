@@ -83,4 +83,4 @@ The **Timeline** tab lists visual clips in sequence order, including source file
 - The soundtrack, text overlays, source in-points and other clip properties are preserved.
 - Edits update the active project and mark it as unsaved. Use **File → Save** to persist them.
 
-Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging, reordering, waveform display, playback preview and text-overlay editing are not included yet.
+Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging, reordering, waveform display and playback preview are not included yet.
