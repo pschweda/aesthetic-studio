@@ -237,3 +237,7 @@ Implemented on `feat/gui-text-fade-animations`: adds independent fade-in and fad
 ### M6.6 — Text slide and scale animations
 
 Implemented on `feat/gui-text-slide-scale-animation`: adds optional directional slide and scale entrance/exit animations, independent animation durations and configurable slide distance. The settings are validated and serialized in the existing timeline format, rendered through FFmpeg `drawtext`, exposed in the Text tab and approximated in the live preview. Older projects retain neutral animation defaults.
+
+### M6.7 — Typewriter text entrance animation
+
+Implemented on `feat/gui-text-typewriter-animation`: adds an entrance-only typewriter reveal to timed text overlays. FFmpeg renders progressive text prefixes as transparent overlay stages; the GUI preview displays the corresponding visible prefix at the selected timestamp. The mode uses the existing entrance-duration setting and is limited to 200 characters per layer to bound filter-graph complexity.
