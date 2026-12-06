@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve, ImageMotionPoint
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
 from aesthetic_studio.rendering import render_timeline
 
@@ -90,6 +91,8 @@ def test_renders_mixed_video_image_and_soundtrack(tmp_path: Path) -> None:
                 start_seconds=1,
                 duration_seconds=1,
                 fit_mode="contain",
+                image_motion="zoom-in",
+                item_id="still-image",
             ),
         ],
         audio_tracks=[
@@ -109,6 +112,13 @@ def test_renders_mixed_video_image_and_soundtrack(tmp_path: Path) -> None:
         output_path,
         ffmpeg_path=FFMPEG,
         ffprobe_path=FFPROBE,
+        image_motion_curves={
+            "still-image": ImageMotionCurve(
+                "still-image",
+                1.0,
+                (ImageMotionPoint(0.0, 0.0), ImageMotionPoint(1.0, 1.0)),
+            )
+        },
     )
 
     assert output_path.is_file()
