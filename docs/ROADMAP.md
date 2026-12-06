@@ -233,3 +233,7 @@ Implemented on `feat/gui-text-outline-shadow-background`: adds optional outline 
 ### M6.5 — Timed text fade animations
 
 Implemented on `feat/gui-text-fade-animations`: adds independent fade-in and fade-out durations to `TextOverlay`, validates that both are non-negative and fit within the overlay duration, renders opacity animation with FFmpeg `drawtext`, exposes the settings in the Text tab, and reflects the selected animation time in the live preview. Missing fields in older project files default to zero. Typewriter animation remains a follow-up slice.
+
+### M6.6 — Text slide and scale animations
+
+Implemented on `feat/gui-text-slide-scale-animation`: adds optional directional slide and scale entrance/exit animations, independent animation durations and configurable slide distance. The settings are validated and serialized in the existing timeline format, rendered through FFmpeg `drawtext`, exposed in the Text tab and approximated in the live preview. Older projects retain neutral animation defaults.

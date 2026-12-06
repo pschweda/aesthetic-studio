@@ -136,6 +136,28 @@ class TextOverlayEditorPanel(QWidget):
         self.fade_out = self._time_spin()
         form.addRow("Fade out", self.fade_out)
 
+        self.animation_in = QComboBox(self)
+        self.animation_in.addItems(
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+        )
+        form.addRow("Entrance animation", self.animation_in)
+        self.animation_in_seconds = self._time_spin()
+        self.animation_in_seconds.setValue(0.5)
+        form.addRow("Entrance duration", self.animation_in_seconds)
+        self.animation_out = QComboBox(self)
+        self.animation_out.addItems(
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+        )
+        form.addRow("Exit animation", self.animation_out)
+        self.animation_out_seconds = self._time_spin()
+        self.animation_out_seconds.setValue(0.5)
+        form.addRow("Exit duration", self.animation_out_seconds)
+        self.animation_distance = QSpinBox(self)
+        self.animation_distance.setRange(1, 1000)
+        self.animation_distance.setValue(120)
+        self.animation_distance.setSuffix(" px")
+        form.addRow("Slide distance", self.animation_distance)
+
         self.alignment = QComboBox(self)
         self.alignment.addItems(["left", "center", "right"])
         self.alignment.setCurrentText("center")
@@ -241,6 +263,11 @@ class TextOverlayEditorPanel(QWidget):
             (self.opacity, "valueChanged"),
             (self.fade_in, "valueChanged"),
             (self.fade_out, "valueChanged"),
+            (self.animation_in, "currentTextChanged"),
+            (self.animation_in_seconds, "valueChanged"),
+            (self.animation_out, "currentTextChanged"),
+            (self.animation_out_seconds, "valueChanged"),
+            (self.animation_distance, "valueChanged"),
             (self.alignment, "currentTextChanged"),
             (self.outline_width, "valueChanged"),
             (self.outline_color, "textChanged"),
@@ -394,6 +421,11 @@ class TextOverlayEditorPanel(QWidget):
         self.opacity.setValue(overlay.opacity)
         self.fade_in.setValue(overlay.fade_in_seconds)
         self.fade_out.setValue(overlay.fade_out_seconds)
+        self.animation_in.setCurrentText(overlay.animation_in)
+        self.animation_in_seconds.setValue(overlay.animation_in_seconds)
+        self.animation_out.setCurrentText(overlay.animation_out)
+        self.animation_out_seconds.setValue(overlay.animation_out_seconds)
+        self.animation_distance.setValue(overlay.animation_distance)
         self.alignment.setCurrentText(overlay.alignment)
         self.advanced_group.setChecked(
             bool(
@@ -449,6 +481,11 @@ class TextOverlayEditorPanel(QWidget):
                 opacity=self.opacity.value(),
                 fade_in_seconds=self.fade_in.value(),
                 fade_out_seconds=self.fade_out.value(),
+                animation_in=self.animation_in.currentText(),
+                animation_out=self.animation_out.currentText(),
+                animation_in_seconds=self.animation_in_seconds.value(),
+                animation_out_seconds=self.animation_out_seconds.value(),
+                animation_distance=self.animation_distance.value(),
                 alignment=self.alignment.currentText(),
                 **self._style_values(),
             )
@@ -520,6 +557,11 @@ class TextOverlayEditorPanel(QWidget):
             opacity=self.opacity.value(),
             fade_in_seconds=self.fade_in.value(),
             fade_out_seconds=self.fade_out.value(),
+            animation_in=self.animation_in.currentText(),
+            animation_out=self.animation_out.currentText(),
+            animation_in_seconds=self.animation_in_seconds.value(),
+            animation_out_seconds=self.animation_out_seconds.value(),
+            animation_distance=self.animation_distance.value(),
             alignment=self.alignment.currentText(),
             **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),

@@ -55,13 +55,68 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
         x_expression = f"{_number(x)}-text_w"
     else:
         x_expression = _number(x)
+    y_expression = _number(overlay.y * timeline.height)
+    start = _number(overlay.start_seconds)
+    end = _number(overlay.end_seconds)
+    distance = overlay.animation_distance
+
+    def slide_expression(
+        anchor: str, mode: str, *, entering: bool, duration: float
+    ) -> str:
+        direction = mode.removeprefix("slide-")
+        if direction in {"left", "up"}:
+            offset = distance if entering else -distance
+        else:
+            offset = -distance if entering else distance
+        phase_start = start if entering else _number(overlay.end_seconds - duration)
+        phase_end = _number(float(phase_start) + duration)
+        progress = f"min(max((t-{phase_start})/{_number(duration)},0),1)"
+        if entering:
+            moving = f"({anchor}+{offset}*(1-{progress}))"
+            return f"if(lt(t,{phase_end}),{moving},{anchor})"
+        moving = f"({anchor}+{offset}*{progress})"
+        return f"if(gt(t,{phase_start}),{moving},{anchor})"
+
+    x_animation = x_expression
+    y_animation = y_expression
+    for mode, entering, duration in (
+        (overlay.animation_in, True, overlay.animation_in_seconds),
+        (overlay.animation_out, False, overlay.animation_out_seconds),
+    ):
+        if mode.startswith("slide-"):
+            if mode.endswith(("left", "right")):
+                x_animation = slide_expression(
+                    x_animation, mode, entering=entering, duration=duration
+                )
+            else:
+                y_animation = slide_expression(
+                    y_animation, mode, entering=entering, duration=duration
+                )
+
+    scale_factors = []
+    if overlay.animation_in == "scale":
+        progress = f"min(max((t-{start})/{_number(overlay.animation_in_seconds)},0),1)"
+        scale_factors.append(f"(0.65+0.35*{progress})")
+    if overlay.animation_out == "scale":
+        phase_start = _number(overlay.end_seconds - overlay.animation_out_seconds)
+        progress = f"min(max((t-{phase_start})/{_number(overlay.animation_out_seconds)},0),1)"
+        scale_factors.append(f"(1-0.35*{progress})")
+    font_size_expression = str(overlay.font_size)
+    if scale_factors:
+        font_size_expression = f"round({overlay.font_size}*{'*'.join(scale_factors)})"
+    font_size_option = (
+        f"'{font_size_expression}'" if scale_factors else font_size_expression
+    )
+    x_option = f"'{x_animation}'" if x_animation != x_expression else x_animation
+    y_option = f"'{y_animation}'" if y_animation != y_expression else y_animation
+
     options = [
         f"text='{_escape_drawtext(overlay.text)}'",
         "expansion=none",
-        f"fontsize={overlay.font_size}",
+        f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
-        f"x={x_expression}",
-        f"y={_number(overlay.y * timeline.height)}",
+        f"x={x_option}",
+        f"y={y_option}",
         (
             "enable='between(t,"
             f"{_number(overlay.start_seconds)},"

@@ -178,6 +178,11 @@ class TextOverlay:
     box_padding: int = 12
     fade_in_seconds: float = 0.0
     fade_out_seconds: float = 0.0
+    animation_in: str = "none"
+    animation_out: str = "none"
+    animation_in_seconds: float = 0.5
+    animation_out_seconds: float = 0.5
+    animation_distance: int = 120
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -228,6 +233,44 @@ class TextOverlay:
         if self.fade_in_seconds + self.fade_out_seconds > self.duration_seconds:
             raise TimelineValidationError(
                 "Text fade-in and fade-out durations cannot exceed the overlay duration."
+            )
+        animation_modes = {
+            "none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"
+        }
+        for field_name, value in (
+            ("animation_in", self.animation_in),
+            ("animation_out", self.animation_out),
+        ):
+            if not isinstance(value, str) or value not in animation_modes:
+                raise TimelineValidationError(
+                    f"{field_name} has an unsupported animation mode."
+                )
+        _validate_number(
+            self.animation_in_seconds,
+            "animation_in_seconds",
+            minimum=0,
+            strict_minimum=True,
+        )
+        _validate_number(
+            self.animation_out_seconds,
+            "animation_out_seconds",
+            minimum=0,
+            strict_minimum=True,
+        )
+        if (
+            (self.animation_in != "none" and self.animation_in_seconds > self.duration_seconds)
+            or (self.animation_out != "none" and self.animation_out_seconds > self.duration_seconds)
+        ):
+            raise TimelineValidationError(
+                "Enabled text animation durations cannot exceed the overlay duration."
+            )
+        if (
+            isinstance(self.animation_distance, bool)
+            or not isinstance(self.animation_distance, int)
+            or not 1 <= self.animation_distance <= 1000
+        ):
+            raise TimelineValidationError(
+                "animation_distance must be an integer between 1 and 1000."
             )
 
     @property
