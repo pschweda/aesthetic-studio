@@ -583,6 +583,7 @@ class TextOverlayEditorPanel(QWidget):
             items=list(self.timeline.items),
             audio_tracks=list(self.timeline.audio_tracks),
             text_overlays=overlays,
+            lyrics=self.timeline.lyrics,
             project_id=self.timeline.project_id,
             schema_version=self.timeline.schema_version,
         )
