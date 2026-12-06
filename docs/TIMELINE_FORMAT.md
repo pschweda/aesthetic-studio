@@ -39,11 +39,11 @@ reopened = Timeline.load(".local/projects/night-drive.json")
 
 ## Document structure
 
-The root document contains a schema version, stable project ID, name, output settings, visual items, audio tracks and text overlays.
+The root document contains a schema version, stable project ID, name, output settings, visual items, audio tracks, text overlays and an optional lyric document.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project_id": "project-uuid",
   "name": "Night Drive",
   "settings": {
@@ -76,7 +76,8 @@ The root document contains a schema version, stable project ID, name, output set
       "fade_out_seconds": 0.0
     }
   ],
-  "text_overlays": []
+  "text_overlays": [],
+  "lyrics": null
 }
 ```
 
@@ -98,9 +99,16 @@ The root document contains a schema version, stable project ID, name, output set
 - Still-image motion is `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`; it defaults to `static` for older project files and is not valid for video items. The generation CLI also accepts `random`, which resolves to a concrete per-image motion mode using the generation seed.
 - Element IDs must be unique within a timeline.
 - The derived timeline duration is the latest end time of any visual, audio or text element.
-- The initial schema version is 1. Unsupported schema versions are rejected rather than silently interpreted.
+- The current schema version is 2. Version 1 projects remain loadable and are upgraded in memory; saving them writes version 2. Unknown schema versions are rejected rather than silently interpreted.
+- `lyrics` is either `null` or a lyric document containing its stable document ID, source format, import offset, ordered lines and ordered words. Each line and word retains a stable ID, original text and optional start/end timestamps. Missing timestamps remain `null`; line timestamps are not expanded into guessed word timings.
 
 Source paths are stored as supplied. Relative paths are allowed, but path resolution and project portability policies will be handled in a later project-management slice. The timeline model does not probe media or guarantee that a referenced source file exists; those checks belong to the media validation and future project validation layers.
+
+## Embedded lyric document
+
+A project may embed one optional lyric document in its `lyrics` field. This keeps imported lyrics and word-level alignment alongside the visual project when it is saved, reopened, edited or regenerated. The lyric document retains source order, source format, import offset, stable line/word IDs and any available phrase/word timestamps. Unavailable timestamps remain unset.
+
+The same lyric document model can also be used independently through `aesthetic_studio.text.lyrics`. No WhisperX or other optional analysis dependency is required to load or save project lyrics.
 
 ## Audio synchronization analysis documents
 
