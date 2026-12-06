@@ -53,11 +53,17 @@ def test_image_motion_defaults_to_static_and_accepts_zoom_modes() -> None:
     assert SequenceSettings(image_motion="zoom-out").image_motion == "zoom-out"
 
 
-def test_image_motion_rejects_unsupported_mode() -> None:
-    from aesthetic_studio.generation.sequence import SequenceGenerationError, SequenceSettings
+@pytest.mark.parametrize(
+    "motion",
+    ["zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down"],
+)
+def test_image_motion_accepts_supported_modes(motion: str) -> None:
+    assert SequenceSettings(image_motion=motion).image_motion == motion
 
+
+def test_image_motion_rejects_unsupported_mode() -> None:
     with pytest.raises(SequenceGenerationError, match="image_motion"):
-        SequenceSettings(image_motion="pan-left")
+        SequenceSettings(image_motion="diagonal-spin")
 
 
 def test_generation_is_deterministic_for_same_seed(tmp_path: Path) -> None:
