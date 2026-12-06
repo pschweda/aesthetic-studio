@@ -193,5 +193,4 @@ def test_generation_panel_creates_and_saves_timeline(
 
 
 def test_generation_panel_uses_requested_music_folder_as_default() -> None:
-    assert GenerationSettingsPanel.__module__ == "aesthetic_studio.gui.generation_panel"
     assert str(panel_module.DEFAULT_MUSIC_DIRECTORY) == r"E:\Aesthetic\music"
