@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -204,3 +204,16 @@ class RenderSettingsPanel(QWidget):
             thread.deleteLater()
         self.progress.hide()
         self.render_button.setEnabled(True)
+
+    def wait_for_render(self) -> None:
+        """Wait for an active render before the owning window is destroyed."""
+        thread = self._thread
+        if thread is not None and thread.isRunning():
+            self.status_label.setText(
+                "Waiting for the current render to finish before closing…"
+            )
+            thread.wait()
+            self._thread = None
+            thread.deleteLater()
+            self.progress.hide()
+            self.render_button.setEnabled(True)
