@@ -482,3 +482,121 @@ def test_generation_panel_requires_music_when_audio_sync_is_enabled(
     assert "Choose a soundtrack" in messages[0][1]
     assert panel.generate_button.isEnabled()
     panel.close()
+
+
+
+def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
+    application,
+) -> None:
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="No soundtrack"), None)
+    assert not panel.audio_reactive.isEnabled()
+    assert not panel.motion_strength.isEnabled()
+    assert not panel.motion_sensitivity.isEnabled()
+
+    timeline = Timeline(name="With soundtrack")
+    timeline.audio_tracks = [
+        __import__("aesthetic_studio.project.models", fromlist=["AudioTrack"]).AudioTrack(
+            source_path="track.mp3",
+            start_seconds=0,
+            source_in_seconds=0,
+            duration_seconds=4,
+        )
+    ]
+    panel.set_project(timeline, None)
+    assert panel.audio_reactive.isEnabled()
+    assert not panel.audio_reactive.isChecked()
+    panel.audio_reactive.setChecked(True)
+    assert panel.motion_strength.isEnabled()
+    assert panel.motion_sensitivity.isEnabled()
+    panel.audio_reactive.setChecked(False)
+    assert not panel.motion_strength.isEnabled()
+    assert not panel.motion_sensitivity.isEnabled()
+    panel.close()
+
+
+def test_audio_reactive_curve_builder_filters_static_and_partial_clips(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio.energy import (
+        AudioEnergyEnvelope,
+        AudioEnergyPoint,
+    )
+    from aesthetic_studio.generation.visual_emphasis import (
+        VisualEmphasisPlan,
+        VisualEmphasisPoint,
+    )
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+    from aesthetic_studio.project.models import AudioTrack
+
+    soundtrack = tmp_path / "track.wav"
+    moving = TimelineItem(
+        source_path=str(tmp_path / "moving.png"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+        image_motion="zoom-in",
+        item_id="moving",
+    )
+    static = TimelineItem(
+        source_path=str(tmp_path / "static.png"),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=2,
+        duration_seconds=2,
+        image_motion="static",
+        item_id="static",
+    )
+    timeline = Timeline(
+        items=[moving, static],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=0,
+                source_in_seconds=0,
+                duration_seconds=4,
+            )
+        ],
+    )
+    envelope = AudioEnergyEnvelope(
+        source_path=str(soundtrack),
+        duration_seconds=4,
+        points=(
+            AudioEnergyPoint(0, 0),
+            AudioEnergyPoint(2, 1),
+            AudioEnergyPoint(4, 0),
+        ),
+        hop_length=512,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
+        lambda path: envelope,
+    )
+
+    curves = build_audio_reactive_curves(timeline, strength=0.5, sensitivity=1.0)
+
+    assert list(curves) == ["moving"]
+    assert curves["moving"].points[0].intensity == 0
+    assert curves["moving"].points[-1].intensity == 0
+    assert max(point.intensity for point in curves["moving"].points) == pytest.approx(0.5)
+
+
+def test_audio_reactive_curve_builder_rejects_missing_moving_images(
+    application,
+) -> None:
+    from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
+
+    timeline = Timeline(
+        items=[
+            TimelineItem(
+                source_path="still.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+                image_motion="static",
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="at least one image clip"):
+        build_audio_reactive_curves(timeline)
