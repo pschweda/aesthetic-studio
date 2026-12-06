@@ -183,7 +183,11 @@ def test_rejects_words_outside_visual_timeline(tmp_path: Path) -> None:
             )
         ]
     )
-    timeline = _timeline(tmp_path, lyrics=lyrics)
+    timeline = _timeline(
+        tmp_path,
+        lyrics=lyrics,
+        soundtrack=AudioTrack("song.wav", 0, 12),
+    )
 
     with pytest.raises(LyricOverlayError, match="outside the visual timeline"):
         create_lyric_word_overlays(timeline)
