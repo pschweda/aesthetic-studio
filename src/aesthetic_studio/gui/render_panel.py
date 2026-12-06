@@ -27,8 +27,9 @@ from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
 class RenderThread(QThread):
     """Execute one render in a dedicated thread and report its outcome."""
 
-    render_succeeded = Signal(object)
+    render_succeeded = Signal()
     render_failed = Signal(str)
+    result: FFmpegRenderResult | None = None
 
     def __init__(
         self,
@@ -56,7 +57,8 @@ class RenderThread(QThread):
         except Exception as exc:
             self.render_failed.emit(str(exc))
         else:
-            self.render_succeeded.emit(result)
+            self.result = result
+            self.render_succeeded.emit()
 
 
 class RenderSettingsPanel(QWidget):
@@ -180,8 +182,12 @@ class RenderSettingsPanel(QWidget):
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
 
-    @Slot(object)
-    def _on_render_succeeded(self, result: FFmpegRenderResult) -> None:
+    @Slot()
+    def _on_render_succeeded(self) -> None:
+        result = self._thread.result if self._thread is not None else None
+        if result is None:
+            self._on_render_failed("The render thread finished without a result.")
+            return
         size_mib = result.file_size_bytes / (1024 * 1024)
         soundtrack = "with soundtrack" if result.has_audio else "without soundtrack"
         self.status_label.setText(
