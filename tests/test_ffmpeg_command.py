@@ -442,7 +442,9 @@ def test_applies_audio_reactive_visual_effect_to_image_and_video(
     tmp_path: Path, monkeypatch
 ) -> None:
     image = make_image(tmp_path / "still.jpg")
+    image.item_id = "image"
     video = make_video(tmp_path / "clip.mp4", start=2)
+    video.item_id = "video"
     image_curve = VisualEffectCurve(
         "image", 2.0, (VisualEffectPoint(0.0, 0.0), VisualEffectPoint(2.0, 1.0))
     )
@@ -467,6 +469,7 @@ def test_rejects_visual_effect_curves_with_incomplete_clip_coverage(
     tmp_path: Path, monkeypatch
 ) -> None:
     image = make_image(tmp_path / "still.jpg")
+    image.item_id = "image"
     curve = VisualEffectCurve(
         "image", 1.0, (VisualEffectPoint(0.0, 0.0), VisualEffectPoint(1.0, 1.0))
     )
