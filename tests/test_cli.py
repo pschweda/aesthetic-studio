@@ -222,3 +222,153 @@ def test_generate_command_requires_duration_or_audio(
 
     assert exit_code == 1
     assert "Provide --audio" in capsys.readouterr().out
+
+
+def test_render_command_loads_project_and_emits_json_summary(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project_path = tmp_path / "project.json"
+    Timeline(
+        width=640,
+        height=360,
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+            )
+        ],
+    ).save(project_path)
+    expected = FFmpegRenderResult(
+        output_path=str((tmp_path / "render.mp4").resolve()),
+        duration_seconds=3,
+        file_size_bytes=2048,
+        width=640,
+        height=360,
+        has_audio=False,
+        command=("ffmpeg",),
+    )
+    calls = {}
+
+    def fake_render(timeline, output_path, **kwargs):
+        calls["timeline"] = timeline
+        calls["output_path"] = output_path
+        calls["kwargs"] = kwargs
+        return expected
+
+    monkeypatch.setattr("aesthetic_studio.cli.render_timeline", fake_render)
+
+    exit_code = main(
+        [
+            "render",
+            str(project_path),
+            "--output",
+            str(tmp_path / "render.mp4"),
+            "--ffmpeg",
+            "ffmpeg.exe",
+            "--ffprobe",
+            "ffprobe.exe",
+            "--timeout",
+            "60",
+            "--json",
+        ]
+    )
+
+    summary = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert summary["output"] == expected.output_path
+    assert summary["duration_seconds"] == 3
+    assert summary["file_size_bytes"] == 2048
+    assert summary["has_audio"] is False
+    assert calls["timeline"].width == 640
+    assert calls["output_path"] == str(tmp_path / "render.mp4")
+    assert calls["kwargs"] == {
+        "ffmpeg_path": "ffmpeg.exe",
+        "ffprobe_path": "ffprobe.exe",
+        "timeout_seconds": 60,
+        "overwrite": False,
+    }
+
+
+def test_render_command_uses_default_output_path(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project_path = tmp_path / "my-project.json"
+    Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=1,
+            )
+        ]
+    ).save(project_path)
+    monkeypatch.setattr(
+        "aesthetic_studio.cli.render_timeline",
+        lambda timeline, output_path, **kwargs: FFmpegRenderResult(
+            output_path=str(Path(output_path).resolve()),
+            duration_seconds=1,
+            file_size_bytes=100,
+            width=1920,
+            height=1080,
+            has_audio=False,
+            command=("ffmpeg",),
+        ),
+    )
+
+    exit_code = main(["render", str(project_path)])
+
+    assert exit_code == 0
+    assert ".local/renders/my-project.mp4" in capsys.readouterr().out
+
+
+def test_render_command_reports_invalid_project(tmp_path: Path, capsys) -> None:
+    project_path = tmp_path / "invalid.json"
+    project_path.write_text("{invalid json", encoding="utf-8")
+
+    exit_code = main(["render", str(project_path)])
+
+    assert exit_code == 1
+    assert "Could not load timeline" in capsys.readouterr().out
+
+
+def test_render_command_reports_renderer_error(tmp_path: Path, capsys, monkeypatch) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderError
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project_path = tmp_path / "project.json"
+    Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=1,
+            )
+        ]
+    ).save(project_path)
+    monkeypatch.setattr(
+        "aesthetic_studio.cli.render_timeline",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            FFmpegRenderError("synthetic render failure")
+        ),
+    )
+
+    exit_code = main(["render", str(project_path)])
+
+    assert exit_code == 1
+    assert "synthetic render failure" in capsys.readouterr().out

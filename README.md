@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: M4.1 FFmpeg command construction.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects, create deterministic mixed image/video sequences, attach a probed music soundtrack, and compile validated FFmpeg commands for basic image/video sequences. Actual render execution and the desktop interface are not implemented yet.
+**Implementation stage: M4.2 FFmpeg render execution.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects, create deterministic mixed image/video sequences, attach a probed music soundtrack, and render basic mixed-media timelines to MP4 with FFmpeg. Text overlays, transitions beyond hard cuts, preview and the desktop interface are not implemented yet.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -52,7 +52,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-FFmpeg/FFprobe must be installed and available on PATH for video/audio metadata extraction, video thumbnails and rendering. Image metadata extraction and image thumbnails use Pillow and do not require FFmpeg. The current rendering module builds and validates commands; it does not execute them yet.
+FFmpeg/FFprobe must be installed and available on PATH for video/audio metadata extraction, video thumbnails and rendering. Image metadata extraction and image thumbnails use Pillow and do not require FFmpeg. The renderer executes FFmpeg, validates the resulting MP4 with FFprobe and writes to a temporary file before replacing the requested destination. Existing outputs are protected unless `--overwrite` is supplied.
 
 Run the test suite:
 

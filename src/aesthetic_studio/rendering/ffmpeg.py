@@ -210,3 +210,156 @@ def build_ffmpeg_command(
         output_path=str(destination),
         duration_seconds=duration,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class FFmpegRenderResult:
+    """Verified metadata for a successfully rendered MP4 file."""
+
+    output_path: str
+    duration_seconds: float
+    file_size_bytes: int
+    width: int
+    height: int
+    has_audio: bool
+    command: tuple[str, ...]
+
+
+
+def render_timeline(
+    timeline: Timeline,
+    output_path: str | Path,
+    *,
+    ffmpeg_path: str | None = None,
+    ffprobe_path: str | None = None,
+    timeout_seconds: float | None = None,
+    overwrite: bool = False,
+) -> FFmpegRenderResult:
+    """Execute FFmpeg and verify the resulting MP4 with FFprobe.
+
+    Rendering occurs in a temporary sibling file. The final destination is only
+    replaced after the temporary output passes validation.
+    """
+    import os
+    import subprocess
+    import tempfile
+
+    from aesthetic_studio.media.models import MediaKind
+    from aesthetic_studio.media.probe import MediaProbeError, probe_media
+
+    if timeout_seconds is not None and (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise FFmpegRenderError("timeout_seconds must be a positive finite number.")
+
+    destination = Path(output_path).expanduser().resolve()
+    if destination.exists() and destination.is_dir():
+        raise FFmpegRenderError(f"Output path is a directory: {destination}")
+    if destination.exists() and not overwrite:
+        raise FFmpegRenderError(
+            f"Output file already exists: {destination}. "
+            "Choose another path or enable overwrite."
+        )
+
+    base_command = build_ffmpeg_command(
+        timeline, destination, ffmpeg_path=ffmpeg_path
+    )
+    temporary_path: Path | None = None
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.stem}.",
+            suffix=".mp4",
+            dir=destination.parent,
+        )
+        os.close(descriptor)
+        temporary_path = Path(temporary_name)
+        temporary_path.unlink()
+        arguments = base_command.arguments[:-1] + (str(temporary_path),)
+        try:
+            completed = subprocess.run(
+                arguments,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as exc:
+            detail = (
+                f" after {timeout_seconds} seconds"
+                if timeout_seconds is not None
+                else ""
+            )
+            raise FFmpegRenderError(f"FFmpeg render timed out{detail}.") from exc
+        except OSError as exc:
+            raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
+
+        if completed.returncode != 0:
+            detail = (completed.stderr or "").strip()
+            if len(detail) > 4000:
+                detail = detail[-4000:]
+            message = detail or "FFmpeg returned no diagnostic output."
+            raise FFmpegRenderError(
+                f"FFmpeg exited with code {completed.returncode}: {message}"
+            )
+
+        if not temporary_path.is_file():
+            raise FFmpegRenderError(
+                "FFmpeg reported success but did not create the output file."
+            )
+        file_size = temporary_path.stat().st_size
+        if file_size <= 0:
+            raise FFmpegRenderError(
+                "FFmpeg reported success but created an empty output file."
+            )
+
+        try:
+            asset = probe_media(temporary_path, ffprobe_path=ffprobe_path)
+        except MediaProbeError as exc:
+            raise FFmpegRenderError(
+                f"FFmpeg output could not be validated with FFprobe: {exc}"
+            ) from exc
+
+        if asset.kind is not MediaKind.VIDEO:
+            raise FFmpegRenderError("Rendered output does not contain a video stream.")
+        if asset.width != timeline.width or asset.height != timeline.height:
+            raise FFmpegRenderError(
+                "Rendered dimensions do not match the timeline "
+                f"({asset.width}x{asset.height}, expected "
+                f"{timeline.width}x{timeline.height})."
+            )
+        if asset.duration_seconds is None:
+            raise FFmpegRenderError("FFprobe could not determine the rendered duration.")
+        duration_tolerance = max(0.5, 2 / timeline.frame_rate)
+        if abs(asset.duration_seconds - base_command.duration_seconds) > duration_tolerance:
+            raise FFmpegRenderError(
+                "Rendered duration differs from the timeline "
+                f"({asset.duration_seconds:.3f}s vs "
+                f"{base_command.duration_seconds:.3f}s)."
+            )
+        expected_audio = bool(timeline.audio_tracks)
+        if asset.has_audio != expected_audio:
+            raise FFmpegRenderError(
+                "Rendered audio stream does not match the timeline soundtrack settings."
+            )
+
+        os.replace(temporary_path, destination)
+        return FFmpegRenderResult(
+            output_path=str(destination),
+            duration_seconds=asset.duration_seconds,
+            file_size_bytes=file_size,
+            width=asset.width,
+            height=asset.height,
+            has_audio=asset.has_audio,
+            command=arguments,
+        )
+    except Exception:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise

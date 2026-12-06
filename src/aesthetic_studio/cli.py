@@ -6,6 +6,7 @@ import argparse
 import json
 from collections.abc import Sequence
 from dataclasses import asdict
+from pathlib import Path
 
 from aesthetic_studio.audio import (
     MusicIntegrationError,
@@ -18,7 +19,12 @@ from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
 from aesthetic_studio.media.thumbnails import ThumbnailError, create_thumbnail
 from aesthetic_studio.media.validation import validate_assets
-from aesthetic_studio.project.models import TimelineFileError
+from aesthetic_studio.project.models import (
+    Timeline,
+    TimelineFileError,
+    TimelineValidationError,
+)
+from aesthetic_studio.rendering import FFmpegRenderError, render_timeline
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -89,6 +95,26 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--json", action="store_true", help="Print the generated timeline summary as JSON."
     )
+    render_parser = commands.add_parser(
+        "render", help="Render a saved timeline project to an MP4 video."
+    )
+    render_parser.add_argument("project", help="Timeline project JSON file.")
+    render_parser.add_argument(
+        "--output",
+        help="MP4 destination; defaults to .local/renders/<project-name>.mp4.",
+    )
+    render_parser.add_argument(
+        "--overwrite", action="store_true", help="Replace an existing output file."
+    )
+    render_parser.add_argument(
+        "--timeout",
+        type=float,
+        help="Optional maximum render time in seconds; no timeout by default.",
+    )
+    render_parser.add_argument("--ffmpeg", help="Explicit FFmpeg executable path.")
+    render_parser.add_argument("--ffprobe", help="Explicit FFprobe executable path.")
+    render_parser.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -298,6 +324,51 @@ def _run_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_render(args: argparse.Namespace) -> int:
+    try:
+        timeline = Timeline.load(args.project)
+        output_path = args.output or str(
+            Path(".local") / "renders" / f"{Path(args.project).stem}.mp4"
+        )
+        result = render_timeline(
+            timeline,
+            output_path,
+            ffmpeg_path=args.ffmpeg,
+            ffprobe_path=args.ffprobe,
+            timeout_seconds=args.timeout,
+            overwrite=args.overwrite,
+        )
+    except (
+        FFmpegRenderError,
+        TimelineFileError,
+        TimelineValidationError,
+        OSError,
+    ) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    summary = {
+        "project": args.project,
+        "output": result.output_path,
+        "duration_seconds": result.duration_seconds,
+        "file_size_bytes": result.file_size_bytes,
+        "width": result.width,
+        "height": result.height,
+        "has_audio": result.has_audio,
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(f"Rendered video: {result.output_path}")
+        print(
+            f"Duration: {result.duration_seconds:.2f}s | "
+            f"Resolution: {result.width}x{result.height}"
+        )
+        print(f"File size: {result.file_size_bytes:,} bytes")
+        print(f"Soundtrack: {'included' if result.has_audio else 'none'}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command-line application and return a process exit code."""
     parser = _build_parser()
@@ -310,6 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_validate(args)
     if args.command == "generate":
         return _run_generate(args)
+    if args.command == "render":
+        return _run_render(args)
     parser.error("Unknown command.")
     return 2
 
