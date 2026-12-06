@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Signal
@@ -240,15 +241,10 @@ class GenerationSettingsPanel(QWidget):
                 library.assets.values(), target_duration, settings
             )
             timeline.items = [
-                item.__class__(
-                    **{
-                        **{
-                            field: getattr(item, field)
-                            for field in item.__dataclass_fields__
-                        },
-                        "fade_in_seconds": self.visual_fade_in.value(),
-                        "fade_out_seconds": self.visual_fade_out.value(),
-                    }
+                replace(
+                    item,
+                    fade_in_seconds=self.visual_fade_in.value(),
+                    fade_out_seconds=self.visual_fade_out.value(),
                 )
                 for item in timeline.items
             ]
