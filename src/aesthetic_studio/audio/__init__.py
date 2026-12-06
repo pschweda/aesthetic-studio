@@ -14,6 +14,12 @@ from aesthetic_studio.audio.detection import (
     AudioDetectionError,
     analyze_audio_file,
 )
+from aesthetic_studio.audio.energy import (
+    AudioEnergyEnvelope,
+    AudioEnergyError,
+    AudioEnergyPoint,
+    analyze_audio_energy,
+)
 from aesthetic_studio.audio.music import (
     MusicIntegrationError,
     create_soundtrack_track,
@@ -28,12 +34,16 @@ __all__ = [
     "AudioAnalysisFileError",
     "AudioAnalysisValidationError",
     "AudioDetectionError",
+    "AudioEnergyEnvelope",
+    "AudioEnergyError",
+    "AudioEnergyPoint",
     "MusicIntegrationError",
     "SyncCut",
     "SyncEvent",
     "SyncEventSource",
     "SyncEventType",
     "SyncPlanningError",
+    "analyze_audio_energy",
     "analyze_audio_file",
     "create_soundtrack_track",
     "load_music_asset",
