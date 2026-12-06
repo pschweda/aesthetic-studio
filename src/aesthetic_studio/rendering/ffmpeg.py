@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import math
 import shutil
+from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,8 +36,6 @@ def _motion_intensity_expression(
     curve: ImageMotionCurve, frame_rate: float, frame_count: int
 ) -> str:
     """Compile a clip-relative intensity curve into a bounded FFmpeg expression."""
-    from bisect import bisect_right
-
     source_times = [point.time_seconds for point in curve.points]
 
     def intensity_at(timestamp: float) -> float:
