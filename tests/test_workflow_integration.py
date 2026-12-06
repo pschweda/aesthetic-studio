@@ -7,7 +7,11 @@ from pathlib import Path
 from PIL import Image
 
 from aesthetic_studio.audio import create_soundtrack_track
-from aesthetic_studio.generation import SequenceSettings, generate_sequence, regenerate_selected_range
+from aesthetic_studio.generation import (
+    SequenceSettings,
+    generate_sequence,
+    regenerate_selected_range,
+)
 from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline
