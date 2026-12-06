@@ -63,9 +63,10 @@ FFmpeg and FFprobe must both be installed and available on `PATH`. This stage do
 The **Timeline** tab lists visual clips in sequence order, including source filename, media type, start, duration, end and lock state. Select a row to inspect its timing.
 
 - Change the selected clip's duration and choose **Apply duration (ripple)**.
+- Choose **Lock clip** or **Unlock clip** to protect or release the selected item during selected-range regeneration.
 - The selected clip keeps its start position; every later visual clip shifts by the same duration difference.
 - Fade settings are retained. A change that would make the combined fades longer than the clip is rejected.
 - The soundtrack, text overlays, source in-points and other clip properties are preserved.
 - Edits update the active project and mark it as unsaved. Use **File → Save** to persist them.
 
-This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging, reordering, waveform display, playback preview and text-overlay editing are not included yet.
+Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging, reordering, waveform display, playback preview and text-overlay editing are not included yet.
