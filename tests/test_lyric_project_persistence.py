@@ -34,7 +34,8 @@ def test_timeline_round_trip_preserves_imported_and_word_level_lyrics():
     assert restored.lyrics.lines[0].line_id == lyrics.lines[0].line_id
     assert restored.lyrics.lines[0].words[0].word_id == lyrics.lines[0].words[0].word_id
     assert restored.lyrics.lines[0].words[0].start_seconds == 1.2
-    assert restored.lyrics.to_sync_events()[0].event_type.value == "lyric_phrase"
+    event_types = {event.event_type.value for event in restored.lyrics.to_sync_events()}
+    assert {"lyric_phrase", "lyric_word"} <= event_types
 
 
 def test_legacy_schema_one_projects_load_and_upgrade_without_lyrics():
