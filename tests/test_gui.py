@@ -264,6 +264,9 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
 
     assert completed.wait(5000)
     assert len(completed) == 1
+    thread = panel._thread
+    assert thread is not None and thread.wait(5000)
+    application.processEvents()
     assert "Render complete" in panel.status_label.text()
     assert panel.progress.isHidden()
 
@@ -293,6 +296,9 @@ def test_render_panel_reports_renderer_errors_without_crashing(
 
     assert failed.wait(5000)
     assert len(failed) == 1
+    thread = panel._thread
+    assert thread is not None and thread.wait(5000)
+    application.processEvents()
     assert "FFmpeg was not found" in panel.status_label.text()
     assert panel.render_button.isEnabled()
 
