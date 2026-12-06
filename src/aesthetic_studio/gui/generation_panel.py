@@ -393,7 +393,9 @@ class GenerationSettingsPanel(QWidget):
                 thread.start()
                 return
 
-            self._complete_generation(target_duration, soundtrack, None)
+            self._complete_generation(
+                target_duration, soundtrack, None, lyric_document
+            )
         except (
             MediaLibraryError,
             AudioAnalysisDependencyError,
@@ -414,8 +416,12 @@ class GenerationSettingsPanel(QWidget):
     @Slot(object)
     def _on_audio_analysis_succeeded(self, analysis: AudioAnalysis) -> None:
         target_duration, soundtrack, lyric_document = self._pending_generation
-        if lyric_document is not None:
-            analysis = lyric_document.add_to_analysis(analysis)
+        try:
+            if lyric_document is not None:
+                analysis = lyric_document.add_to_analysis(analysis)
+        except ValueError as exc:
+            self._report_generation_error(str(exc))
+            return
         self._complete_generation(
             target_duration, soundtrack, analysis, lyric_document
         )
