@@ -351,7 +351,9 @@ def _visual_filter(
             if motion_curve is not None
             else "1"
         )
-        motion_progress = f"({progress}*{intensity})"
+        motion_progress = (
+            f"({progress}*{intensity})" if motion_curve is not None else progress
+        )
         if item.image_motion == "zoom-in":
             zoom = f"1+0.22*{motion_progress}"
             x_position = "iw/2-(iw/zoom/2)"
