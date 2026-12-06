@@ -23,7 +23,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.audio import SyncEventType, analyze_audio_energy, analyze_audio_file
+from aesthetic_studio.audio import (
+    SyncEventType,
+    analyze_audio_energy,
+    analyze_audio_visuals,
+)
 from aesthetic_studio.generation import (
     ImageMotionCurve,
     map_emphasis_to_image_motion,
@@ -61,18 +65,20 @@ def build_audio_reactive_curves(
         raise ValueError("Audio-reactive motion requires exactly one soundtrack.")
 
     soundtrack_path = timeline.audio_tracks[0].source_path
-    envelope = analyze_audio_energy(soundtrack_path)
     events = ()
     event_types = None
     energy_weight = 1.0
     event_weight = 0.0
     if sync_mode in {"combined", "events"}:
-        analysis = analyze_audio_file(soundtrack_path)
-        events = analysis.events
+        visual_analysis = analyze_audio_visuals(soundtrack_path)
+        envelope = visual_analysis.energy
+        events = visual_analysis.sync.events
         event_types = (SyncEventType.BEAT, SyncEventType.ONSET)
         energy_weight, event_weight = (
             (0.55, 0.45) if sync_mode == "combined" else (0.0, 1.0)
         )
+    else:
+        envelope = analyze_audio_energy(soundtrack_path)
     emphasis = plan_visual_emphasis(
         envelope,
         events,
