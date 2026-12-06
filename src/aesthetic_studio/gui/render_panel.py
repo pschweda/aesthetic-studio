@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.audio import analyze_audio_energy
+from aesthetic_studio.audio import SyncEventType, analyze_audio_energy, analyze_audio_file
 from aesthetic_studio.generation import (
     ImageMotionCurve,
     map_emphasis_to_image_motion,
@@ -37,12 +38,15 @@ def build_audio_reactive_curves(
     *,
     strength: float = 1.0,
     sensitivity: float = 1.0,
+    sync_mode: str = "energy",
 ) -> dict[str, ImageMotionCurve]:
     """Analyze the soundtrack and build complete curves for moving image clips."""
     if not math.isfinite(strength) or not 0 <= strength <= 2:
         raise ValueError("Audio-reactive motion strength must be between 0 and 2.")
     if not math.isfinite(sensitivity) or not 0.25 <= sensitivity <= 3:
         raise ValueError("Audio-reactive motion sensitivity must be between 0.25 and 3.")
+    if sync_mode not in {"energy", "combined", "events"}:
+        raise ValueError("sync_mode must be 'energy', 'combined' or 'events'.")
 
     moving_items = {
         item.item_id: item
@@ -56,11 +60,25 @@ def build_audio_reactive_curves(
     if len(timeline.audio_tracks) != 1:
         raise ValueError("Audio-reactive motion requires exactly one soundtrack.")
 
-    envelope = analyze_audio_energy(timeline.audio_tracks[0].source_path)
+    soundtrack_path = timeline.audio_tracks[0].source_path
+    envelope = analyze_audio_energy(soundtrack_path)
+    events = ()
+    event_types = None
+    energy_weight = 1.0
+    event_weight = 0.0
+    if sync_mode in {"combined", "events"}:
+        analysis = analyze_audio_file(soundtrack_path)
+        events = analysis.events
+        event_types = (SyncEventType.BEAT, SyncEventType.ONSET)
+        energy_weight, event_weight = (
+            (0.55, 0.45) if sync_mode == "combined" else (0.0, 1.0)
+        )
     emphasis = plan_visual_emphasis(
         envelope,
-        energy_weight=1.0,
-        event_weight=0.0,
+        events,
+        event_types=event_types,
+        energy_weight=energy_weight,
+        event_weight=event_weight,
     )
     mapped_curves = map_emphasis_to_image_motion(timeline, emphasis)
     curves: dict[str, ImageMotionCurve] = {}
@@ -117,6 +135,7 @@ class RenderThread(QThread):
         audio_reactive: bool = False,
         motion_strength: float = 1.0,
         motion_sensitivity: float = 1.0,
+        motion_sync_mode: str = "energy",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -127,17 +146,19 @@ class RenderThread(QThread):
         self.audio_reactive = audio_reactive
         self.motion_strength = motion_strength
         self.motion_sensitivity = motion_sensitivity
+        self.motion_sync_mode = motion_sync_mode
         self.motion_curve_count = 0
 
     def run(self) -> None:
         try:
             motion_curves = None
             if self.audio_reactive:
-                self.status_changed.emit("Analyzing soundtrack energy for image motion…")
+                self.status_changed.emit("Analyzing soundtrack for image motion…")
                 motion_curves = build_audio_reactive_curves(
                     self.timeline,
                     strength=self.motion_strength,
                     sensitivity=self.motion_sensitivity,
+                    sync_mode=self.motion_sync_mode,
                 )
                 self.motion_curve_count = len(motion_curves)
             self.status_changed.emit("Rendering MP4… This may take a while.")
@@ -212,6 +233,13 @@ class RenderSettingsPanel(QWidget):
         self.motion_sensitivity.setEnabled(False)
         form.addRow("Motion sensitivity", self.motion_sensitivity)
 
+        self.motion_sync_mode = QComboBox(self)
+        self.motion_sync_mode.addItem("Energy only", "energy")
+        self.motion_sync_mode.addItem("Energy + beats and transients", "combined")
+        self.motion_sync_mode.addItem("Beats and transients only", "events")
+        self.motion_sync_mode.setEnabled(False)
+        form.addRow("Audio response", self.motion_sync_mode)
+
         self.timeout = QSpinBox(self)
         self.timeout.setRange(0, 86400)
         self.timeout.setValue(0)
@@ -274,6 +302,7 @@ class RenderSettingsPanel(QWidget):
     def _update_audio_reactive_controls(self, enabled: bool) -> None:
         self.motion_strength.setEnabled(enabled)
         self.motion_sensitivity.setEnabled(enabled)
+        self.motion_sync_mode.setEnabled(enabled)
 
     def _mark_output_customized(self, _text: str) -> None:
         self._output_customized = True
@@ -319,6 +348,7 @@ class RenderSettingsPanel(QWidget):
             audio_reactive=audio_reactive,
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
+            motion_sync_mode=self.motion_sync_mode.currentData(),
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_render_succeeded)

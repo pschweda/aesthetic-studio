@@ -97,7 +97,9 @@ combined intensity plus separate energy and event components. Event influence
 peaks at the event timestamp and decays exponentially afterwards. Event types
 can be filtered, for example to use beats and onsets without lyric events.
 The output is normalized to 0–1 and remains separate from the project timeline
-and renderer; this slice does not yet change zoom, pan, effects or clip timing.
+and renderer. The Render tab can consume these emphasis samples to modulate image
+zoom/pan. It can optionally combine RMS energy with detected beat/onset events, or
+use the detected events as the only emphasis source.
 
 The event component uses the event's supplied `strength`. In particular,
 a lyric-word event is a timing cue, not a measurement of vocal amplitude.
