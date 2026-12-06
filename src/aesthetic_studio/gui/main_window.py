@@ -187,7 +187,7 @@ class MainWindow(QMainWindow):
         selected, _ = QFileDialog.getSaveFileName(
             self,
             "Save Aesthetic Studio project as",
-            str(self.project_path),
+            str(self.project_path) if self.project_path else "project.json",
             "Aesthetic Studio project (*.json)",
         )
         return Path(selected) if selected else None
