@@ -192,3 +192,8 @@ Text, transcription, advanced effects, stock-media integrations and a sophistica
 - Cloud rendering, collaboration or account-based services.
 
 These may be reconsidered after the local desktop workflow is proven reliable.
+
+
+### M5.4 — Desktop rendering controls
+
+Implemented on `feat/gui-render-controls`: adds a Render tab for the active timeline, MP4 destination selection, explicit overwrite protection, optional timeout and background FFmpeg execution. Displays an indeterminate activity indicator and verified output metadata or actionable errors. In-app playback preview, cancellation and text-overlay rendering remain future work.
