@@ -38,7 +38,7 @@ def _motion_intensity_expression(
     frame_rate: float,
     frame_count: int,
     *,
-    frame_variable: str = 'on',
+    frame_variable: str = "on",
 ) -> str:
     """Compile a clip-relative intensity curve into a bounded FFmpeg expression."""
     source_times = [point.time_seconds for point in curve.points]
@@ -59,8 +59,8 @@ def _motion_intensity_expression(
             right_point.intensity - left_point.intensity
         )
 
-    # Bound filter-graph size for long stills while retaining frame-level
-    # responsiveness for the short image segments used by sequence generation.
+    # Bound filter-graph size while retaining frame-level responsiveness for
+    # the short visual segments used by sequence generation.
     stride = max(1, math.ceil(frame_count / 119))
     frames = list(range(0, frame_count + 1, stride))
     if frames[-1] != frame_count:
@@ -80,7 +80,7 @@ def _motion_intensity_expression(
             f"({_number(last_value - first_value)})*"
             f"({frame_variable}-{first_frame})/{last_frame - first_frame})"
         )
-        expression = f"if(lte(on,{last_frame}),{segment},{expression})"
+        expression = f"if(lte({frame_variable},{last_frame}),{segment},{expression})"
     return expression
 
 
