@@ -43,7 +43,7 @@ timeline.save(".local/projects/visual-sequence.json")
 aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
 
 # Optional audio-driven synchronization (requires: python -m pip install -e ".[audio-analysis]")
-aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --sync-to-audio --sync-interval 1.5 --sync-tolerance 0.18 --sync-min-gap 0.5 --seed 42
+aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --sync-to-audio --sync-interval 1.5 --sync-tolerance 0.18 --sync-min-gap 0.5 --seed 42
 ```
 
 The command reads `.local/media-library.json` and writes `.local/generated-sequence.json` by default. Use `--library` and `--output` to override those paths.
