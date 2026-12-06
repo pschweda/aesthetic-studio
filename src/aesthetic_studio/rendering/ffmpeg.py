@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import math
 import shutil
+from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
 
 
@@ -27,6 +30,94 @@ class FFmpegCommand:
 def _number(value: float) -> str:
     """Format numeric filter arguments without unnecessary trailing zeroes."""
     return f"{value:.12g}"
+
+
+def _motion_intensity_expression(
+    curve: ImageMotionCurve, frame_rate: float, frame_count: int
+) -> str:
+    """Compile a clip-relative intensity curve into a bounded FFmpeg expression."""
+    source_times = [point.time_seconds for point in curve.points]
+
+    def intensity_at(timestamp: float) -> float:
+        right = bisect_right(source_times, timestamp)
+        if right == 0:
+            return curve.points[0].intensity
+        if right >= len(curve.points):
+            return curve.points[-1].intensity
+        left_point = curve.points[right - 1]
+        right_point = curve.points[right]
+        fraction = (
+            (timestamp - left_point.time_seconds)
+            / (right_point.time_seconds - left_point.time_seconds)
+        )
+        return left_point.intensity + fraction * (
+            right_point.intensity - left_point.intensity
+        )
+
+    # Bound filter-graph size for long stills while retaining frame-level
+    # responsiveness for the short image segments used by sequence generation.
+    stride = max(1, math.ceil(frame_count / 119))
+    frames = list(range(0, frame_count + 1, stride))
+    if frames[-1] != frame_count:
+        frames.append(frame_count)
+    values = [
+        intensity_at(
+            curve.duration_seconds * frame / frame_count if frame_count else 0.0
+        )
+        for frame in frames
+    ]
+    expression = _number(values[-1])
+    for index in range(len(frames) - 2, -1, -1):
+        first_frame, last_frame = frames[index], frames[index + 1]
+        first_value, last_value = values[index], values[index + 1]
+        segment = (
+            f"({_number(first_value)}+"
+            f"({_number(last_value - first_value)})*"
+            f"(on-{first_frame})/{last_frame - first_frame})"
+        )
+        expression = f"if(lte(on,{last_frame}),{segment},{expression})"
+    return expression
+
+
+def _validate_image_motion_curves(
+    timeline: Timeline,
+    curves: Mapping[str, ImageMotionCurve] | None,
+) -> dict[str, ImageMotionCurve]:
+    if curves is None:
+        return {}
+    if not isinstance(curves, Mapping):
+        raise FFmpegRenderError("image_motion_curves must be a mapping of item IDs to curves.")
+    items = {item.item_id: item for item in timeline.items}
+    validated: dict[str, ImageMotionCurve] = {}
+    for item_id, curve in curves.items():
+        if not isinstance(item_id, str) or item_id not in items:
+            raise FFmpegRenderError(f"Unknown image motion curve item ID: {item_id!r}.")
+        item = items[item_id]
+        if item.kind is not TimelineItemKind.IMAGE:
+            raise FFmpegRenderError("Audio-driven motion curves can only target image items.")
+        if item.image_motion == "static":
+            raise FFmpegRenderError(
+                f"Image item {item_id!r} must have a non-static image_motion setting."
+            )
+        if not isinstance(curve, ImageMotionCurve) or curve.item_id != item_id:
+            raise FFmpegRenderError(
+                f"Motion curve for {item_id!r} must be an ImageMotionCurve with a matching item ID."
+            )
+        if not math.isclose(curve.duration_seconds, item.duration_seconds, abs_tol=1e-6):
+            raise FFmpegRenderError(
+                f"Motion curve duration for {item_id!r} must match the image item duration."
+            )
+        if (
+            not math.isclose(curve.points[0].time_seconds, 0.0, abs_tol=1e-6)
+            or not math.isclose(
+                curve.points[-1].time_seconds, item.duration_seconds, abs_tol=1e-6
+            )
+        ):
+            raise FFmpegRenderError(
+                f"Motion curve for {item_id!r} must cover the complete image duration."
+            )
+        validated[item_id] = curve
+    return validated
 
 
 def _escape_drawtext(value: str) -> str:
@@ -229,7 +320,12 @@ def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     return cursor, soundtrack
 
 
-def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
+def _visual_filter(
+    item: TimelineItem,
+    index: int,
+    timeline: Timeline,
+    motion_curve: ImageMotionCurve | None = None,
+) -> str:
     width = timeline.width
     height = timeline.height
     frame_rate = _number(timeline.frame_rate)
@@ -250,12 +346,20 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
         # motion reaches its full scale regardless of segment duration.
         frame_count = max(1, round(item.duration_seconds * timeline.frame_rate) - 1)
         progress = f"min(on/{frame_count},1)"
+        intensity = (
+            f"({_motion_intensity_expression(motion_curve, timeline.frame_rate, frame_count)})"
+            if motion_curve is not None
+            else "1"
+        )
+        motion_progress = (
+            f"({progress}*{intensity})" if motion_curve is not None else progress
+        )
         if item.image_motion == "zoom-in":
-            zoom = f"1+0.22*{progress}"
+            zoom = f"1+0.22*{motion_progress}"
             x_position = "iw/2-(iw/zoom/2)"
             y_position = "ih/2-(ih/zoom/2)"
         elif item.image_motion == "zoom-out":
-            zoom = f"1.22-0.22*{progress}"
+            zoom = f"1.22-0.22*{motion_progress}"
             x_position = "iw/2-(iw/zoom/2)"
             y_position = "ih/2-(ih/zoom/2)"
         else:
@@ -265,17 +369,17 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
             horizontal_travel = "(iw-iw/zoom)"
             vertical_travel = "(ih-ih/zoom)"
             if item.image_motion == "pan-left":
-                x_position = f"{horizontal_travel}*(1-{progress})"
+                x_position = f"{horizontal_travel}*(1-{motion_progress})"
                 y_position = "ih/2-(ih/zoom/2)"
             elif item.image_motion == "pan-right":
-                x_position = f"{horizontal_travel}*{progress}"
+                x_position = f"{horizontal_travel}*{motion_progress}"
                 y_position = "ih/2-(ih/zoom/2)"
             elif item.image_motion == "pan-up":
                 x_position = "iw/2-(iw/zoom/2)"
-                y_position = f"{vertical_travel}*(1-{progress})"
+                y_position = f"{vertical_travel}*(1-{motion_progress})"
             else:
                 x_position = "iw/2-(iw/zoom/2)"
-                y_position = f"{vertical_travel}*{progress}"
+                y_position = f"{vertical_travel}*{motion_progress}"
         motion = (
             f"zoompan=z='{zoom}':"
             f"x='{x_position}':y='{y_position}':"
@@ -306,6 +410,7 @@ def build_ffmpeg_command(
     output_path: str | Path,
     *,
     ffmpeg_path: str | None = None,
+    image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
@@ -313,6 +418,7 @@ def build_ffmpeg_command(
     Source-video audio is never mapped; an optional AudioTrack is the sole output audio stream.
     """
     duration, soundtrack = _validate_timeline(timeline)
+    motion_curves = _validate_image_motion_curves(timeline, image_motion_curves)
     executable = ffmpeg_path or shutil.which("ffmpeg")
     if not executable:
         raise FFmpegRenderError(
@@ -369,7 +475,7 @@ def build_ffmpeg_command(
         )
 
     filters = [
-        _visual_filter(item, index, timeline)
+        _visual_filter(item, index, timeline, motion_curves.get(item.item_id))
         for index, item in enumerate(timeline.items)
     ]
     video_inputs = "".join(f"[v{index}]" for index in range(len(timeline.items)))
@@ -502,6 +608,7 @@ def render_timeline(
     ffprobe_path: str | None = None,
     timeout_seconds: float | None = None,
     overwrite: bool = False,
+    image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -533,7 +640,10 @@ def render_timeline(
         )
 
     base_command = build_ffmpeg_command(
-        timeline, destination, ffmpeg_path=ffmpeg_path
+        timeline,
+        destination,
+        ffmpeg_path=ffmpeg_path,
+        image_motion_curves=image_motion_curves,
     )
     temporary_path: Path | None = None
     try:
