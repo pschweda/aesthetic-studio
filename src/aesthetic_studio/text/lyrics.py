@@ -91,7 +91,12 @@ class LyricDocument:
             raise LyricImportError("A lyric document must contain at least one lyric line.")
         if self.source_format not in {"plain", "lrc"}:
             raise LyricImportError("source_format must be 'plain' or 'lrc'.")
-        _validate_time(self.offset_seconds, "offset_seconds")
+        if (
+            isinstance(self.offset_seconds, bool)
+            or not isinstance(self.offset_seconds, (int, float))
+            or not math.isfinite(self.offset_seconds)
+        ):
+            raise LyricImportError("offset_seconds must be a finite number.")
         ids = [line.line_id for line in self.lines]
         word_ids = [word.word_id for line in self.lines for word in line.words]
         if len(ids) != len(set(ids)) or len(word_ids) != len(set(word_ids)):
