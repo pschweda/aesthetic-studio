@@ -136,9 +136,14 @@ class TextOverlayPreview(QWidget):
             elapsed = timestamp - overlay.start_seconds
             remaining = overlay.end_seconds - timestamp
             if overlay.animation_in == "scale" and elapsed < overlay.animation_in_seconds:
-                scale = 0.65 + 0.35 * max(0.0, min(1.0, elapsed / overlay.animation_in_seconds))
+                progress = max(0.0, min(1.0, elapsed / overlay.animation_in_seconds))
+                scale = 0.65 + 0.35 * progress
             if overlay.animation_out == "scale" and remaining < overlay.animation_out_seconds:
-                scale *= 1.0 - 0.35 * max(0.0, min(1.0, 1.0 - remaining / overlay.animation_out_seconds))
+                progress = max(
+                    0.0,
+                    min(1.0, 1.0 - remaining / overlay.animation_out_seconds),
+                )
+                scale *= 1.0 - 0.35 * progress
             font = QFont(overlay.font_family or "")
             font.setPixelSize(max(1, round(overlay.font_size * scale)))
             painter.setFont(font)
@@ -156,7 +161,10 @@ class TextOverlayPreview(QWidget):
             else:
                 text_x = anchor_x
             text_y = overlay.y * self._height
-            if overlay.animation_in.startswith("slide-") and elapsed < overlay.animation_in_seconds:
+            if (
+                overlay.animation_in.startswith("slide-")
+                and elapsed < overlay.animation_in_seconds
+            ):
                 progress = max(0.0, min(1.0, elapsed / overlay.animation_in_seconds))
                 offset = overlay.animation_distance * (1.0 - progress)
                 direction = overlay.animation_in.removeprefix("slide-")
@@ -168,8 +176,14 @@ class TextOverlayPreview(QWidget):
                     text_y += offset
                 elif direction == "down":
                     text_y -= offset
-            if overlay.animation_out.startswith("slide-") and remaining < overlay.animation_out_seconds:
-                progress = max(0.0, min(1.0, 1.0 - remaining / overlay.animation_out_seconds))
+            if (
+                overlay.animation_out.startswith("slide-")
+                and remaining < overlay.animation_out_seconds
+            ):
+                progress = max(
+                    0.0,
+                    min(1.0, 1.0 - remaining / overlay.animation_out_seconds),
+                )
                 offset = overlay.animation_distance * progress
                 direction = overlay.animation_out.removeprefix("slide-")
                 if direction == "left":
