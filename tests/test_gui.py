@@ -413,9 +413,8 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     assert _wait_for_signal(application, generated_spy)
     generated = Timeline.load(output_path)
     assert analysis_calls == [str(music_path)]
-    assert analysis_thread_ids == [threading.get_ident() - 1] or (
-        analysis_thread_ids[0] != threading.get_ident()
-    )
+    assert len(analysis_thread_ids) == 1
+    assert analysis_thread_ids[0] != threading.get_ident()
     assert [item.duration_seconds for item in generated.items] == pytest.approx(
         [1.9, 2.2, 1.9]
     )
