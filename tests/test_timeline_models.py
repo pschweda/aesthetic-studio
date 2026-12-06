@@ -248,3 +248,59 @@ def test_timeline_load_reports_invalid_json_file(tmp_path) -> None:
 
     with pytest.raises(TimelineFileError, match="Could not load timeline"):
         Timeline.load(project_path)
+
+
+
+def test_text_overlay_style_options_round_trip_and_old_projects_keep_defaults() -> None:
+    overlay = TextOverlay(
+        text="Styled title",
+        start_seconds=0,
+        duration_seconds=2,
+        outline_width=3,
+        outline_color="#112233",
+        shadow_x=4,
+        shadow_y=6,
+        shadow_color="#445566",
+        box_enabled=True,
+        box_color="#778899",
+        box_opacity=0.4,
+        box_padding=18,
+    )
+    timeline = Timeline(text_overlays=[overlay])
+    restored = Timeline.from_dict(json.loads(json.dumps(timeline.to_dict())))
+
+    assert restored.text_overlays[0] == overlay
+
+    old_payload = timeline.to_dict()
+    old_payload["text_overlays"][0] = {
+        key: value
+        for key, value in old_payload["text_overlays"][0].items()
+        if key in {
+            "text", "start_seconds", "duration_seconds", "x", "y",
+            "font_family", "font_size", "color", "opacity", "alignment",
+            "overlay_id",
+        }
+    }
+    old_overlay = Timeline.from_dict(old_payload).text_overlays[0]
+    assert old_overlay.outline_width == 0
+    assert old_overlay.shadow_x == 0
+    assert old_overlay.shadow_y == 0
+    assert old_overlay.box_enabled is False
+    assert old_overlay.box_opacity == 0.65
+    assert old_overlay.box_padding == 12
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"outline_width": 21}, "outline_width"),
+        ({"shadow_x": -1}, "shadow_x"),
+        ({"shadow_y": 51}, "shadow_y"),
+        ({"box_padding": 101}, "box_padding"),
+        ({"box_opacity": 1.1}, "box_opacity"),
+        ({"box_enabled": 1}, "box_enabled"),
+    ],
+)
+def test_text_overlay_rejects_invalid_style_settings(kwargs: dict, message: str) -> None:
+    with pytest.raises(TimelineValidationError, match=message):
+        TextOverlay(text="Title", start_seconds=0, duration_seconds=1, **kwargs)
