@@ -51,8 +51,8 @@ class MediaLibraryBrowser(QWidget):
         self.filter_combo.addItem("All visual media", "all")
         self.filter_combo.addItem("Images", MediaKind.IMAGE.value)
         self.filter_combo.addItem("Videos", MediaKind.VIDEO.value)
-        self.filter_combo.currentIndexChanged.connect(self._populate_assets)
         toolbar.addWidget(self.filter_combo)
+        self.filter_combo.currentIndexChanged.connect(self._populate_assets)
 
         self.library_button = QPushButton("Choose library…", self)
         self.library_button.clicked.connect(self._choose_library)
