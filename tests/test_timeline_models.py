@@ -115,6 +115,39 @@ def test_timeline_item_rejects_invalid_timing(kwargs: dict, message: str) -> Non
         TimelineItem(**values)
 
 
+def test_timeline_item_validates_visual_fades() -> None:
+    with pytest.raises(TimelineValidationError, match="Visual fades"):
+        TimelineItem(
+            source_path="clip.mp4",
+            kind=TimelineItemKind.VIDEO,
+            start_seconds=0,
+            duration_seconds=2,
+            fade_in_seconds=1.5,
+            fade_out_seconds=1,
+        )
+
+    with pytest.raises(TimelineValidationError, match="fade_in_seconds"):
+        TimelineItem(
+            source_path="clip.mp4",
+            kind=TimelineItemKind.VIDEO,
+            start_seconds=0,
+            duration_seconds=2,
+            fade_in_seconds=float("nan"),
+        )
+
+
+def test_older_timeline_items_default_visual_fades_to_zero() -> None:
+    payload = make_timeline().to_dict()
+    for item in payload["items"]:
+        item.pop("fade_in_seconds")
+        item.pop("fade_out_seconds")
+
+    restored = Timeline.from_dict(payload)
+
+    assert all(item.fade_in_seconds == 0 for item in restored.items)
+    assert all(item.fade_out_seconds == 0 for item in restored.items)
+
+
 def test_image_item_rejects_nonzero_source_in_point() -> None:
     with pytest.raises(TimelineValidationError, match="Image timeline items"):
         TimelineItem(
