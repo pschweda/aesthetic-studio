@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Implementation stage: M4.3 visual fades.** The application can scan and validate image/video/audio libraries, generate thumbnails, persist timeline projects, create deterministic mixed image/video sequences, attach a probed music soundtrack, and render mixed-media timelines to MP4 with FFmpeg. Per-item visual fades to and from black are supported; crossfades, text overlays, preview and the desktop interface are not implemented yet.
+**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts and fades through black, but not overlapping crossfades or text overlays. A desktop GUI, visual preview, lyric rendering and audio-driven synchronization are still planned.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -37,7 +37,7 @@ Start here:
 - Pillow for image handling and image thumbnails
 - PySide6 for the desktop interface
 - pytest and Ruff for development quality
-- Optional librosa for audio analysis and optional Whisper-based transcription
+- Optional librosa for future beat/onset analysis and optional Whisper-based transcription and word alignment
 
 FFmpeg/FFprobe will be external runtime dependencies. Optional analysis and transcription packages will not be required for the core video-generation workflow.
 
@@ -85,13 +85,13 @@ aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
 To use a music file as the soundtrack, its probed duration becomes the default sequence duration:
 
 ```powershell
-aesthetic-studio generate --audio "E:\\Music\\track.mp3" --video-ratio 0.5 --seed 42
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --video-ratio 0.5 --seed 42
 ```
 
 You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades can be configured independently:
 
 ```powershell
-aesthetic-studio generate --audio "E:\\Music\\track.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25
 ```
 
 The target duration cannot exceed the source music duration because audio looping is not implemented. Without `--audio`, `--duration` remains required. The generated project is saved to `.local/generated-sequence.json`. The ratio is the target share of timeline duration occupied by video, not the share of item count. The default video segment range is 0.5–2 seconds; the default image display range is 2–5 seconds.
@@ -124,6 +124,38 @@ Useful options:
 | `--output` | .local/generated-sequence.json | Destination project JSON |
 
 Use `--json` to print a machine-readable generation summary.
+
+## Inspect and refine a timeline
+
+Inspect a generated project and its item timings:
+
+```powershell
+aesthetic-studio inspect ".local/generated-sequence.json"
+```
+
+Replace a visual item with another compatible asset from the media library. The asset ID is available in the library JSON or scan output:
+
+```powershell
+aesthetic-studio replace ".local/generated-sequence.json" --item 4 --asset-id YOUR_ASSET_ID
+```
+
+Lock selected items so they are retained during range regeneration:
+
+```powershell
+aesthetic-studio lock ".local/generated-sequence.json" --item 3
+aesthetic-studio lock ".local/generated-sequence.json" --item 7
+aesthetic-studio regenerate ".local/generated-sequence.json" --from-item 2 --to-item 9 --library ".local/media-library.json" --seed 42
+```
+
+Range boundaries are inclusive and one-based. Locked items remain fixed; unlocked gaps inside the selected range are regenerated. Editing commands write a separate project by default.
+
+Render a saved timeline to MP4:
+
+```powershell
+aesthetic-studio render ".local/generated-sequence.json"
+```
+
+The default render destination is `.local/renders/<project-name>.mp4`. Existing output files are protected unless `--overwrite` is supplied.
 
 ## Generate media thumbnails
 
