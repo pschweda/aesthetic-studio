@@ -137,13 +137,17 @@ class TextOverlayEditorPanel(QWidget):
         form.addRow("Fade out", self.fade_out)
 
         self.animation_in = QComboBox(self)
-        self.animation_in.addItems(["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"])
+        self.animation_in.addItems(
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+        )
         form.addRow("Entrance animation", self.animation_in)
         self.animation_in_seconds = self._time_spin()
         self.animation_in_seconds.setValue(0.5)
         form.addRow("Entrance duration", self.animation_in_seconds)
         self.animation_out = QComboBox(self)
-        self.animation_out.addItems(["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"])
+        self.animation_out.addItems(
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+        )
         form.addRow("Exit animation", self.animation_out)
         self.animation_out_seconds = self._time_spin()
         self.animation_out_seconds.setValue(0.5)
