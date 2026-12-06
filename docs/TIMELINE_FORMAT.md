@@ -92,6 +92,7 @@ The root document contains a schema version, stable project ID, name, output set
 - Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right.
 - Text alignment is `left`, `center` or `right`.
 - Image fit mode is `cover`, `contain` or `stretch`.
+- Still-image motion is `static`, `zoom-in` or `zoom-out`; it defaults to `static` for older project files and is not valid for video items.
 - Element IDs must be unique within a timeline.
 - The derived timeline duration is the latest end time of any visual, audio or text element.
 - The initial schema version is 1. Unsupported schema versions are rejected rather than silently interpreted.
