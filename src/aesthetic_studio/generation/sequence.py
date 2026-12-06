@@ -208,6 +208,21 @@ def generate_sequence(
             source_in = 0.0
             item_kind = TimelineItemKind.IMAGE
 
+        image_motion = "static"
+        if item_kind is TimelineItemKind.IMAGE:
+            image_motion = settings.image_motion
+            if image_motion == "random":
+                image_motion = rng.choice(
+                    (
+                        "zoom-in",
+                        "zoom-out",
+                        "pan-left",
+                        "pan-right",
+                        "pan-up",
+                        "pan-down",
+                    )
+                )
+
         item_id = str(
             uuid.uuid5(
                 uuid.NAMESPACE_URL,
@@ -224,20 +239,7 @@ def generate_sequence(
                 source_in_seconds=source_in,
                 item_id=item_id,
                 fit_mode=settings.fit_mode,
-                image_motion=(
-                    (
-                        rng.choice(
-                            (
-                                "zoom-in", "zoom-out",
-                                "pan-left", "pan-right", "pan-up", "pan-down",
-                            )
-                        )
-                        if settings.image_motion == "random"
-                        else settings.image_motion
-                    )
-                    if item_kind is TimelineItemKind.IMAGE
-                    else "static"
-                ),
+                image_motion=image_motion,
             )
         )
         recent_ids.append(asset.asset_id)
