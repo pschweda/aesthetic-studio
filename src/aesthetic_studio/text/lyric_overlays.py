@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
-from aesthetic_studio.project.models import TextOverlay, Timeline
+if TYPE_CHECKING:
+    from aesthetic_studio.project.models import Timeline
 
 
 GENERATED_LYRIC_OVERLAY_PREFIX = "lyric-word-"
@@ -29,6 +31,8 @@ def create_lyric_word_overlays(
     translated to project time using the soundtrack's timeline start and source
     in-point. Words without both timestamps are ignored.
     """
+    from aesthetic_studio.project.models import TextOverlay
+
     if timeline.lyrics is None:
         raise LyricOverlayError("Import lyrics before generating lyric overlays.")
     if len(timeline.audio_tracks) != 1:
