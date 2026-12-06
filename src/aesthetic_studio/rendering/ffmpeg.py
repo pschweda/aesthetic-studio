@@ -107,14 +107,16 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     font_size_option = (
         f"'{font_size_expression}'" if scale_factors else font_size_expression
     )
+    x_option = f"'{x_animation}'" if x_animation != x_expression else x_animation
+    y_option = f"'{y_animation}'" if y_animation != y_expression else y_animation
 
     options = [
         f"text='{_escape_drawtext(overlay.text)}'",
         "expansion=none",
         f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
-        f"x='{x_animation}'",
-        f"y='{y_animation}'",
+        f"x={x_option}",
+        f"y={y_option}",
         (
             "enable='between(t,"
             f"{_number(overlay.start_seconds)},"
