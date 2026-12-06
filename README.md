@@ -13,13 +13,13 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts and fades through black, but not overlapping crossfades or text overlays. A desktop GUI, visual preview, lyric rendering and audio-driven synchronization are still planned.
+**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts and fades through black, but not overlapping crossfades or text overlays. The initial PySide6 desktop shell now supports project creation and opening/saving timeline JSON files. Media browsing, generation controls, visual preview, lyric rendering and audio-driven synchronization remain planned.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
 - [Architecture overview](docs/ARCHITECTURE.md)
 - [Timeline project format](docs/TIMELINE_FORMAT.md)
-- [Sequence generation](docs/SEQUENCE_GENERATION.md)
+- [Sequence generation](docs/SEQUENCE_GENERATION.md)\n- [Desktop GUI](docs/GUI.md)
 
 ## Planned workflow
 
@@ -66,7 +66,7 @@ Run lint checks:
 ruff check .
 ```
 
-## Scan a media folder
+## Launch the desktop application\n\nInstall the optional GUI dependency and launch the desktop shell:\n\n```powershell\npython -m pip install -e ".[gui]"\naesthetic-studio-gui\n```\n\nThe initial GUI supports creating, opening and saving timeline projects. The CLI remains available for media scanning, generation, refinement and rendering while the graphical workflow is developed incrementally.\n\n## Scan a media folder
 
 ```powershell
 aesthetic-studio scan "E:\Aesthetic\material"

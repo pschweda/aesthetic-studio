@@ -114,7 +114,7 @@ Milestones are ordered to validate the media/rendering foundation before investi
 | M9 - Optimization and distribution | Performance, error handling, packaging, documentation and export profiles | Reliable installable desktop build and documented release process |
 | M10 - Audio synchronization | Beat/downbeat and transient detection, word-level lyric timing, synchronization policies and manual correction | Visual events can be aligned to music structure and reviewed or adjusted before rendering |
 
-### M1 implementation slices
+### M5 implementation slices\n\n- **M5.1 - Desktop application shell:** implemented on `feat/gui-application-shell`. Adds an optional PySide6 entry point, a main window, New/Open/Save/Save As project actions, unsaved-change confirmation, and loading/saving of the existing timeline JSON format. Media browsing, generation controls, preview and timeline editing remain future slices.\n\n### M1 implementation slices
 
 - **M1.1 - Metadata and library foundation:** implemented on `feat/media-ingestion`. Includes normalized image/video/audio metadata, recursive scanning, stable asset IDs, JSON library persistence and a basic scan CLI.
 - **M1.2 - Preview assets and validation:** implemented on `feat/media-previews-validation`. Includes cached image/video JPEG thumbnails, a CLI thumbnail workflow, lightweight source-file validation and JSON output for automation.

@@ -1,0 +1,211 @@
+"""Main window for the Aesthetic Studio desktop application."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
+
+
+class MainWindow(QMainWindow):
+    """Initial desktop shell with basic timeline project file operations."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.project = Timeline()
+        self.project_path: Path | None = None
+        self._dirty = False
+
+        self.setMinimumSize(760, 480)
+        self._create_actions()
+        self._create_layout()
+        self._refresh_project_summary()
+
+    def _create_actions(self) -> None:
+        file_menu = self.menuBar().addMenu("&File")
+
+        new_action = QAction("&New project", self)
+        new_action.setShortcut("Ctrl+N")
+        new_action.triggered.connect(self.new_project)
+        file_menu.addAction(new_action)
+
+        open_action = QAction("&Open project…", self)
+        open_action.setShortcut("Ctrl+O")
+        open_action.triggered.connect(self._open_project_dialog)
+        file_menu.addAction(open_action)
+
+        file_menu.addSeparator()
+
+        save_action = QAction("&Save", self)
+        save_action.setShortcut("Ctrl+S")
+        save_action.triggered.connect(self._save_project)
+        file_menu.addAction(save_action)
+
+        save_as_action = QAction("Save &as…", self)
+        save_as_action.setShortcut("Ctrl+Shift+S")
+        save_as_action.triggered.connect(self._save_project_as)
+        file_menu.addAction(save_as_action)
+
+        file_menu.addSeparator()
+        exit_action = QAction("E&xit", self)
+        exit_action.setShortcut("Alt+F4")
+        exit_action.triggered.connect(self.close)
+        file_menu.addAction(exit_action)
+
+    def _create_layout(self) -> None:
+        container = QWidget(self)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setSpacing(14)
+
+        heading = QLabel("Aesthetic Studio", container)
+        heading.setObjectName("appHeading")
+        heading.setStyleSheet("font-size: 26px; font-weight: 600;")
+        layout.addWidget(heading)
+
+        self.project_heading = QLabel(container)
+        self.project_heading.setObjectName("projectHeading")
+        self.project_heading.setStyleSheet("font-size: 18px; font-weight: 600;")
+        layout.addWidget(self.project_heading)
+
+        self.project_summary = QLabel(container)
+        self.project_summary.setObjectName("projectSummary")
+        self.project_summary.setWordWrap(True)
+        layout.addWidget(self.project_summary)
+
+        self.workspace_message = QLabel(
+            "Your project workspace is ready. Media browsing, generation controls, "
+            "preview and timeline editing will be added in subsequent GUI increments.",
+            container,
+        )
+        self.workspace_message.setWordWrap(True)
+        self.workspace_message.setStyleSheet("color: palette(mid);")
+        layout.addWidget(self.workspace_message)
+
+        layout.addStretch(1)
+        self.setCentralWidget(container)
+        self.statusBar().showMessage("Ready")
+
+    def _refresh_project_summary(self) -> None:
+        self.project_heading.setText(self.project.name)
+        self.project_summary.setText(
+            f"{self.project.width} × {self.project.height} at "
+            f"{self.project.frame_rate:g} fps\n"
+            f"Duration: {self.project.duration_seconds:.2f} s  |  "
+            f"Visual items: {len(self.project.items)}  |  "
+            f"Audio tracks: {len(self.project.audio_tracks)}  |  "
+            f"Text overlays: {len(self.project.text_overlays)}"
+        )
+        location = str(self.project_path) if self.project_path else "Not saved"
+        self.statusBar().showMessage(f"Project: {location}")
+        self._update_window_title()
+
+    def _update_window_title(self) -> None:
+        filename = self.project_path.name if self.project_path else "Untitled project"
+        marker = " *" if self._dirty else ""
+        self.setWindowTitle(f"{filename}{marker} — Aesthetic Studio")
+
+    def new_project(self) -> None:
+        if not self._confirm_discard_changes():
+            return
+        self.project = Timeline()
+        self.project_path = None
+        self._dirty = False
+        self._refresh_project_summary()
+
+    def load_project(self, path: str | Path) -> None:
+        """Load a project from disk and make it the active project."""
+        source = Path(path).expanduser()
+        project = Timeline.load(source)
+        self.project = project
+        self.project_path = source.resolve()
+        self._dirty = False
+        self._refresh_project_summary()
+
+    def save_project(self, path: str | Path | None = None) -> bool:
+        """Save the active project; return False when the save dialog is cancelled."""
+        destination = Path(path) if path is not None else self.project_path
+        if destination is None:
+            selected, _ = QFileDialog.getSaveFileName(
+                self,
+                "Save Aesthetic Studio project",
+                "project.json",
+                "Aesthetic Studio project (*.json)",
+            )
+            if not selected:
+                return False
+            destination = Path(selected)
+        self.project.save(destination)
+        self.project_path = destination.expanduser().resolve()
+        self._dirty = False
+        self._refresh_project_summary()
+        self.statusBar().showMessage(f"Saved {self.project_path}", 5000)
+        return True
+
+    def _open_project_dialog(self) -> None:
+        if not self._confirm_discard_changes():
+            return
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open Aesthetic Studio project",
+            "",
+            "Aesthetic Studio project (*.json);;All files (*)",
+        )
+        if not selected:
+            return
+        try:
+            self.load_project(selected)
+        except (TimelineFileError, TimelineValidationError) as exc:
+            QMessageBox.critical(self, "Could not open project", str(exc))
+
+    def _save_project(self) -> None:
+        try:
+            self.save_project()
+        except TimelineFileError as exc:
+            QMessageBox.critical(self, "Could not save project", str(exc))
+
+    def _save_project_as(self) -> None:
+        selected_path = self._ask_save_as_path()
+        if selected_path is None:
+            return
+        try:
+            self.save_project(selected_path)
+        except TimelineFileError as exc:
+            QMessageBox.critical(self, "Could not save project", str(exc))
+
+    def _ask_save_as_path(self) -> Path | None:
+        selected, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save Aesthetic Studio project as",
+            str(self.project_path) if self.project_path else "project.json",
+            "Aesthetic Studio project (*.json)",
+        )
+        return Path(selected) if selected else None
+
+    def _confirm_discard_changes(self) -> bool:
+        if not self._dirty:
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Unsaved changes",
+            "This project has unsaved changes. Continue without saving?",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer == QMessageBox.StandardButton.Discard
+
+    def closeEvent(self, event) -> None:
+        if self._confirm_discard_changes():
+            event.accept()
+        else:
+            event.ignore()
