@@ -203,7 +203,11 @@ class TextOverlay:
             ("shadow_y", self.shadow_y, 50),
             ("box_padding", self.box_padding, 100),
         ):
-            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= maximum
+            ):
                 raise TimelineValidationError(
                     f"{field_name} must be an integer between 0 and {maximum}."
                 )
