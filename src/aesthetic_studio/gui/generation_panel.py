@@ -26,10 +26,10 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.audio import (
     AudioAnalysis,
-    SyncEventType,
     AudioAnalysisDependencyError,
     AudioDetectionError,
     MusicIntegrationError,
+    SyncEventType,
     analyze_audio_file,
     create_soundtrack_track,
     load_music_asset,
@@ -346,8 +346,9 @@ class GenerationSettingsPanel(QWidget):
                     lyric_document, sync_event_types
                 ):
                     raise LyricImportError(
-                        "The selected lyrics contain no timestamps for the chosen lyric event type. "
-                        "Use LRC for phrase sync or align words in the Lyrics tab first."
+                        "The selected lyrics contain no timestamps for the chosen lyric "
+                        "event type. Use LRC for phrase sync or align words in the "
+                        "Lyrics tab first."
                     )
             if music_asset is not None:
                 target_duration = (
