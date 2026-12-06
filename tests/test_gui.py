@@ -388,6 +388,7 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     )
     analysis_calls = []
     analysis_thread_ids = []
+
     def fake_analyze(path):
         analysis_calls.append(path)
         analysis_thread_ids.append(threading.get_ident())
