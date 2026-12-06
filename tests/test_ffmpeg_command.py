@@ -344,8 +344,8 @@ def test_audio_emphasis_modulates_zoom_in_motion(
         image_motion_curves={image.item_id: curve},
     )
 
-    assert "zoompan=z='1+0.22*(min(on/59,1)*(if(lte(on,59)" in command.filter_complex
-    assert "on-0)/59" in command.filter_complex
+    assert "zoompan=z='1+0.22*(min(on/59,1)*(if(lte(on,1)" in command.filter_complex
+    assert "on-0)/1" in command.filter_complex
 
 
 def test_audio_emphasis_modulates_directional_pan(
