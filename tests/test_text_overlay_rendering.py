@@ -169,3 +169,43 @@ def test_default_text_overlay_does_not_emit_optional_style_filters(
 
     for option in ("borderw=", "shadowx=", "box=1"):
         assert option not in command.filter_complex
+
+
+@pytest.mark.parametrize(
+    ("fade_in", "fade_out", "expected"),
+    [
+        (0.5, 0.75, "alpha='if(lt(t,1.5+0.5),max(0,(t-1.5)/0.5),if(gt(t,4.5-0.75),max(0,(4.5-t)/0.75),1))'"),
+        (0.5, 0.0, "alpha='if(lt(t,1.5+0.5),max(0,(t-1.5)/0.5),1)'"),
+        (0.0, 0.75, "alpha='if(gt(t,4.5-0.75),max(0,(4.5-t)/0.75),1)'"),
+    ],
+)
+def test_drawtext_renders_text_fade_animations(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fade_in: float,
+    fade_out: float,
+    expected: str,
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Fading title",
+        start_seconds=1.5,
+        duration_seconds=3,
+        fade_in_seconds=fade_in,
+        fade_out_seconds=fade_out,
+    )
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "fading.mp4"
+    )
+    assert expected in command.filter_complex
+
+
+def test_default_text_overlay_has_no_animation_alpha_filter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [TextOverlay(text="Static", start_seconds=0, duration_seconds=2)]),
+        tmp_path / "static.mp4",
+    )
+    assert "alpha=" not in command.filter_complex
