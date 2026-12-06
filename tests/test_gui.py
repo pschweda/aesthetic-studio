@@ -351,6 +351,8 @@ def test_generation_panel_audio_sync_controls_are_disabled_by_default(
 def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     application, tmp_path: Path, monkeypatch
 ) -> None:
+    from PySide6.QtTest import QSignalSpy
+
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 
     image_path = tmp_path / "sync-source.png"
