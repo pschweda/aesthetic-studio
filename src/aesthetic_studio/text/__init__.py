@@ -5,7 +5,6 @@ from aesthetic_studio.text.alignment import (
     LyricAlignmentError,
     align_lyrics_to_audio,
 )
-
 from aesthetic_studio.text.lyrics import (
     LyricDocument,
     LyricImportError,
