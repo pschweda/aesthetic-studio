@@ -26,6 +26,8 @@ from aesthetic_studio.media.models import MediaAsset, MediaKind
 class MediaLibraryBrowser(QWidget):
     """Display image and video assets from a JSON media library."""
 
+    library_path_changed = Signal(str)
+
     def __init__(
         self,
         library_path: str | Path = ".local/media-library.json",
