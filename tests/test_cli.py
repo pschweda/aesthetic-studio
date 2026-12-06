@@ -273,6 +273,169 @@ def test_generate_command_requires_duration_or_audio(
     assert "Provide --audio" in capsys.readouterr().out
 
 
+def test_replace_command_preserves_timing_and_saves_separate_project(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    original = tmp_path / "original.jpg"
+    replacement = tmp_path / "replacement.jpg"
+    original.touch()
+    replacement.touch()
+    library_path = tmp_path / "library.json"
+    replacement_asset = MediaAsset(
+        asset_id="replacement-image",
+        path=str(replacement),
+        kind=MediaKind.IMAGE,
+        file_size_bytes=100,
+    )
+    MediaLibrary({"replacement-image": replacement_asset}).save(library_path)
+    project_path = tmp_path / "project.json"
+    Timeline(
+        items=[
+            TimelineItem(
+                source_path=str(original),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=4,
+                duration_seconds=6,
+                fade_in_seconds=1,
+                fade_out_seconds=2,
+                image_motion="zoom-in",
+                locked=True,
+            )
+        ]
+    ).save(project_path)
+    output_path = tmp_path / "replaced.json"
+
+    exit_code = main([
+        "replace", str(project_path), "--item", "1",
+        "--asset-id", "replacement-image", "--library", str(library_path),
+        "--output", str(output_path), "--json",
+    ])
+
+    report = json.loads(capsys.readouterr().out)
+    saved = Timeline.load(output_path).items[0]
+    unchanged = Timeline.load(project_path).items[0]
+    assert exit_code == 0
+    assert report["asset_id"] == "replacement-image"
+    assert saved.source_path == str(replacement)
+    assert saved.start_seconds == 4
+    assert saved.duration_seconds == 6
+    assert saved.fade_in_seconds == 1
+    assert saved.fade_out_seconds == 2
+    assert saved.image_motion == "zoom-in"
+    assert saved.locked is True
+    assert unchanged.source_path == str(original)
+
+
+def test_replace_command_rejects_kind_mismatch(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    video = tmp_path / "replacement.mp4"
+    video.touch()
+    library_path = tmp_path / "library.json"
+    MediaLibrary({
+        "video": MediaAsset(
+            asset_id="video",
+            path=str(video),
+            kind=MediaKind.VIDEO,
+            file_size_bytes=100,
+            duration_seconds=20,
+        )
+    }).save(library_path)
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(source),
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=3,
+        )
+    ]).save(project)
+
+    exit_code = main([
+        "replace", str(project), "--item", "1", "--asset-id", "video",
+        "--library", str(library_path),
+    ])
+
+    assert exit_code == 1
+    assert "does not match timeline item kind" in capsys.readouterr().out
+
+
+def test_replace_command_validates_video_source_range(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    original = tmp_path / "original.mp4"
+    replacement = tmp_path / "replacement.mp4"
+    original.touch()
+    replacement.touch()
+    library_path = tmp_path / "library.json"
+    MediaLibrary({
+        "short-video": MediaAsset(
+            asset_id="short-video",
+            path=str(replacement),
+            kind=MediaKind.VIDEO,
+            file_size_bytes=100,
+            duration_seconds=5,
+        )
+    }).save(library_path)
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(original),
+            kind=TimelineItemKind.VIDEO,
+            start_seconds=0,
+            duration_seconds=4,
+            source_in_seconds=0,
+        )
+    ]).save(project)
+
+    exit_code = main([
+        "replace", str(project), "--item", "1", "--asset-id", "short-video",
+        "--library", str(library_path), "--source-in", "2",
+    ])
+
+    assert exit_code == 1
+    assert "does not contain the requested timeline duration" in capsys.readouterr().out
+
+
+def test_replace_command_rejects_existing_output_without_overwrite(
+    tmp_path: Path, capsys
+) -> None:
+    source = tmp_path / "source.jpg"
+    replacement = tmp_path / "replacement.jpg"
+    source.touch()
+    replacement.touch()
+    library_path = tmp_path / "library.json"
+    MediaLibrary({
+        "replacement": MediaAsset(
+            asset_id="replacement",
+            path=str(replacement),
+            kind=MediaKind.IMAGE,
+            file_size_bytes=100,
+        )
+    }).save(library_path)
+    project = tmp_path / "project.json"
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    Timeline(items=[
+        TimelineItem(source_path=str(source), kind=TimelineItemKind.IMAGE,
+                     start_seconds=0, duration_seconds=1)
+    ]).save(project)
+    output = tmp_path / "existing.json"
+    output.write_text("keep me", encoding="utf-8")
+
+    exit_code = main([
+        "replace", str(project), "--item", "1", "--asset-id", "replacement",
+        "--library", str(library_path), "--output", str(output),
+    ])
+
+    assert exit_code == 1
+    assert output.read_text(encoding="utf-8") == "keep me"
+    assert "pass --overwrite" in capsys.readouterr().out
+
+
 def test_inspect_command_reports_timeline_as_json(tmp_path: Path, capsys) -> None:
     from aesthetic_studio.project.models import (
         AudioTrack,

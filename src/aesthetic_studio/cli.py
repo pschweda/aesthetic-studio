@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -117,6 +118,33 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--json", action="store_true", help="Print the generated timeline summary as JSON."
     )
+    replace_parser = commands.add_parser(
+        "replace", help="Replace one visual timeline item with an asset from the media library."
+    )
+    replace_parser.add_argument("project", help="Timeline project JSON file.")
+    replace_parser.add_argument(
+        "--item", type=int, required=True, help="One-based timeline item number."
+    )
+    replace_parser.add_argument(
+        "--asset-id", required=True, help="Replacement media library asset ID."
+    )
+    replace_parser.add_argument("--library", default=".local/media-library.json")
+    replace_parser.add_argument(
+        "--source-in",
+        type=float,
+        help="Video source in-point in seconds (defaults to 0).",
+    )
+    replace_parser.add_argument(
+        "--output",
+        help="Destination project JSON; defaults to a separate -replaced file.",
+    )
+    replace_parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Allow replacing an existing destination file.",
+    )
+    replace_parser.add_argument("--json", action="store_true")
+
     inspect_parser = commands.add_parser(
         "inspect", help="Inspect the contents and timing of a saved timeline project."
     )
@@ -442,6 +470,119 @@ def _timeline_inspection(timeline: Timeline, project_path: str) -> dict:
     }
 
 
+def _run_replace(args: argparse.Namespace) -> int:
+    try:
+        if args.item < 1:
+            raise TimelineValidationError("--item must be a one-based positive item number.")
+        timeline = Timeline.load(args.project)
+        if args.item > len(timeline.items):
+            raise TimelineValidationError(
+                f"Timeline item {args.item} does not exist; project contains "
+                f"{len(timeline.items)} item(s)."
+            )
+        library = _load_library(args.library)
+        asset = library.assets.get(args.asset_id)
+        if asset is None:
+            raise TimelineValidationError(
+                f"Media asset '{args.asset_id}' was not found in the library."
+            )
+        if not asset.enabled:
+            raise TimelineValidationError("The replacement media asset is disabled.")
+        if not Path(asset.path).is_file():
+            raise TimelineValidationError(
+                f"Replacement media source does not exist: {asset.path}"
+            )
+        if asset.kind not in (MediaKind.IMAGE, MediaKind.VIDEO):
+            raise TimelineValidationError("Replacement asset must be an image or video.")
+        current = timeline.items[args.item - 1]
+        if asset.kind.value != current.kind.value:
+            raise TimelineValidationError(
+                f"Replacement kind '{asset.kind.value}' does not match timeline item "
+                f"kind '{current.kind.value}'. Image/video type conversion is not "
+                "supported by this command."
+            )
+
+        if asset.kind is MediaKind.IMAGE:
+            if args.source_in is not None and args.source_in != 0:
+                raise TimelineValidationError("Image replacements cannot use --source-in.")
+            source_in = 0.0
+            image_motion = current.image_motion
+        else:
+            source_in = 0.0 if args.source_in is None else args.source_in
+            duration = asset.duration_seconds
+            if (
+                isinstance(duration, bool)
+                or not isinstance(duration, (int, float))
+                or not math.isfinite(duration)
+                or duration <= 0
+            ):
+                raise TimelineValidationError("Replacement video has no valid duration metadata.")
+            if (
+                isinstance(source_in, bool)
+                or not isinstance(source_in, (int, float))
+                or not math.isfinite(source_in)
+                or source_in < 0
+                or source_in + current.duration_seconds > duration
+            ):
+                raise TimelineValidationError(
+                    "The replacement video does not contain the requested timeline "
+                    "duration from this source in-point."
+                )
+            image_motion = "static"
+
+        timeline.items[args.item - 1] = replace(
+            current,
+            source_path=asset.path,
+            asset_id=asset.asset_id,
+            source_in_seconds=source_in,
+            image_motion=image_motion,
+        )
+        output_path = Path(args.output) if args.output else (
+            Path(".local") / "projects" / f"{Path(args.project).stem}-replaced.json"
+        )
+        output_resolved = output_path.expanduser().resolve()
+        project_resolved = Path(args.project).expanduser().resolve()
+        if output_resolved.exists() and not args.overwrite:
+            raise TimelineFileError(
+                f"Output already exists: {output_resolved}. Choose another --output "
+                "or pass --overwrite."
+            )
+        if output_resolved == project_resolved and not args.overwrite:
+            raise TimelineFileError(
+                "Writing over the original project requires the --overwrite option."
+            )
+        timeline.save(output_path)
+    except (
+        MediaLibraryError,
+        TimelineFileError,
+        TimelineValidationError,
+        OSError,
+    ) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    result = {
+        "project": args.project,
+        "output": str(output_path),
+        "item": args.item,
+        "asset_id": asset.asset_id,
+        "source_path": asset.path,
+        "kind": asset.kind.value,
+        "start_seconds": current.start_seconds,
+        "duration_seconds": current.duration_seconds,
+        "source_in_seconds": source_in,
+    }
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(
+            f"Replaced item {args.item} with {asset.filename} "
+            f"({asset.kind.value}, {current.duration_seconds:.2f}s)."
+        )
+        print(f"Saved project: {output_path}")
+    return 0
+
+
 def _run_inspect(args: argparse.Namespace) -> int:
     try:
         timeline = Timeline.load(args.project)
@@ -550,6 +691,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_validate(args)
     if args.command == "generate":
         return _run_generate(args)
+    if args.command == "replace":
+        return _run_replace(args)
     if args.command == "inspect":
         return _run_inspect(args)
     if args.command == "render":
