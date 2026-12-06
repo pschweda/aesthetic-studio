@@ -51,7 +51,11 @@ class AudioEnergyEnvelope:
             or self.duration_seconds <= 0
         ):
             raise ValueError("duration_seconds must be finite and greater than zero.")
-        if isinstance(self.hop_length, bool) or not isinstance(self.hop_length, int) or self.hop_length <= 0:
+        if (
+            isinstance(self.hop_length, bool)
+            or not isinstance(self.hop_length, int)
+            or self.hop_length <= 0
+        ):
             raise ValueError("hop_length must be a positive integer.")
         if not isinstance(self.points, tuple) or not all(
             isinstance(point, AudioEnergyPoint) for point in self.points
@@ -87,7 +91,11 @@ def analyze_audio_energy(
     Energy is normalized to the strongest RMS frame in this track. It is useful
     for relative visual emphasis, not calibrated loudness or cross-track comparison.
     """
-    if isinstance(hop_length, bool) or not isinstance(hop_length, int) or hop_length <= 0:
+    if (
+        isinstance(hop_length, bool)
+        or not isinstance(hop_length, int)
+        or hop_length <= 0
+    ):
         raise AudioEnergyError("hop_length must be a positive integer.")
     if (
         isinstance(frame_length, bool)
@@ -95,7 +103,9 @@ def analyze_audio_energy(
         or frame_length <= 0
         or frame_length < hop_length
     ):
-        raise AudioEnergyError("frame_length must be an integer at least as large as hop_length.")
+        raise AudioEnergyError(
+            "frame_length must be an integer at least as large as hop_length."
+        )
 
     source = Path(path).expanduser()
     if not source.is_file():
@@ -104,7 +114,11 @@ def analyze_audio_energy(
     librosa = _load_librosa()
     try:
         waveform, sample_rate = librosa.load(str(source), sr=None, mono=True)
-        if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate <= 0:
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, int)
+            or sample_rate <= 0
+        ):
             raise AudioEnergyError("The audio decoder returned an invalid sample rate.")
         sample_count = len(waveform)
         if sample_count <= 0:
