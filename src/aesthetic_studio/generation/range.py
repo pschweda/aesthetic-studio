@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from dataclasses import replace
 from collections.abc import Iterable
+from dataclasses import replace
 
 from aesthetic_studio.generation.sequence import (
     SequenceGenerationError,
@@ -33,8 +33,9 @@ def regenerate_selected_range(
 
     The selected range keeps its original start and end times. Locked items inside
     it are retained as fixed anchors; each unlocked gap between anchors is generated
-    independently. Audio tracks, text overlays, project identity and project settings
-    are copied unchanged. The input timeline is never mutated.
+    independently. The reuse cap and no-repeat history apply independently within
+    each unlocked gap. Audio tracks, text overlays, project identity and project
+    settings are copied unchanged. The input timeline is never mutated.
     """
     if isinstance(start_item, bool) or not isinstance(start_item, int) or start_item < 1:
         raise RangeRegenerationError("start_item must be a one-based positive item number.")
