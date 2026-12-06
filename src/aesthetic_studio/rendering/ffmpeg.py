@@ -104,11 +104,14 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     font_size_expression = str(overlay.font_size)
     if scale_factors:
         font_size_expression = f"round({overlay.font_size}*{'*'.join(scale_factors)})"
+    font_size_option = (
+        f"'{font_size_expression}'" if scale_factors else font_size_expression
+    )
 
     options = [
         f"text='{_escape_drawtext(overlay.text)}'",
         "expansion=none",
-        f"fontsize='{font_size_expression}'",
+        f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
         f"x='{x_animation}'",
         f"y='{y_animation}'",
