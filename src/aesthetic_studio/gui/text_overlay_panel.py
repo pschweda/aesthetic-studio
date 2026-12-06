@@ -407,6 +407,22 @@ class TextOverlayEditorPanel(QWidget):
         self.remove_button.setEnabled(True)
         self._refresh_preview()
 
+    def _style_values(self) -> dict[str, object]:
+        """Return optional style settings, or neutral defaults when disabled."""
+        if not self.advanced_group.isChecked():
+            return {}
+        return {
+            "outline_width": self.outline_width.value(),
+            "outline_color": self.outline_color.text().strip(),
+            "shadow_x": self.shadow_x.value(),
+            "shadow_y": self.shadow_y.value(),
+            "shadow_color": self.shadow_color.text().strip(),
+            "box_enabled": self.box_enabled.isChecked(),
+            "box_color": self.box_color.text().strip(),
+            "box_opacity": self.box_opacity.value(),
+            "box_padding": self.box_padding.value(),
+        }
+
     def _draft_overlay(self) -> TextOverlay | None:
         if not self.text.text().strip() or self.duration.value() <= 0:
             return None
@@ -422,15 +438,7 @@ class TextOverlayEditorPanel(QWidget):
                 color=self.color.text().strip() or "#FFFFFF",
                 opacity=self.opacity.value(),
                 alignment=self.alignment.currentText(),
-                outline_width=self.outline_width.value(),
-                outline_color=self.outline_color.text().strip(),
-                shadow_x=self.shadow_x.value(),
-                shadow_y=self.shadow_y.value(),
-                shadow_color=self.shadow_color.text().strip(),
-                box_enabled=self.box_enabled.isChecked(),
-                box_color=self.box_color.text().strip(),
-                box_opacity=self.box_opacity.value(),
-                box_padding=self.box_padding.value(),
+                **self._style_values(),
             )
         except (TimelineValidationError, ValueError):
             return None
@@ -498,15 +506,7 @@ class TextOverlayEditorPanel(QWidget):
             color=self.color.text().strip(),
             opacity=self.opacity.value(),
             alignment=self.alignment.currentText(),
-            outline_width=self.outline_width.value(),
-            outline_color=self.outline_color.text().strip(),
-            shadow_x=self.shadow_x.value(),
-            shadow_y=self.shadow_y.value(),
-            shadow_color=self.shadow_color.text().strip(),
-            box_enabled=self.box_enabled.isChecked(),
-            box_color=self.box_color.text().strip(),
-            box_opacity=self.box_opacity.value(),
-            box_padding=self.box_padding.value(),
+            **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),
         )
         if overlay.end_seconds > self._visual_duration() + 1e-6:
