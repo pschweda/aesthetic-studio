@@ -23,6 +23,7 @@ class TextOverlayPreview(QWidget):
         self._width = 1920
         self._height = 1080
         self._pixmap = QPixmap()
+        self._source_path: str | None = None
         self._source_label = "Select a time to preview the visual sequence"
         self._overlay: TextOverlay | None = None
 
