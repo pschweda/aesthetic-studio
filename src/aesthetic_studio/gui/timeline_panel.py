@@ -88,10 +88,12 @@ class TimelineEditorPanel(QWidget):
         self.apply_button.setEnabled(False)
 
     def _populate(self) -> None:
+        self.table.blockSignals(True)
         self.table.setRowCount(0)
         timeline = self.timeline
         if timeline is None:
             self.summary.setText("No active timeline")
+            self.table.blockSignals(False)
             return
 
         self.summary.setText(
@@ -118,6 +120,7 @@ class TimelineEditorPanel(QWidget):
                 self.table.setItem(row, column, cell)
             self.table.item(row, 2).setToolTip(clip.source_path)
         self.table.resizeColumnsToContents()
+        self.table.blockSignals(False)
 
     def _selection_changed(self) -> None:
         rows = self.table.selectionModel().selectedRows()
@@ -173,7 +176,7 @@ class TimelineEditorPanel(QWidget):
                     updated_items.append(replace(clip, duration_seconds=new_duration))
                 elif index > selected_index:
                     updated_items.append(
-                        replace(clip, start_seconds=max(0.0, clip.start_seconds + delta))
+                        replace(clip, start_seconds=clip.start_seconds + delta)
                     )
                 else:
                     updated_items.append(clip)
@@ -192,9 +195,11 @@ class TimelineEditorPanel(QWidget):
             self.status.setText(f"Could not apply duration: {exc}")
             return
 
+        selected_item_id = self._selected_item_id
         self.timeline = updated
         self._populate()
-        self._select_item(self._selected_item_id)
+        self._selected_item_id = selected_item_id
+        self._select_item(selected_item_id)
         self.status.setText(
             f"Updated clip duration to {new_duration:.3f} s; "
             f"shifted subsequent clips by {delta:+.3f} s."
