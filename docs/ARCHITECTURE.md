@@ -78,7 +78,8 @@ Implemented in `aesthetic_studio.generation.sequence`:
 3. Draw each item's duration from its independent media-kind range.
 4. Select a valid random in-point for every video segment.
 5. Avoid reusing assets within the configured recent-selection window when alternatives exist.
-6. Trim the final item to meet the exact target duration.
+6. Optionally enforce a hard maximum number of uses per source asset; when the eligible pool is exhausted, fail with an actionable error rather than silently violating the cap.
+7. Trim the final item to meet the exact target duration.
 7. Derive stable project and item identifiers from the seed so the same inputs/settings produce the same serialized timeline.
 
 The generator creates visual timeline data only. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping is not implemented.
