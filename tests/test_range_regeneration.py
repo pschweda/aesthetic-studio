@@ -107,7 +107,11 @@ def test_regenerates_selected_items_and_keeps_locked_anchor_and_other_project_da
     locked = next(item for item in updated.items if item.item_id == "anchor")
     assert locked == timeline.items[2]
     assert locked.locked is True
-    assert all(item.asset_id in {"new-a", "new-b"} for item in updated.items[1:-2] if item.item_id != "anchor")
+    assert all(
+        item.asset_id in {"new-a", "new-b"}
+        for item in updated.items[1:-2]
+        if item.item_id != "anchor"
+    )
     assert updated.items[1].start_seconds == pytest.approx(2)
     assert updated.items[-2].end_seconds == pytest.approx(8)
     assert all(
