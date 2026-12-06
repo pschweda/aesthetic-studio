@@ -10,14 +10,12 @@ from typing import Any
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.audio.detection import (
     AudioAnalysisDependencyError,
-    AudioDetectionError,
     _as_scalar,
     _event_id,
     _load_librosa,
 )
 from aesthetic_studio.audio.energy import (
     AudioEnergyEnvelope,
-    AudioEnergyError,
     AudioEnergyPoint,
 )
 
@@ -138,7 +136,7 @@ def analyze_audio_visuals(
             onset_frames, sr=sample_rate, hop_length=hop_length
         )
         tempo_bpm = _as_scalar(tempo)
-    except (AudioVisualAnalysisError, AudioAnalysisDependencyError):
+    except AudioVisualAnalysisError:
         raise
     except Exception as exc:
         raise AudioVisualAnalysisError(
@@ -146,6 +144,8 @@ def analyze_audio_visuals(
         ) from exc
 
     envelope_values = [float(value) for value in onset_envelope]
+    if any(not math.isfinite(value) or value < 0 for value in envelope_values):
+        raise AudioVisualAnalysisError("The detector returned invalid onset strengths.")
     onset_peak = max(envelope_values, default=0.0)
 
     def event_strength(timestamp: float) -> float:
