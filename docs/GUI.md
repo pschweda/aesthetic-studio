@@ -84,13 +84,22 @@ The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` fi
 - Use **Import lyrics…** to choose a file. UTF-8 byte-order marks are accepted.
 - Plain-text files create ordered lyric lines without timestamps. LRC files preserve their supplied line timestamps.
 - Each line is tokenized into words for later alignment, but import does not invent word-level timestamps.
-- The table shows each line's start time, text and word count. The summary reports how many line and word timestamps are present.
+- The table shows each line's start time, text, word count and any known word timing.
 - **Remove lyrics** clears the lyric document from the project.
-- Import failures leave the existing lyric document unchanged.
-- Lyrics are stored inside the timeline project JSON. Importing or removing lyrics marks the project as modified; use **File → Save** to persist the change.
+- Lyrics are stored inside the timeline project JSON. Importing, aligning or removing lyrics marks the project as modified; use **File → Save** to persist the change.
 
-Automatic word alignment, manual timing correction, lyric display styling and synchronized lyric rendering are separate follow-up steps.
+### Word-level alignment
 
+- Select a project with exactly one soundtrack, then choose a WhisperX language code (for example `en` or `de`) and device (`cpu` by default; `cuda` when a compatible PyTorch/CUDA setup is installed).
+- Install the optional backend with `python -m pip install -e ".[lyric-alignment]"`. The first run may download a language alignment model.
+- Choose **Align words to soundtrack**. Audio analysis and forced alignment run in a background thread so the interface remains responsive.
+- The current workflow requires the soundtrack to start at project time zero with no source in-point.
+- The original lyric document is replaced only after the alignment operation completes successfully. Dependency, decoding or alignment errors leave the existing lyrics unchanged.
+- The table reports how many words have both start and end timestamps. Words the aligner cannot time remain untimed.
+
+Forced alignment estimates where the supplied words occur; it does not transcribe the recording or verify that the supplied lyrics are correct. Review the timestamps, especially for rap, singing, backing vocals and heavily processed recordings. Alignment is a draft, not a guarantee. Save the project after reviewing it.
+
+Manual timing correction and synchronized lyric rendering are separate follow-up steps.
 
 ## Timeline overview and editing
 
