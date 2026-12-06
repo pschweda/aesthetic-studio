@@ -146,9 +146,11 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 Implemented on `feat/gui-text-overlay-editor`: adds a Text tab for creating, selecting, editing and removing timed text layers on the active project. Exposes text content, start/duration, normalized position, font family, font size, color, opacity and horizontal alignment. Validates that overlays remain within the visual timeline duration, preserves stable overlay IDs when editing, and synchronizes edits with the Timeline and Render tabs. Live still-frame preview is implemented on `feat/gui-live-text-preview`; title presets and a native color picker are implemented on `feat/gui-text-presets-color-picker`; outline, shadow and background-box styling is implemented on `feat/gui-text-outline-shadow-background`. Text animation and lyric workflows remain planned.
 
-### M10 - Audio synchronization (planned)
+### M10 - Audio synchronization
 
-Audio synchronization will make visual timing respond to musical structure and vocal delivery. It is intentionally separated from the renderer: analysis produces reusable, editable timing events, while generation and rendering decide how to use them.
+Audio synchronization makes visual timing respond to musical structure and vocal delivery. It is intentionally separated from the renderer: analysis produces reusable, editable timing events, while generation and rendering decide how to use them.
+
+- **M10.1 - Reusable synchronization event model:** implemented on `feat/audio-sync-event-model`. Adds versioned, standalone JSON analysis documents and validated `SyncEvent` records for beats, downbeats, onsets, lyric words and lyric phrases. Events retain detected/imported/manual provenance, strength, confidence and optional text labels. Analysis files store source audio path/duration, optional tempo and analysis-method metadata. The model is independent of the visual timeline and has no mandatory analysis dependency.
 
 Planned capabilities:
 
