@@ -8,11 +8,12 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
-    QColorDialog,
     QCheckBox,
+    QColorDialog,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -134,43 +135,51 @@ class TextOverlayEditorPanel(QWidget):
         self.alignment.setCurrentText("center")
         form.addRow("Alignment", self.alignment)
 
+        advanced_group = QGroupBox("Advanced styling", self)
+        advanced_group.setCheckable(True)
+        advanced_group.setChecked(False)
+        advanced_form = QFormLayout(advanced_group)
+
+        self.advanced_group = advanced_group
         self.outline_width = QSpinBox(self)
         self.outline_width.setRange(0, 20)
         self.outline_width.setSuffix(" px")
-        form.addRow("Outline width (0 = off)", self.outline_width)
+        advanced_form.addRow("Outline width (0 = off)", self.outline_width)
 
         self.outline_color = QLineEdit("#000000", self)
-        form.addRow("Outline color", self.outline_color)
+        advanced_form.addRow("Outline color", self.outline_color)
 
         self.shadow_x = QSpinBox(self)
         self.shadow_x.setRange(0, 50)
         self.shadow_x.setSuffix(" px")
-        form.addRow("Shadow horizontal offset", self.shadow_x)
+        advanced_form.addRow("Shadow horizontal offset", self.shadow_x)
 
         self.shadow_y = QSpinBox(self)
         self.shadow_y.setRange(0, 50)
         self.shadow_y.setSuffix(" px")
-        form.addRow("Shadow vertical offset", self.shadow_y)
+        advanced_form.addRow("Shadow vertical offset", self.shadow_y)
 
         self.shadow_color = QLineEdit("#000000", self)
-        form.addRow("Shadow color", self.shadow_color)
+        advanced_form.addRow("Shadow color", self.shadow_color)
 
         self.box_enabled = QCheckBox("Show background box", self)
-        form.addRow("Background", self.box_enabled)
+        advanced_form.addRow("Background", self.box_enabled)
 
         self.box_color = QLineEdit("#000000", self)
-        form.addRow("Background color", self.box_color)
+        advanced_form.addRow("Background color", self.box_color)
 
         self.box_opacity = self._normalized_spin()
         self.box_opacity.setValue(0.65)
-        form.addRow("Background opacity", self.box_opacity)
+        advanced_form.addRow("Background opacity", self.box_opacity)
 
         self.box_padding = QSpinBox(self)
         self.box_padding.setRange(0, 100)
         self.box_padding.setSuffix(" px")
         self.box_padding.setValue(12)
-        form.addRow("Background padding", self.box_padding)
+        advanced_form.addRow("Background padding", self.box_padding)
+        advanced_group.toggled.connect(self._refresh_preview)
         root.addLayout(form)
+        root.addWidget(advanced_group)
 
         buttons = QHBoxLayout()
         self.add_button = QPushButton("Add text layer", self)
@@ -376,6 +385,14 @@ class TextOverlayEditorPanel(QWidget):
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
         self.alignment.setCurrentText(overlay.alignment)
+        self.advanced_group.setChecked(
+            bool(
+                overlay.outline_width
+                or overlay.shadow_x
+                or overlay.shadow_y
+                or overlay.box_enabled
+            )
+        )
         self.outline_width.setValue(overlay.outline_width)
         self.outline_color.setText(overlay.outline_color)
         self.shadow_x.setValue(overlay.shadow_x)
