@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -24,9 +25,9 @@ class LyricImportError(ValueError):
 def _validate_time(value: float | None, field_name: str) -> None:
     if value is not None and (
         isinstance(value, bool) or not isinstance(value, (int, float))
-        or value < 0
+        or not math.isfinite(value) or value < 0
     ):
-        raise LyricImportError(f"{field_name} must be a non-negative number or None.")
+        raise LyricImportError(f"{field_name} must be a finite non-negative number or None.")
 
 
 @dataclass(slots=True)
@@ -138,17 +139,22 @@ def _lrc_time(match: re.Match[str]) -> float:
     minutes = int(match.group(1))
     seconds = int(match.group(2))
     fraction = (match.group(3) or "0")
-    hundredths = int(fraction.ljust(2, "0")[:2])
     if seconds >= 60:
         raise LyricImportError("LRC seconds field must be below 60.")
-    return minutes * 60 + seconds + hundredths / 100
+    fractional_seconds = float(f"0.{fraction}") if match.group(3) else 0.0
+    return minutes * 60 + seconds + fractional_seconds
 
 
 def import_lyrics(text: str, *, offset_seconds: float = 0.0) -> LyricDocument:
     """Import plain text or LRC; LRC line timestamps do not imply word timing."""
     if not isinstance(text, str) or not text.strip():
         raise LyricImportError("Lyric input must not be empty.")
-    _validate_time(offset_seconds, "offset_seconds")
+    if (
+        isinstance(offset_seconds, bool)
+        or not isinstance(offset_seconds, (int, float))
+        or not math.isfinite(offset_seconds)
+    ):
+        raise LyricImportError("offset_seconds must be a finite number.")
     raw_lines = [line.strip() for line in text.replace("\ufeff", "").splitlines()]
     lrc = any(_TIMESTAMP.search(line) for line in raw_lines)
     lines: list[LyricLine] = []
