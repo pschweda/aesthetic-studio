@@ -62,7 +62,7 @@ def test_sync_events_add_decaying_visual_emphasis() -> None:
     assert plan.points[1].event_component == 1.0
     assert plan.points[2].event_component == pytest.approx(math.exp(-1))
     assert plan.points[3].event_component == pytest.approx(math.exp(-4))
-    assert plan.points[4].event_component == pytest.approx(math.exp(-9))
+    assert plan.points[4].event_component == 0.0
 
 
 def test_event_type_filter_excludes_unselected_lyric_events() -> None:
