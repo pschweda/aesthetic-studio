@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -24,34 +24,27 @@ from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
 
 
-class RenderSignals(QObject):
-    """Thread-safe signals shared between a render task and its panel."""
+class RenderThread(QThread):
+    """Execute one render in a dedicated thread and report its outcome."""
 
-    succeeded = Signal(object)
-    failed = Signal(str)
-    completed = Signal()
-
-
-class RenderTask(QRunnable):
-    """Run one render on a Qt thread-pool worker."""
+    render_succeeded = Signal(object)
+    render_failed = Signal(str)
 
     def __init__(
         self,
         timeline: Timeline,
         output_path: str,
-        signals: RenderSignals,
         *,
         overwrite: bool,
         timeout_seconds: float | None,
+        parent: QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
         self.timeline = timeline
         self.output_path = output_path
-        self.signals = signals
         self.overwrite = overwrite
         self.timeout_seconds = timeout_seconds
 
-    @Slot()
     def run(self) -> None:
         try:
             result = render_timeline(
@@ -61,11 +54,9 @@ class RenderTask(QRunnable):
                 timeout_seconds=self.timeout_seconds,
             )
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.render_failed.emit(str(exc))
         else:
-            self.signals.succeeded.emit(result)
-        finally:
-            self.signals.completed.emit()
+            self.render_succeeded.emit(result)
 
 
 class RenderSettingsPanel(QWidget):
@@ -79,13 +70,7 @@ class RenderSettingsPanel(QWidget):
         self.timeline: Timeline | None = None
         self.project_path: Path | None = None
         self._output_customized = False
-        self._render_running = False
-        self._render_task: RenderTask | None = None
-        self._thread_pool = QThreadPool(self)
-        self._render_signals = RenderSignals(self)
-        self._render_signals.succeeded.connect(self._on_render_succeeded)
-        self._render_signals.failed.connect(self._on_render_failed)
-        self._render_signals.completed.connect(self._on_render_task_finished)
+        self._thread: RenderThread | None = None
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -168,7 +153,7 @@ class RenderSettingsPanel(QWidget):
 
     def start_render(self) -> None:
         """Start a background render for the currently selected project."""
-        if self._render_running:
+        if self._thread is not None:
             return
         if self.timeline is None:
             self.status_label.setText("There is no active project to render.")
@@ -183,15 +168,17 @@ class RenderSettingsPanel(QWidget):
         self.render_button.setEnabled(False)
         self.progress.show()
         self.status_label.setText("Rendering MP4… This may take a while.")
-        self._render_running = True
-        self._render_task = RenderTask(
+        self._thread = RenderThread(
             self.timeline,
             output,
-            self._render_signals,
             overwrite=self.overwrite.isChecked(),
             timeout_seconds=timeout,
+            parent=self,
         )
-        self._thread_pool.start(self._render_task)
+        self._thread.render_succeeded.connect(self._on_render_succeeded)
+        self._thread.render_failed.connect(self._on_render_failed)
+        self._thread.finished.connect(self._on_thread_finished)
+        self._thread.start()
 
     @Slot(object)
     def _on_render_succeeded(self, result: FFmpegRenderResult) -> None:
@@ -210,19 +197,23 @@ class RenderSettingsPanel(QWidget):
         self.render_failed.emit(message)
 
     @Slot()
-    def _on_render_task_finished(self) -> None:
-        self._render_running = False
-        self._render_task = None
+    def _on_thread_finished(self) -> None:
+        thread = self._thread
+        self._thread = None
+        if thread is not None:
+            thread.deleteLater()
         self.progress.hide()
         self.render_button.setEnabled(True)
 
     def wait_for_render(self) -> None:
         """Wait for an active render before the owning window is destroyed."""
-        if self._render_running:
+        thread = self._thread
+        if thread is not None and thread.isRunning():
             self.status_label.setText(
                 "Waiting for the current render to finish before closing…"
             )
-            self._thread_pool.waitForDone()
-            self._render_running = False
+            thread.wait()
+            self._thread = None
+            thread.deleteLater()
             self.progress.hide()
             self.render_button.setEnabled(True)
