@@ -102,11 +102,11 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--image-motion",
         choices=(
-            "static", "zoom-in", "zoom-out",
+            "static", "random", "zoom-in", "zoom-out",
             "pan-left", "pan-right", "pan-up", "pan-down",
         ),
         default="static",
-        help="Apply a Ken Burns zoom or directional pan to still images.",
+        help="Apply static, random, zoom or directional pan motion to still images.",
     )
     generate_parser.add_argument("--name", default="Generated sequence")
     generate_parser.add_argument(
