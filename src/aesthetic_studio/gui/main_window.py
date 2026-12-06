@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
@@ -93,13 +94,16 @@ class MainWindow(QMainWindow):
             library_path=self.media_browser.library_path,
             parent=self.tabs,
         )
+        self.timeline_panel = TimelineEditorPanel(parent=self.tabs)
         self.render_panel = RenderSettingsPanel(parent=self.tabs)
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
+        self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
+        self.tabs.addTab(self.timeline_panel, "Timeline")
         self.tabs.addTab(self.render_panel, "Render")
         layout.addWidget(self.tabs, 1)
 
@@ -116,8 +120,15 @@ class MainWindow(QMainWindow):
         self._refresh_project_summary()
         self.statusBar().showMessage(f"Generated and saved {path}", 8000)
 
-    def _refresh_project_summary(self) -> None:
+    def _on_timeline_changed(self, timeline: Timeline) -> None:
+        self.project = timeline
+        self._dirty = True
         self.render_panel.set_project(self.project, self.project_path)
+        self._update_project_labels()
+        self._update_window_title()
+        self.statusBar().showMessage("Timeline changed; save the project to keep these edits.")
+
+    def _update_project_labels(self) -> None:
         self.project_heading.setText(self.project.name)
         self.project_summary.setText(
             f"{self.project.width} × {self.project.height} at "
@@ -127,6 +138,11 @@ class MainWindow(QMainWindow):
             f"Audio tracks: {len(self.project.audio_tracks)}  |  "
             f"Text overlays: {len(self.project.text_overlays)}"
         )
+
+    def _refresh_project_summary(self) -> None:
+        self.render_panel.set_project(self.project, self.project_path)
+        self.timeline_panel.set_timeline(self.project)
+        self._update_project_labels()
         location = str(self.project_path) if self.project_path else "Not saved"
         self.statusBar().showMessage(f"Project: {location}")
         self._update_window_title()
