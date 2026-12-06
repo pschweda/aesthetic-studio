@@ -10,16 +10,18 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
 class MainWindow(QMainWindow):
-    """Desktop shell with project file operations and a media library browser."""
+    """Desktop workspace for projects, media browsing and sequence generation."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -84,11 +86,32 @@ class MainWindow(QMainWindow):
         self.project_summary.setWordWrap(True)
         layout.addWidget(self.project_summary)
 
-        self.media_browser = MediaLibraryBrowser(parent=container)
-        layout.addWidget(self.media_browser, 1)
+        self.tabs = QTabWidget(container)
+        self.media_browser = MediaLibraryBrowser(parent=self.tabs)
+        self.generation_panel = GenerationSettingsPanel(
+            library_path=self.media_browser.library_path,
+            parent=self.tabs,
+        )
+        self.media_browser.library_path_changed.connect(
+            self._update_generation_library_path
+        )
+        self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
+        self.tabs.addTab(self.media_browser, "Media library")
+        self.tabs.addTab(self.generation_panel, "Generate")
+        layout.addWidget(self.tabs, 1)
 
         self.setCentralWidget(container)
         self.statusBar().showMessage("Ready")
+
+    def _update_generation_library_path(self, path: str) -> None:
+        self.generation_panel.library_path = Path(path)
+
+    def _on_timeline_generated(self, timeline: Timeline, path: str) -> None:
+        self.project = timeline
+        self.project_path = Path(path)
+        self._dirty = False
+        self._refresh_project_summary()
+        self.statusBar().showMessage(f"Generated and saved {path}", 8000)
 
     def _refresh_project_summary(self) -> None:
         self.project_heading.setText(self.project.name)

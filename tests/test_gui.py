@@ -18,6 +18,8 @@ gui_module = pytest.importorskip("aesthetic_studio.gui.main_window")
 MainWindow = gui_module.MainWindow
 browser_module = pytest.importorskip("aesthetic_studio.gui.media_browser")
 MediaLibraryBrowser = browser_module.MediaLibraryBrowser
+panel_module = pytest.importorskip("aesthetic_studio.gui.generation_panel")
+GenerationSettingsPanel = panel_module.GenerationSettingsPanel
 
 
 @pytest.fixture
@@ -151,3 +153,44 @@ def test_media_browser_uses_cached_thumbnail_when_available(
     assert not browser.asset_list.item(0).icon().isNull()
 
     browser.close()
+
+
+
+def test_generation_panel_creates_and_saves_timeline(
+    application, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    image_path = tmp_path / "source.png"
+    Image.new("RGB", (320, 180), "teal").save(image_path)
+
+    library_path = tmp_path / "media-library.json"
+    library = MediaLibrary()
+    library.add_assets([_asset("source-image", image_path, MediaKind.IMAGE)])
+    library.save(library_path)
+
+    output_path = tmp_path / "generated.json"
+    panel = GenerationSettingsPanel(library_path)
+    panel.duration.setValue(3)
+    panel.video_ratio.setValue(0)
+    panel.image_min.setValue(2)
+    panel.image_max.setValue(2)
+    panel.visual_fade_in.setValue(0.2)
+    panel.visual_fade_out.setValue(0.3)
+    panel.output_path.setText(str(output_path))
+
+    panel.generate()
+
+    generated = Timeline.load(output_path)
+    assert generated.duration_seconds == 3
+    assert len(generated.items) == 2
+    assert all(item.fade_in_seconds == 0.2 for item in generated.items)
+    assert all(item.fade_out_seconds == 0.3 for item in generated.items)
+    assert generated.audio_tracks == []
+    assert "Generated 2 visual item(s)" in panel.status_label.text()
+
+    panel.close()
+
+
+def test_generation_panel_uses_requested_music_folder_as_default() -> None:
+    assert str(panel_module.DEFAULT_MUSIC_DIRECTORY) == r"E:\Aesthetic\music"
