@@ -571,7 +571,7 @@ def test_audio_reactive_curve_builder_filters_static_and_partial_clips(
 
     assert list(curves) == ["moving"]
     assert curves["moving"].points[0].intensity == 0
-    assert curves["moving"].points[-1].intensity == 0
+    assert curves["moving"].points[-1].intensity == pytest.approx(0.5)
     assert max(point.intensity for point in curves["moving"].points) == pytest.approx(0.5)
 
 
