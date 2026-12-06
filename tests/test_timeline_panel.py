@@ -101,4 +101,5 @@ def test_main_window_tracks_timeline_edits_as_unsaved_changes(
     assert window.render_panel.timeline is window.project
     assert window.windowTitle().endswith("* — Aesthetic Studio")
 
+    window._dirty = False
     window.close()
