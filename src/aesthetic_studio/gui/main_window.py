@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
+from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
             parent=self.tabs,
             thumbnail_dir=self.media_browser.thumbnail_dir,
         )
+        self.lyrics_panel = LyricsEditorPanel(parent=self.tabs)
         self.render_panel = RenderSettingsPanel(parent=self.tabs)
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
@@ -107,10 +109,12 @@ class MainWindow(QMainWindow):
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
         self.text_panel.timeline_changed.connect(self._on_timeline_changed)
+        self.lyrics_panel.timeline_changed.connect(self._on_timeline_changed)
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
         self.tabs.addTab(self.timeline_panel, "Timeline")
         self.tabs.addTab(self.text_panel, "Text")
+        self.tabs.addTab(self.lyrics_panel, "Lyrics")
         self.tabs.addTab(self.render_panel, "Render")
         layout.addWidget(self.tabs, 1)
 
@@ -136,11 +140,14 @@ class MainWindow(QMainWindow):
             self.timeline_panel.set_timeline(self.project)
         if sender is not self.text_panel:
             self.text_panel.set_timeline(self.project)
+        if sender is not self.lyrics_panel:
+            self.lyrics_panel.set_timeline(self.project)
         self._update_project_labels()
         self._update_window_title()
         self.statusBar().showMessage("Timeline changed; save the project to keep these edits.")
 
     def _update_project_labels(self) -> None:
+        lyric_count = len(self.project.lyrics.lines) if self.project.lyrics else 0
         self.project_heading.setText(self.project.name)
         self.project_summary.setText(
             f"{self.project.width} × {self.project.height} at "
@@ -148,13 +155,15 @@ class MainWindow(QMainWindow):
             f"Duration: {self.project.duration_seconds:.2f} s  |  "
             f"Visual items: {len(self.project.items)}  |  "
             f"Audio tracks: {len(self.project.audio_tracks)}  |  "
-            f"Text overlays: {len(self.project.text_overlays)}"
+            f"Text overlays: {len(self.project.text_overlays)}  |  "
+            f"Lyrics: {lyric_count} line(s)"
         )
 
     def _refresh_project_summary(self) -> None:
         self.render_panel.set_project(self.project, self.project_path)
         self.timeline_panel.set_timeline(self.project)
         self.text_panel.set_timeline(self.project)
+        self.lyrics_panel.set_timeline(self.project)
         self._update_project_labels()
         location = str(self.project_path) if self.project_path else "Not saved"
         self.statusBar().showMessage(f"Project: {location}")
