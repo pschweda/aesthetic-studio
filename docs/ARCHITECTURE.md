@@ -19,7 +19,7 @@ The application should separate decisions about *what appears and when* from the
 | Tests | pytest | Unit and integration tests with small fixtures |
 | Quality | Ruff | Formatting/linting; add type checking as the codebase matures |
 | Audio analysis | Optional librosa or a focused beat-tracking adapter | Used for beat, downbeat and onset analysis; never required for basic generation/rendering |
-| Speech recognition / alignment | Optional Whisper or another alignment adapter | Produces editable lyric/word timestamps; isolated from the core workflow |
+| Speech recognition / alignment | Optional WhisperX forced-alignment adapter | Aligns user-supplied lyrics to audio and produces editable word timestamps; isolated from the core workflow |
 
 Do not make MoviePy a core dependency by default. FFmpeg is the primary media engine; Python should orchestrate jobs, validate inputs and build render plans.
 
