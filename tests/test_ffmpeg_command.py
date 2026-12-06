@@ -319,3 +319,119 @@ def test_rejects_soundtrack_duration_mismatch(tmp_path: Path) -> None:
             tmp_path / "render.mp4",
             ffmpeg_path="ffmpeg",
         )
+
+
+def test_audio_emphasis_modulates_zoom_in_motion(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.generation.image_motion_sync import (
+        ImageMotionCurve,
+        ImageMotionPoint,
+    )
+
+    image = make_image(tmp_path / "emphasis-zoom.jpg")
+    image.image_motion = "zoom-in"
+    curve = ImageMotionCurve(
+        image.item_id,
+        2.0,
+        (ImageMotionPoint(0.0, 0.0), ImageMotionPoint(2.0, 1.0)),
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=[image]),
+        tmp_path / "render.mp4",
+        image_motion_curves={image.item_id: curve},
+    )
+
+    assert "zoompan=z='1+0.22*(min(on/59,1)*(if(lte(on,59)" in command.filter_complex
+    assert "on-0)/59" in command.filter_complex
+
+
+def test_audio_emphasis_modulates_directional_pan(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.generation.image_motion_sync import (
+        ImageMotionCurve,
+        ImageMotionPoint,
+    )
+
+    image = make_image(tmp_path / "emphasis-pan.jpg")
+    image.image_motion = "pan-right"
+    curve = ImageMotionCurve(
+        image.item_id,
+        2.0,
+        (ImageMotionPoint(0.0, 0.25), ImageMotionPoint(2.0, 0.75)),
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=[image]),
+        tmp_path / "render.mp4",
+        image_motion_curves={image.item_id: curve},
+    )
+
+    assert "x='(iw-iw/zoom)*(min(on/59,1)*(if(lte(on,59)" in command.filter_complex
+    assert "0.25" in command.filter_complex
+    assert "0.75" in command.filter_complex
+
+
+@pytest.mark.parametrize("invalid_curve", ["unknown", "video", "static", "duration", "coverage"])
+def test_rejects_invalid_audio_emphasis_motion_curve(
+    tmp_path: Path, monkeypatch, invalid_curve: str
+) -> None:
+    from aesthetic_studio.generation.image_motion_sync import (
+        ImageMotionCurve,
+        ImageMotionPoint,
+    )
+
+    image = make_image(tmp_path / f"invalid-{invalid_curve}.jpg")
+    image.image_motion = "zoom-in"
+    curve = ImageMotionCurve(
+        image.item_id,
+        2.0,
+        (ImageMotionPoint(0.0, 0.0), ImageMotionPoint(2.0, 1.0)),
+    )
+    timeline = Timeline(items=[image])
+    curves = {image.item_id: curve}
+    if invalid_curve == "unknown":
+        curves = {"missing-item": curve}
+    elif invalid_curve == "video":
+        video = make_video(tmp_path / "curve-target.mp4")
+        curves = {video.item_id: ImageMotionCurve(
+            video.item_id, 2.0,
+            (ImageMotionPoint(0.0, 0.0), ImageMotionPoint(2.0, 1.0)),
+        )}
+        timeline = Timeline(items=[video])
+    elif invalid_curve == "static":
+        image.image_motion = "static"
+    elif invalid_curve == "duration":
+        curves = {image.item_id: ImageMotionCurve(
+            image.item_id, 1.0,
+            (ImageMotionPoint(0.0, 0.0), ImageMotionPoint(1.0, 1.0)),
+        )}
+    elif invalid_curve == "coverage":
+        curves = {image.item_id: ImageMotionCurve(
+            image.item_id, 2.0,
+            (ImageMotionPoint(0.25, 0.0), ImageMotionPoint(2.0, 1.0)),
+        )}
+
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    with pytest.raises(FFmpegRenderError):
+        build_ffmpeg_command(
+            timeline,
+            tmp_path / "render.mp4",
+            image_motion_curves=curves,
+        )
+
+
+def test_default_image_motion_filter_is_unchanged_without_curve(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "unchanged-zoom.jpg")
+    image.image_motion = "zoom-in"
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "zoompan=z='1+0.22*min(on/59,1)'" in command.filter_complex
