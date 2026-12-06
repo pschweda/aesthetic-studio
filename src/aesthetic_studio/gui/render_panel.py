@@ -23,8 +23,12 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.audio import analyze_audio_energy
-from aesthetic_studio.generation import map_emphasis_to_image_motion, plan_visual_emphasis
-from aesthetic_studio.project.models import Timeline
+from aesthetic_studio.generation import (
+    ImageMotionCurve,
+    map_emphasis_to_image_motion,
+    plan_visual_emphasis,
+)
+from aesthetic_studio.project.models import Timeline, TimelineItemKind
 from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
 
 
@@ -33,7 +37,7 @@ def build_audio_reactive_curves(
     *,
     strength: float = 1.0,
     sensitivity: float = 1.0,
-) -> dict[str, object]:
+) -> dict[str, ImageMotionCurve]:
     """Analyze the soundtrack and build complete curves for moving image clips."""
     if not math.isfinite(strength) or not 0 <= strength <= 2:
         raise ValueError("Audio-reactive motion strength must be between 0 and 2.")
@@ -43,7 +47,7 @@ def build_audio_reactive_curves(
     moving_items = {
         item.item_id: item
         for item in timeline.items
-        if item.kind.value == "image" and item.image_motion != "static"
+        if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static"
     }
     if not moving_items:
         raise ValueError(
@@ -59,7 +63,7 @@ def build_audio_reactive_curves(
         event_weight=0.0,
     )
     mapped_curves = map_emphasis_to_image_motion(timeline, emphasis)
-    curves: dict[str, object] = {}
+    curves: dict[str, ImageMotionCurve] = {}
     for curve in mapped_curves:
         item = moving_items.get(curve.item_id)
         if item is None:
@@ -137,12 +141,16 @@ class RenderThread(QThread):
                 )
                 self.motion_curve_count = len(motion_curves)
             self.status_changed.emit("Rendering MP4… This may take a while.")
+            render_options = {
+                "overwrite": self.overwrite,
+                "timeout_seconds": self.timeout_seconds,
+            }
+            if motion_curves is not None:
+                render_options["image_motion_curves"] = motion_curves
             result = render_timeline(
                 self.timeline,
                 self.output_path,
-                overwrite=self.overwrite,
-                timeout_seconds=self.timeout_seconds,
-                image_motion_curves=motion_curves,
+                **render_options,
             )
         except Exception as exc:
             self.render_failed.emit(str(exc))
@@ -299,8 +307,11 @@ class RenderSettingsPanel(QWidget):
         self.progress.show()
         audio_reactive = self.audio_reactive.isChecked()
         self.status_label.setText(
-            "Preparing audio-reactive render…" if audio_reactive
-            else "Rendering MP4… This may take a while."
+            (
+                "Preparing audio-reactive render…"
+                if audio_reactive
+                else "Rendering MP4… This may take a while."
+            )
         )
         self._thread = RenderThread(
             self.timeline,
