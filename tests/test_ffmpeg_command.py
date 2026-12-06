@@ -170,7 +170,7 @@ def test_rejects_missing_ffmpeg_executable(tmp_path: Path, monkeypatch) -> None:
 def test_rejects_non_mp4_output(tmp_path: Path) -> None:
     image = make_image(tmp_path / "still.jpg")
 
-    with pytest.raises(FFmpegRenderError, match="\.mp4"):
+    with pytest.raises(FFmpegRenderError, match=r"\.mp4"):
         build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mov", ffmpeg_path="ffmpeg")
 
 
