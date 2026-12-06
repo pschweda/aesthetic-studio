@@ -38,6 +38,7 @@ class SequenceSettings:
     height: int = 1080
     frame_rate: float = 30.0
     fit_mode: str = "cover"
+    image_motion: str = "static"
     project_name: str = "Generated sequence"
 
     def __post_init__(self) -> None:
@@ -82,6 +83,10 @@ class SequenceSettings:
             "stretch",
         }:
             raise SequenceGenerationError("fit_mode must be cover, contain or stretch.")
+        if self.image_motion not in {"static", "zoom-in", "zoom-out"}:
+            raise SequenceGenerationError(
+                "image_motion must be static, zoom-in or zoom-out."
+            )
         if not isinstance(self.project_name, str) or not self.project_name.strip():
             raise SequenceGenerationError("project_name must be a non-empty string.")
 
@@ -215,6 +220,9 @@ def generate_sequence(
                 source_in_seconds=source_in,
                 item_id=item_id,
                 fit_mode=settings.fit_mode,
+                image_motion=(
+                    settings.image_motion if item_kind is TimelineItemKind.IMAGE else "static"
+                ),
             )
         )
         recent_ids.append(asset.asset_id)

@@ -84,10 +84,25 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
         )
     else:
         fit = f"scale={width}:{height}"
-    filters = [
-        f"[{index}:v]{fit},setsar=1,fps={frame_rate},"
-        "format=yuv420p,setpts=PTS-STARTPTS"
-    ]
+    if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static":
+        if item.image_motion == "zoom-in":
+            zoom = "min(zoom+0.0015,1.08)"
+        else:
+            zoom = "if(eq(on,0),1.08,max(zoom-0.0015,1))"
+        motion = (
+            f"zoompan=z='{zoom}':"
+            "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d=1:s={width}x{height}:fps={frame_rate}"
+        )
+        filters = [
+            f"[{index}:v]{fit},setsar=1,{motion},"
+            "format=yuv420p,setpts=PTS-STARTPTS"
+        ]
+    else:
+        filters = [
+            f"[{index}:v]{fit},setsar=1,fps={frame_rate},"
+            "format=yuv420p,setpts=PTS-STARTPTS"
+        ]
     if item.fade_in_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")
     if item.fade_out_seconds > 0:

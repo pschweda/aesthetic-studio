@@ -73,6 +73,7 @@ class TimelineItem:
     fit_mode: str = "cover"
     fade_in_seconds: float = 0.0
     fade_out_seconds: float = 0.0
+    image_motion: str = "static"
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.source_path, "source_path")
@@ -95,6 +96,14 @@ class TimelineItem:
             or self.fit_mode not in {"cover", "contain", "stretch"}
         ):
             raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
+        if not isinstance(self.image_motion, str) or self.image_motion not in {
+            "static", "zoom-in", "zoom-out"
+        }:
+            raise TimelineValidationError(
+                "image_motion must be static, zoom-in or zoom-out."
+            )
+        if self.kind is TimelineItemKind.VIDEO and self.image_motion != "static":
+            raise TimelineValidationError("image_motion can only be used with image items.")
         if self.kind is TimelineItemKind.IMAGE and self.source_in_seconds != 0:
             raise TimelineValidationError("Image timeline items cannot have a source in-point.")
         _validate_number(self.fade_in_seconds, "fade_in_seconds", minimum=0)

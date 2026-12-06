@@ -45,6 +45,21 @@ def make_assets(tmp_path: Path) -> list[MediaAsset]:
     ]
 
 
+def test_image_motion_defaults_to_static_and_accepts_zoom_modes() -> None:
+    from aesthetic_studio.generation.sequence import SequenceSettings
+
+    assert SequenceSettings().image_motion == "static"
+    assert SequenceSettings(image_motion="zoom-in").image_motion == "zoom-in"
+    assert SequenceSettings(image_motion="zoom-out").image_motion == "zoom-out"
+
+
+def test_image_motion_rejects_unsupported_mode() -> None:
+    from aesthetic_studio.generation.sequence import SequenceGenerationError, SequenceSettings
+
+    with pytest.raises(SequenceGenerationError, match="image_motion"):
+        SequenceSettings(image_motion="pan-left")
+
+
 def test_generation_is_deterministic_for_same_seed(tmp_path: Path) -> None:
     assets = make_assets(tmp_path)
     settings = SequenceSettings(seed=42)

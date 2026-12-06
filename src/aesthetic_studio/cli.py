@@ -99,6 +99,12 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument(
         "--fit-mode", choices=("cover", "contain", "stretch"), default="cover"
     )
+    generate_parser.add_argument(
+        "--image-motion",
+        choices=("static", "zoom-in", "zoom-out"),
+        default="static",
+        help="Apply a subtle centered Ken Burns zoom to still images.",
+    )
     generate_parser.add_argument("--name", default="Generated sequence")
     generate_parser.add_argument(
         "--json", action="store_true", help="Print the generated timeline summary as JSON."
@@ -285,6 +291,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             height=args.height,
             frame_rate=args.frame_rate,
             fit_mode=args.fit_mode,
+            image_motion=args.image_motion,
             project_name=args.name,
         )
         timeline = generate_sequence(library.assets.values(), target_duration, settings)
@@ -329,6 +336,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "soundtrack_duration_seconds": soundtrack.duration_seconds if soundtrack else None,
         "visual_fade_in_seconds": args.visual_fade_in,
         "visual_fade_out_seconds": args.visual_fade_out,
+        "image_motion": args.image_motion,
     }
     if args.json:
         print(json.dumps(summary, indent=2))

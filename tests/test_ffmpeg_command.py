@@ -136,6 +136,37 @@ def test_builds_visual_fade_in_and_out_filters(tmp_path: Path, monkeypatch) -> N
     assert command.duration_seconds == 2
 
 
+def test_image_zoom_in_uses_zoompan_filter(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.image_motion = "zoom-in"
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "zoompan=z='min(zoom+0.0015,1.08)'" in command.filter_complex
+    assert "s=1920x1080:fps=30" in command.filter_complex
+    assert command.duration_seconds == 2
+
+
+def test_image_zoom_out_uses_reverse_zoompan_filter(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.image_motion = "zoom-out"
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "if(eq(on,0),1.08,max(zoom-0.0015,1))" in command.filter_complex
+
+
+def test_video_items_never_receive_image_motion_filter(tmp_path: Path, monkeypatch) -> None:
+    video = make_video(tmp_path / "clip.mp4")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[video]), tmp_path / "render.mp4")
+
+    assert "zoompan" not in command.filter_complex
+
+
 def test_default_visual_items_remain_hard_cuts(tmp_path: Path, monkeypatch) -> None:
     image = make_image(tmp_path / "still.jpg")
     monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
