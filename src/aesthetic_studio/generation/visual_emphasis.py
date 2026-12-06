@@ -136,7 +136,8 @@ def plan_visual_emphasis(
         event_component = 0.0
         if event_weight > 0 and selected_events:
             event_index = bisect_right(event_times, sample.time_seconds)
-            for event in reversed(selected_events[:event_index]):
+            for index in range(event_index - 1, -1, -1):
+                event = selected_events[index]
                 age = sample.time_seconds - event.time_seconds
                 if age > active_window:
                     break
