@@ -65,13 +65,14 @@ The **Text** tab manages timed text layers on the active project:
 - Add, select, update and remove multiple text layers.
 - Set text content, start time and duration in seconds.
 - Set normalized horizontal/vertical position (0 is the left/top edge; 1 is the right/bottom edge).
-- Configure optional font family, font size, color, opacity and left/center/right alignment.
+- Configure optional font family, font size, color, opacity and left/center/right alignment. Use the native color picker instead of entering a hex value manually.
+- Apply one of four editable style presets: centered title, lower third, top-left label or soft caption. Presets change position and typography fields only; they do not alter text or timing, and are not committed until you add or update the layer.
 - The live preview follows a selectable timeline timestamp and updates as form values change, before committing the edit.
 - Still-image clips are previewed from their source files. Video clips use cached thumbnails in `.local/thumbnails` when an asset ID is available; video playback is not part of this preview.
 - Text layers must end within the visual clip duration; this is checked before an edit is applied.
 - Changes update the active project, keep the Timeline and Render tabs synchronized, and mark the project as unsaved. Use **File → Save** to persist them.
 
-The renderer draws layers in their project order. Color picking, title presets, outline/shadow/background styling, animation and lyric synchronization remain future work.
+The renderer draws layers in their project order. Outline/shadow/background styling, animation and lyric synchronization remain future work.
 
 
 ## Timeline overview and editing
