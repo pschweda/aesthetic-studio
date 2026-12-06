@@ -169,6 +169,7 @@ def test_preview_paints_advanced_text_styles(application, tmp_path: Path) -> Non
     )
     panel = TextOverlayEditorPanel()
     panel.set_timeline(timeline)
+    panel.table.selectRow(0)
     panel.preview.resize(640, 360)
     panel.preview.show()
     application.processEvents()
