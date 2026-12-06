@@ -12,8 +12,20 @@ Launch it with:
 aesthetic-studio-gui
 ```
 
-The initial application shell supports creating an empty project and opening/saving the existing versioned timeline JSON format. The File menu provides New, Open, Save, Save As and Exit actions. Unsaved-change confirmation is included.
+The application supports creating, opening and saving the existing versioned timeline JSON format. The main workspace also includes a media library browser:
 
-This first GUI slice intentionally does not duplicate the CLI's media and generation features yet. The next slices will add media-library browsing, generation settings, preview/render controls and timeline editing. The command-line interface remains available.
+- By default it reads `.local/media-library.json` relative to the application's working directory.
+- Use **Choose library…** to select another media-library JSON file.
+- Use **Refresh** after scanning or updating the library.
+- Filter the view to all visual assets, images or videos.
+- Cached JPEG previews are read from `.local/thumbnails`; missing thumbnails do not prevent an asset from appearing.
+- Each tile shows the source filename, media type, dimensions, duration, file size and enabled state.
 
-PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra.
+To populate the default library, run the existing CLI commands from the repository directory:
+
+```powershell
+aesthetic-studio scan "E:\Aesthetic\material"
+aesthetic-studio thumbnails
+```
+
+PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. Generation settings, preview/render controls and timeline editing will be added in later slices.

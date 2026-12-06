@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.media.library import MediaLibrary
+from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -14,6 +16,8 @@ qt_widgets = pytest.importorskip("PySide6.QtWidgets")
 QApplication = qt_widgets.QApplication
 gui_module = pytest.importorskip("aesthetic_studio.gui.main_window")
 MainWindow = gui_module.MainWindow
+browser_module = pytest.importorskip("aesthetic_studio.gui.media_browser")
+MediaLibraryBrowser = browser_module.MediaLibraryBrowser
 
 
 @pytest.fixture
@@ -29,6 +33,7 @@ def test_main_window_starts_with_an_empty_project(application) -> None:
     assert window.project_path is None
     assert "Aesthetic Studio" in window.windowTitle()
     assert "Visual items: 0" in window.project_summary.text()
+    assert window.media_browser.asset_list.count() == 0
 
     window.close()
 
@@ -63,3 +68,86 @@ def test_main_window_loads_and_saves_timeline_projects(
     assert Timeline.load(destination).to_dict() == project.to_dict()
 
     window.close()
+
+
+def _asset(
+    asset_id: str,
+    path: Path,
+    kind: MediaKind,
+    *,
+    width: int = 640,
+    height: int = 360,
+    duration: float | None = None,
+) -> MediaAsset:
+    return MediaAsset(
+        asset_id=asset_id,
+        path=str(path),
+        kind=kind,
+        file_size_bytes=1024 * 1024,
+        duration_seconds=duration,
+        width=width,
+        height=height,
+    )
+
+
+def test_media_browser_loads_assets_and_applies_type_filter(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+
+    image_path = tmp_path / "still.png"
+    video_path = tmp_path / "clip.mp4"
+    library_path = tmp_path / "media-library.json"
+    library = MediaLibrary()
+    library.add_assets(
+        [
+            _asset("image-1", image_path, MediaKind.IMAGE),
+            _asset("video-1", video_path, MediaKind.VIDEO, duration=12.5),
+        ]
+    )
+    library.save(library_path)
+
+    browser = MediaLibraryBrowser(
+        library_path=library_path,
+        thumbnail_dir=tmp_path / "thumbnails",
+    )
+
+    assert browser.asset_list.count() == 2
+    assert "2 of 2" in browser.status_label.text()
+
+    browser.filter_combo.setCurrentIndex(1)
+
+    assert browser.asset_list.count() == 1
+    assert browser.asset_list.item(0).data(Qt.ItemDataRole.UserRole) == "image-1"
+
+    browser.filter_combo.setCurrentIndex(2)
+
+    assert browser.asset_list.count() == 1
+    assert "clip.mp4" in browser.asset_list.item(0).text()
+
+    browser.close()
+
+
+def test_media_browser_uses_cached_thumbnail_when_available(
+    application, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    asset = _asset("image-2", tmp_path / "still.png", MediaKind.IMAGE)
+    library_path = tmp_path / "media-library.json"
+    library = MediaLibrary()
+    library.add_assets([asset])
+    library.save(library_path)
+
+    thumbnail_dir = tmp_path / "thumbnails"
+    thumbnail_dir.mkdir()
+    Image.new("RGB", (80, 60), "navy").save(
+        thumbnail_dir / "image-2_320x320.jpg"
+    )
+
+    browser = MediaLibraryBrowser(library_path, thumbnail_dir)
+
+    assert browser.asset_list.count() == 1
+    assert not browser.asset_list.item(0).icon().isNull()
+
+    browser.close()
