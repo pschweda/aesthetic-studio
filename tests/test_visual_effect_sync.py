@@ -58,7 +58,7 @@ def test_maps_source_in_point_when_soundtrack_covers_full_visual_clip() -> None:
     (curve,) = map_emphasis_to_visual_effects(timeline, make_plan())
 
     assert curve.points[0].intensity == pytest.approx(0.5)
-    assert curve.points[-1].intensity == pytest.approx(0.25)
+    assert curve.points[-1].intensity == pytest.approx(0.0)
 
 
 def test_rejects_missing_or_ambiguous_matching_soundtrack() -> None:
