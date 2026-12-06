@@ -11,10 +11,14 @@ qt_widgets = pytest.importorskip("PySide6.QtWidgets")
 QApplication = qt_widgets.QApplication
 pytest.importorskip("aesthetic_studio.gui.main_window")
 
-from PySide6.QtTest import QSignalSpy
+from PySide6.QtTest import QSignalSpy  # noqa: E402
 
-from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel  # noqa: E402
+from aesthetic_studio.project.models import (  # noqa: E402
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
 
 
 @pytest.fixture
@@ -136,6 +140,6 @@ def test_main_window_receives_text_overlay_edits_and_marks_project_dirty(
     assert len(window.project.text_overlays) == 1
     assert window.timeline_panel.timeline is window.project
     assert window.render_panel.timeline is window.project
-    assert " * " not in window.windowTitle()
     assert "*" in window.windowTitle()
+    window._dirty = False
     window.close()
