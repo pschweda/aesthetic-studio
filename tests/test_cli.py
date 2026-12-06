@@ -223,8 +223,8 @@ def test_generate_command_applies_visual_fades_to_generated_items(
 
     exit_code = main(
         [
-            "generate", "--duration", "5", "--library", str(library_path),
-            "--output", str(output_path), "--visual-fade-in", "0.25",
+            "generate", "--duration", "5", "--image-min", "5", "--image-max", "5",
+            "--library", str(library_path), "--output", str(output_path), "--visual-fade-in", "0.25",
             "--visual-fade-out", "0.5",
         ]
     )
