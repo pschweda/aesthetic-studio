@@ -1,6 +1,6 @@
 # Sequence generation
 
-The sequence generator converts the local media library into a serializable visual timeline. It does not render media or add a soundtrack.
+The sequence generator converts the local media library into a serializable visual timeline. It does not render media. The CLI can attach a probed soundtrack after generation; the soundtrack duration is used as the default target duration.
 
 ## Python API
 
@@ -43,4 +43,4 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 
 ## Output
 
-The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. It does not include an `AudioTrack`; audio-duration matching will be introduced in the audio integration milestone.
+The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is planned as a separate analysis layer; sequence generation does not currently react to musical events.
