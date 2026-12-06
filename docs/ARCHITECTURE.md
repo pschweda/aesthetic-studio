@@ -18,8 +18,8 @@ The application should separate decisions about *what appears and when* from the
 | Data/configuration | JSON initially | Version project files; introduce a schema library if complexity warrants it |
 | Tests | pytest | Unit and integration tests with small fixtures |
 | Quality | Ruff | Formatting/linting; add type checking as the codebase matures |
-| Audio analysis | Optional librosa | Not required for the initial generator |
-| Speech recognition | Optional Whisper implementation | Isolated behind a transcription interface |
+| Audio analysis | Optional librosa or a focused beat-tracking adapter | Used for beat, downbeat and onset analysis; never required for basic generation/rendering |
+| Speech recognition / alignment | Optional Whisper or another alignment adapter | Produces editable lyric/word timestamps; isolated from the core workflow |
 
 Do not make MoviePy a core dependency by default. FFmpeg is the primary media engine; Python should orchestrate jobs, validate inputs and build render plans.
 
@@ -66,6 +66,10 @@ The selected soundtrack, timeline start, source trim, volume and fade settings.
 
 Text content, timing, style and normalized frame positioning. The initial `TextOverlay` model supports line-level timed text; dedicated subtitle cues and word-level timing can be added later.
 
+### SyncEvent / AudioAnalysis
+
+A future audio-analysis result should be represented independently of rendering. A `SyncEvent` can carry a timestamp, event type (beat, downbeat, onset/transient, lyric word or phrase), optional confidence and optional associated text. An `AudioAnalysis` result groups events with analysis metadata such as detected tempo, source identity and analysis version. These records should be serializable and editable so users can correct automatic detections and reuse the same analysis across different visual generations.
+
 ### Project / RenderPlan
 
 A versioned, serializable description of output settings, assets, timeline items, audio, text and render configuration. The render plan should be validated before FFmpeg is invoked.
@@ -82,7 +86,7 @@ Implemented in `aesthetic_studio.generation.sequence`:
 7. Trim the final item to meet the exact target duration.
 7. Derive stable project and item identifiers from the seed so the same inputs/settings produce the same serialized timeline.
 
-The generator creates visual timeline data only. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping is not implemented.
+The generator creates visual timeline data. The `audio.music` module probes a selected audio file through the existing FFprobe boundary and creates a deterministic `AudioTrack`. The CLI uses the probed music duration as the default target duration, supports trimming to a shorter target, and stores volume/fade settings in the timeline. Audio looping is not implemented. Future beat/onset analysis and lyric alignment belong behind separate optional adapters in the audio package; they should produce editable `SyncEvent` data rather than making render-time random or opaque decisions.
 
 The `rendering.ffmpeg` module exposes `build_ffmpeg_command()` and `render_timeline()`. The builder validates contiguous visual items and source files, compiles image/video inputs into normalized streams, concatenates them, applies optional per-item fades from/to black without changing segment timing, and optionally maps one soundtrack with volume and fade filters. It deliberately rejects text overlays, multiple soundtracks, timeline gaps and unsupported audio placement. Source-video audio is never mapped. The execution layer runs FFmpeg with captured diagnostics and an optional timeout, probes the output, checks dimensions/duration/audio presence, and atomically replaces the final destination only after validation. The CLI exposes this through `aesthetic-studio render`.
 
@@ -103,7 +107,7 @@ Long-running rendering should eventually run outside the GUI thread, with cancel
 
 ### Initial FFmpeg command-builder boundary
 
-The initial implementation supports contiguous image/video sequences, `cover`/`contain`/`stretch` scaling, a single soundtrack beginning at zero, and MP4/H.264/AAC output. Rendering uses a temporary sibling file and validates it with FFprobe before replacing the destination. Existing outputs are protected unless overwrite is explicitly requested, and a failed replacement leaves the previous output intact. Unit tests mock the process/probe boundaries, so FFmpeg is not required in CI. Crossfades, text rendering, gaps/overlaps, progress reporting and cancellation are not implemented yet. Visual fade-in/out durations are stored on each `TimelineItem`, default to zero for backward compatibility, and are validated so their combined duration does not exceed the item duration. Still-image motion is stored per item as `image_motion` (`static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`); the generation setting also accepts `random`, which resolves to one of the six motion effects per image using the generation seed, so the saved timeline contains concrete reproducible modes. The default is static, and FFmpeg applies `zoompan` only to image inputs. Zoom motion interpolates between 1.0x and 1.22x across the actual image segment frame count. Directional pans use a fixed 1.22x framing and move the viewport horizontally or vertically across the available crop over the segment duration. Video clips are unaffected.
+The initial implementation supports contiguous image/video sequences, `cover`/`contain`/`stretch` scaling, a single soundtrack beginning at zero, and MP4/H.264/AAC output. Rendering uses a temporary sibling file and validates it with FFprobe before replacing the destination. Existing outputs are protected unless overwrite is explicitly requested, and a failed replacement leaves the previous output intact. Unit tests mock the process/probe boundaries, so FFmpeg is not required in CI. Crossfades, text rendering, audio-driven event synchronization, gaps/overlaps, progress reporting and cancellation are not implemented yet. Visual fade-in/out durations are stored on each `TimelineItem`, default to zero for backward compatibility, and are validated so their combined duration does not exceed the item duration. Still-image motion is stored per item as `image_motion` (`static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`); the generation setting also accepts `random`, which resolves to one of the six motion effects per image using the generation seed, so the saved timeline contains concrete reproducible modes. The default is static, and FFmpeg applies `zoompan` only to image inputs. Zoom motion interpolates between 1.0x and 1.22x across the actual image segment frame count. Directional pans use a fixed 1.22x framing and move the viewport horizontally or vertically across the available crop over the segment duration. Video clips are unaffected.
 
 ## 7. Repository and data policy
 
