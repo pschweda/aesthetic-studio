@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from aesthetic_studio.project.models import TextOverlay, Timeline
-from aesthetic_studio.rendering.ffmpeg import _text_overlay_filter
+from aesthetic_studio.gui.text_preview import visible_text_at_time
+from aesthetic_studio.project.models import (
+    TextOverlay,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
+from aesthetic_studio.rendering.ffmpeg import (
+    _text_overlay_filter,
+    build_ffmpeg_command,
+)
 
 
 def test_text_animation_defaults_preserve_existing_projects() -> None:
@@ -81,3 +90,56 @@ def test_ffmpeg_filter_contains_scale_font_animation() -> None:
 
     assert "fontsize='round(48*(0.65+0.35*" in result
     assert "1-0.35*" in result
+
+
+def test_typewriter_reveals_text_progressively_in_preview() -> None:
+    overlay = TextOverlay(
+        text="Hello", start_seconds=2, duration_seconds=4,
+        animation_in="typewriter", animation_in_seconds=1,
+    )
+
+    assert visible_text_at_time(overlay, 1.9) == ""
+    assert visible_text_at_time(overlay, 2.0) == "H"
+    assert visible_text_at_time(overlay, 2.4) == "He"
+    assert visible_text_at_time(overlay, 2.8) == "Hell"
+    assert visible_text_at_time(overlay, 3.0) == "Hello"
+
+
+def test_typewriter_rejects_excessively_long_text() -> None:
+    with pytest.raises(ValueError, match="200 characters"):
+        TextOverlay(
+            text="x" * 201, start_seconds=0, duration_seconds=5,
+            animation_in="typewriter", animation_in_seconds=2,
+        )
+
+
+def test_typewriter_builds_sequential_prefix_layers(tmp_path) -> None:
+    source = tmp_path / "source.png"
+    source.write_bytes(b"fixture")
+    timeline = Timeline(
+        width=320,
+        height=180,
+        frame_rate=10,
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(
+                text="Hey", start_seconds=0.5, duration_seconds=2,
+                animation_in="typewriter", animation_in_seconds=0.6,
+            )
+        ],
+    )
+
+    command = build_ffmpeg_command(timeline, tmp_path / "out.mp4", ffmpeg_path="ffmpeg")
+
+    assert command.filter_complex.count("color=c=black@0.0") == 3
+    assert "text='H'" in command.filter_complex
+    assert "text='He'" in command.filter_complex
+    assert "text='Hey'" in command.filter_complex
+    assert command.filter_complex.count("overlay=eof_action=pass:shortest=1") == 3
