@@ -213,6 +213,7 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     panel.set_timeline(_timeline())
     panel.text.setText("Readable title")
     panel.duration.setValue(2)
+    panel.advanced_group.setChecked(True)
     panel.outline_width.setValue(3)
     panel.outline_color.setText("#112233")
     panel.shadow_x.setValue(4)
@@ -269,4 +270,23 @@ def test_text_panel_loads_advanced_styles_from_selected_overlay(application) -> 
     assert panel.box_enabled.isChecked()
     assert panel.box_opacity.value() == 0.5
     assert panel.box_padding.value() == 20
+    panel.close()
+
+
+
+def test_disabling_advanced_styling_removes_optional_effects_from_draft(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("Plain title")
+    panel.duration.setValue(2)
+    panel.advanced_group.setChecked(True)
+    panel.outline_width.setValue(4)
+    panel.box_enabled.setChecked(True)
+
+    panel.advanced_group.setChecked(False)
+    draft = panel._draft_overlay()
+
+    assert draft is not None
+    assert draft.outline_width == 0
+    assert draft.box_enabled is False
     panel.close()
