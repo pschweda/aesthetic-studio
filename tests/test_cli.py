@@ -273,6 +273,109 @@ def test_generate_command_requires_duration_or_audio(
     assert "Provide --audio" in capsys.readouterr().out
 
 
+def test_inspect_command_reports_timeline_as_json(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import (
+        AudioTrack,
+        TextOverlay,
+        Timeline,
+        TimelineItem,
+        TimelineItemKind,
+    )
+
+    image = tmp_path / "still.jpg"
+    video = tmp_path / "clip.mp4"
+    image.touch()
+    video.touch()
+    project = tmp_path / "inspect-me.json"
+    Timeline(
+        name="Inspection example",
+        width=1280,
+        height=720,
+        frame_rate=25,
+        items=[
+            TimelineItem(
+                source_path=str(image),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+                image_motion="zoom-in",
+            ),
+            TimelineItem(
+                source_path=str(video),
+                kind=TimelineItemKind.VIDEO,
+                start_seconds=3,
+                duration_seconds=7,
+                source_in_seconds=2,
+            ),
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(tmp_path / "song.mp3"),
+                duration_seconds=10,
+                volume=0.8,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(text="Artist - Track", start_seconds=1, duration_seconds=3)
+        ],
+    ).save(project)
+
+    exit_code = main(["inspect", str(project), "--json"])
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["project_name"] == "Inspection example"
+    assert report["duration_seconds"] == 10
+    assert report["resolution"] == {"width": 1280, "height": 720}
+    assert report["summary"]["item_count"] == 2
+    assert report["summary"]["image_ratio"] == 0.3
+    assert report["summary"]["video_ratio"] == 0.7
+    assert report["summary"]["audio_track_count"] == 1
+    assert report["summary"]["text_overlay_count"] == 1
+    assert report["items"][0]["image_motion"] == "zoom-in"
+    assert report["items"][1]["source_in_seconds"] == 2
+    assert report["audio_tracks"][0]["volume"] == 0.8
+
+
+def test_inspect_command_prints_readable_timeline(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "cover.jpg"
+    source.touch()
+    project = tmp_path / "readable.json"
+    Timeline(
+        name="Readable",
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=4,
+                image_motion="pan-left",
+            )
+        ],
+    ).save(project)
+
+    exit_code = main(["inspect", str(project)])
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "Project: Readable" in output
+    assert "Image share: 100.0%" in output
+    assert "cover.jpg" in output
+    assert "motion: pan-left" in output
+
+
+def test_inspect_command_reports_invalid_project(tmp_path: Path, capsys) -> None:
+    project = tmp_path / "broken.json"
+    project.write_text("{invalid", encoding="utf-8")
+
+    exit_code = main(["inspect", str(project)])
+
+    assert exit_code == 1
+    assert "ERROR:" in capsys.readouterr().out
+
+
 def test_render_command_loads_project_and_emits_json_summary(
     tmp_path: Path, capsys, monkeypatch
 ) -> None:
