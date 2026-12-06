@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 widgets = pytest.importorskip("PySide6.QtWidgets")
 QApplication = widgets.QApplication
-
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
 
 @pytest.fixture
