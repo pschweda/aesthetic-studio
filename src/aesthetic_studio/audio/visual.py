@@ -9,7 +9,6 @@ from typing import Any
 
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
 from aesthetic_studio.audio.detection import (
-    AudioAnalysisDependencyError,
     _as_scalar,
     _event_id,
     _load_librosa,
