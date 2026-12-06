@@ -104,17 +104,17 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
             horizontal_travel = "(iw-iw/zoom)"
             vertical_travel = "(ih-ih/zoom)"
             if item.image_motion == "pan-left":
-                x_position = f"{horizontal_travel}*{progress}"
+                x_position = f"{horizontal_travel}*(1-{progress})"
                 y_position = "ih/2-(ih/zoom/2)"
             elif item.image_motion == "pan-right":
-                x_position = f"{horizontal_travel}*(1-{progress})"
+                x_position = f"{horizontal_travel}*{progress}"
                 y_position = "ih/2-(ih/zoom/2)"
             elif item.image_motion == "pan-up":
                 x_position = "iw/2-(iw/zoom/2)"
-                y_position = f"{vertical_travel}*{progress}"
+                y_position = f"{vertical_travel}*(1-{progress})"
             else:
                 x_position = "iw/2-(iw/zoom/2)"
-                y_position = f"{vertical_travel}*(1-{progress})"
+                y_position = f"{vertical_travel}*{progress}"
         motion = (
             f"zoompan=z='{zoom}':"
             f"x='{x_position}':y='{y_position}':"
