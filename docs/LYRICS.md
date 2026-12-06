@@ -53,6 +53,24 @@ Treat all automatic timestamps as a draft. Rap, singing, backing vocals,
 overlapping voices, heavy effects and instrumental interference can reduce
 alignment quality. Listen and correct the result before rendering.
 
+## Project persistence
+
+Lyric documents can be stored directly in a timeline project. The project JSON
+preserves the lyric document ID, source format, import offset, line/word IDs,
+text and any available timestamps:
+
+    from aesthetic_studio.project import Timeline
+    from aesthetic_studio.text.lyrics import import_lyrics
+
+    timeline = Timeline(lyrics=import_lyrics("First line\nSecond line"))
+    timeline.save(".local/projects/song.json")
+    reopened = Timeline.load(".local/projects/song.json")
+    lyrics = reopened.lyrics
+
+Timeline schema version 2 adds the optional `lyrics` field. Existing version 1
+projects continue to load and are upgraded in memory; saving writes version 2.
+Projects without lyrics store `null` and remain valid.
+
 ## Timing semantics
 
 - LRC timestamps apply to the lyric line/phrase, not to every word.
