@@ -148,7 +148,7 @@ def _build_parser() -> argparse.ArgumentParser:
     for command_name, action in (("lock", "Lock"), ("unlock", "Unlock")):
         lock_parser = commands.add_parser(
             command_name,
-            help=f"{action} one visual timeline item against future regeneration.",
+            help=f"{action} one visual item in the saved timeline project.",
         )
         lock_parser.add_argument("project", help="Timeline project JSON file.")
         lock_parser.add_argument(
