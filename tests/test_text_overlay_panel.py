@@ -1,0 +1,141 @@
+"""Tests for the GUI text-overlay editor."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+QApplication = qt_widgets.QApplication
+pytest.importorskip("aesthetic_studio.gui.main_window")
+
+from PySide6.QtTest import QSignalSpy
+
+from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+
+@pytest.fixture
+def application():
+    return QApplication.instance() or QApplication([])
+
+
+def _timeline() -> Timeline:
+    return Timeline(
+        name="Text editor test",
+        width=1280,
+        height=720,
+        items=[
+            TimelineItem(
+                source_path="background.jpg",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=8,
+            )
+        ],
+    )
+
+
+def test_text_panel_adds_updates_and_removes_overlay_without_losing_project_data(
+    application,
+) -> None:
+    timeline = _timeline()
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel.text.setText("Track title")
+    panel.start.setValue(1.25)
+    panel.duration.setValue(3)
+    panel.x.setValue(0.5)
+    panel.y.setValue(0.82)
+    panel.font_family.setText("Arial")
+    panel.font_size.setValue(64)
+    panel.color.setText("#F4F4F4")
+    panel.opacity.setValue(0.75)
+    panel.alignment.setCurrentText("center")
+    panel.add_overlay()
+
+    assert changed.count() == 1
+    added = changed.at(0)[0]
+    assert len(added.text_overlays) == 1
+    overlay = added.text_overlays[0]
+    assert overlay.text == "Track title"
+    assert overlay.start_seconds == 1.25
+    assert overlay.duration_seconds == 3
+    assert overlay.font_family == "Arial"
+    assert overlay.font_size == 64
+    assert overlay.color == "#F4F4F4"
+    assert overlay.opacity == 0.75
+    assert overlay.alignment == "center"
+    assert added.items == timeline.items
+    assert added.project_id == timeline.project_id
+
+    panel.text.setText("Updated title")
+    panel.start.setValue(2)
+    panel.update_overlay()
+
+    assert changed.count() == 2
+    updated = changed.at(1)[0]
+    assert updated.text_overlays[0].overlay_id == overlay.overlay_id
+    assert updated.text_overlays[0].text == "Updated title"
+    assert updated.text_overlays[0].start_seconds == 2
+
+    panel.remove_overlay()
+
+    assert changed.count() == 3
+    removed = changed.at(2)[0]
+    assert removed.text_overlays == []
+    assert removed.items == timeline.items
+    assert removed.project_id == timeline.project_id
+    panel.close()
+
+
+def test_text_panel_rejects_overlay_outside_visual_duration(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    changed = QSignalSpy(panel.timeline_changed)
+    panel.text.setText("Too late")
+    panel.start.setValue(7)
+    panel.duration.setValue(2)
+
+    panel.add_overlay()
+
+    assert changed.count() == 0
+    assert "within the visual clip duration" in panel.status.text()
+    assert panel.table.rowCount() == 0
+    panel.close()
+
+
+def test_text_panel_disables_adding_when_project_has_no_visual_clips(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(Timeline())
+
+    assert not panel.add_button.isEnabled()
+    assert panel.table.rowCount() == 0
+    panel.close()
+
+
+def test_main_window_receives_text_overlay_edits_and_marks_project_dirty(
+    application,
+) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
+
+    window = MainWindow()
+    window.project = _timeline()
+    window._refresh_project_summary()
+    window._dirty = False
+
+    window.text_panel.text.setText("Artist")
+    window.text_panel.duration.setValue(2)
+    window.text_panel.add_overlay()
+
+    assert window._dirty
+    assert len(window.project.text_overlays) == 1
+    assert window.timeline_panel.timeline is window.project
+    assert window.render_panel.timeline is window.project
+    assert " * " not in window.windowTitle()
+    assert "*" in window.windowTitle()
+    window.close()
