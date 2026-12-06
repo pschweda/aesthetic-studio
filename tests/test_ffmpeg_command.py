@@ -268,16 +268,20 @@ def test_rejects_output_overwriting_source(tmp_path: Path) -> None:
         build_ffmpeg_command(Timeline(items=[image]), image.source_path, ffmpeg_path="ffmpeg")
 
 
-def test_rejects_text_overlays_until_overlay_renderer_exists(tmp_path: Path) -> None:
+def test_builds_text_overlay_filter_after_visual_concatenation(
+    tmp_path: Path, monkeypatch
+) -> None:
     image = make_image(tmp_path / "still.jpg")
-    overlay = TextOverlay(text="Title", start_seconds=0, duration_seconds=1)
+    overlay = TextOverlay(text="Title", start_seconds=0.5, duration_seconds=1)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    timeline = Timeline(items=[image], text_overlays=[overlay])
 
-    with pytest.raises(FFmpegRenderError, match="Text overlays are not supported"):
-        build_ffmpeg_command(
-            Timeline(items=[image], text_overlays=[overlay]),
-            tmp_path / "render.mp4",
-            ffmpeg_path="ffmpeg",
-        )
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert "[vout]drawtext=" in command.filter_complex
+    assert "text='Title':expansion=none" in command.filter_complex
+    assert "enable='between(t,0.5,1.5)'" in command.filter_complex
+    assert "[vtext0]" in command.arguments
 
 
 def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:

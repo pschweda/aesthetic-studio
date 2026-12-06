@@ -89,7 +89,8 @@ The root document contains a schema version, stable project ID, name, output set
 - Audio volume and text opacity use normalized values from 0.0 to 1.0.
 - Audio fades must be non-negative and their combined duration cannot exceed the audio track duration.
 - A soundtrack track references its original source file; a shorter timeline duration trims the source from its in-point. The initial CLI does not loop music when the target duration exceeds the source duration.
-- Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right.
+- Text positions use normalized frame coordinates: (0, 0) is top-left and (1, 1) is bottom-right. Text overlays are rendered with FFmpeg `drawtext`; `x` and `y` identify the text anchor position, with horizontal alignment applied around the x coordinate. The current renderer supports font family, font size, color and opacity. It does not yet expose outline, shadow, background boxes or text animation.
+: (0, 0) is top-left and (1, 1) is bottom-right.
 - Text alignment is `left`, `center` or `right`.
 - Image fit mode is `cover`, `contain` or `stretch`.
 - Still-image motion is `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`; it defaults to `static` for older project files and is not valid for video items. The generation CLI also accepts `random`, which resolves to a concrete per-image motion mode using the generation seed.

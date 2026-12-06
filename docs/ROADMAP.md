@@ -207,3 +207,8 @@ Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timelin
 ### M5.6 — GUI clip lock controls
 
 Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock/Unlock control to the Timeline tab. Lock state is reflected in the clip table, emitted as an updated project, and persisted through the existing timeline format. The existing selected-range regeneration engine already treats locked clips as fixed anchors.
+
+### M6.1 — FFmpeg text overlay rendering
+
+Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls, title-card presets, outline/shadow/background styling, animation and lyric alignment remain future slices.
+

@@ -1,0 +1,124 @@
+"""Tests for rendering timed text overlays through FFmpeg drawtext."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from aesthetic_studio.project.models import TextOverlay, Timeline
+from aesthetic_studio.rendering import FFmpegRenderError, build_ffmpeg_command
+
+
+def _timeline(tmp_path: Path, overlays: list[TextOverlay]) -> Timeline:
+    image = tmp_path / "background.jpg"
+    image.touch()
+    from aesthetic_studio.project.models import TimelineItem, TimelineItemKind
+
+    item = TimelineItem(
+        source_path=str(image),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=8,
+    )
+    return Timeline(
+        width=1280,
+        height=720,
+        frame_rate=30,
+        items=[item],
+        text_overlays=overlays,
+    )
+
+
+def test_builds_timed_drawtext_filter_with_typography_and_position(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Snowy Days",
+        start_seconds=1.5,
+        duration_seconds=3,
+        x=0.5,
+        y=0.8,
+        font_family="Arial",
+        font_size=64,
+        color="#F4F4F4",
+        opacity=0.75,
+        alignment="center",
+    )
+
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "render.mp4"
+    )
+
+    assert "[vout]drawtext=" in command.filter_complex
+    assert "text='Snowy Days':expansion=none" in command.filter_complex
+    assert "fontsize=64" in command.filter_complex
+    assert "fontcolor=#F4F4F4@0.75" in command.filter_complex
+    assert "x=640-text_w/2" in command.filter_complex
+    assert "y=576" in command.filter_complex
+    assert "font='Arial'" in command.filter_complex
+    assert "enable='between(t,1.5,4.5)'" in command.filter_complex
+    assert "-map" in command.arguments
+    assert "[vtext0]" in command.arguments
+
+
+def test_drawtext_escapes_filter_special_characters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="It's 100%: calm, dreamy; [night]",
+        start_seconds=0,
+        duration_seconds=2,
+    )
+
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "render.mp4"
+    )
+
+    assert r"It\'s 100\%\: calm\, dreamy\; \[night\]" in command.filter_complex
+
+
+def test_multiple_text_overlays_are_chained_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlays = [
+        TextOverlay(text="Artist", start_seconds=0, duration_seconds=8, y=0.1),
+        TextOverlay(text="Track title", start_seconds=2, duration_seconds=4, y=0.8),
+    ]
+
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, overlays), tmp_path / "render.mp4"
+    )
+
+    assert "[vout]drawtext=" in command.filter_complex
+    assert "[vtext0]drawtext=" in command.filter_complex
+    assert command.arguments[command.arguments.index("-map") + 1] == "[vtext1]"
+
+
+def test_rejects_text_overlay_that_extends_past_visual_timeline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(text="Too long", start_seconds=7, duration_seconds=2)
+
+    with pytest.raises(FFmpegRenderError, match="within the visual timeline duration"):
+        build_ffmpeg_command(
+            _timeline(tmp_path, [overlay]), tmp_path / "render.mp4"
+        )
+
+
+def test_empty_text_overlay_does_not_add_drawtext_filter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(text="", start_seconds=0, duration_seconds=2)
+
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "render.mp4"
+    )
+
+    assert "drawtext=" not in command.filter_complex
+    assert command.arguments[command.arguments.index("-map") + 1] == "[vout]"
