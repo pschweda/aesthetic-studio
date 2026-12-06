@@ -138,7 +138,7 @@ class TextOverlayEditorPanel(QWidget):
 
         self.animation_in = QComboBox(self)
         self.animation_in.addItems(
-            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter"]
         )
         form.addRow("Entrance animation", self.animation_in)
         self.animation_in_seconds = self._time_spin()
