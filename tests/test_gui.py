@@ -365,6 +365,8 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     from PySide6.QtTest import QSignalSpy
 
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
+    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.audio.visual import AudioVisualAnalysis
 
     image_path = tmp_path / "sync-source.png"
     from PIL import Image
@@ -793,6 +795,7 @@ def test_audio_reactive_event_modes_propagate_detector_errors(
             )
         ],
     )
+
     def unavailable(path):
         raise RuntimeError("Optional combined audio analysis unavailable.")
 
