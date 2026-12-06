@@ -371,7 +371,7 @@ def test_audio_emphasis_modulates_directional_pan(
         image_motion_curves={image.item_id: curve},
     )
 
-    assert "x='(iw-iw/zoom)*(min(on/59,1)*(if(lte(on,59)" in command.filter_complex
+    assert "x='(iw-iw/zoom)*(min(on/59,1)*(if(lte(on,1)" in command.filter_complex
     assert "0.25" in command.filter_complex
     assert "0.75" in command.filter_complex
 
