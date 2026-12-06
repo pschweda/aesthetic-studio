@@ -12,6 +12,12 @@ from aesthetic_studio.generation.sequence import (
     SequenceSettings,
     generate_sequence,
 )
+from aesthetic_studio.generation.visual_effect_sync import (
+    VisualEffectCurve,
+    VisualEffectPlanningError,
+    VisualEffectPoint,
+    map_emphasis_to_visual_effects,
+)
 from aesthetic_studio.generation.visual_emphasis import (
     VisualEmphasisPlan,
     VisualEmphasisPoint,
@@ -27,8 +33,12 @@ __all__ = [
     "SequenceSettings",
     "VisualEmphasisPlan",
     "VisualEmphasisPoint",
+    "VisualEffectCurve",
+    "VisualEffectPlanningError",
+    "VisualEffectPoint",
     "generate_sequence",
     "map_emphasis_to_image_motion",
+    "map_emphasis_to_visual_effects",
     "plan_visual_emphasis",
     "regenerate_selected_range",
 ]
