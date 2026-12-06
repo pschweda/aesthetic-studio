@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from aesthetic_studio.audio.analysis import AudioAnalysis
+from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEventType
 from aesthetic_studio.audio.sync import SyncPlanningError, plan_sync_cuts
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
@@ -45,6 +45,10 @@ class SequenceSettings:
     sync_interval_seconds: float = 1.5
     sync_tolerance_seconds: float = 0.15
     sync_min_gap_seconds: float = 0.25
+    sync_event_types: tuple[SyncEventType, ...] = (
+        SyncEventType.BEAT,
+        SyncEventType.ONSET,
+    )
     project_name: str = "Generated sequence"
 
     def __post_init__(self) -> None:
@@ -75,6 +79,21 @@ class SequenceSettings:
             raise SequenceGenerationError(
                 "sync_min_gap_seconds cannot exceed sync_interval_seconds."
             )
+        if not isinstance(self.sync_event_types, (tuple, list)):
+            raise SequenceGenerationError("sync_event_types must be a non-empty sequence.")
+        try:
+            selected_event_types = tuple(
+                SyncEventType(event_type) for event_type in self.sync_event_types
+            )
+        except (TypeError, ValueError) as exc:
+            raise SequenceGenerationError(
+                "sync_event_types contains an unsupported event type."
+            ) from exc
+        if not selected_event_types:
+            raise SequenceGenerationError("sync_event_types must contain at least one event type.")
+        if len(selected_event_types) != len(set(selected_event_types)):
+            raise SequenceGenerationError("sync_event_types cannot contain duplicates.")
+        object.__setattr__(self, "sync_event_types", selected_event_types)
         if self.video_min_seconds > self.video_max_seconds:
             raise SequenceGenerationError("video_min_seconds cannot exceed video_max_seconds.")
         if self.image_min_seconds > self.image_max_seconds:
@@ -244,6 +263,7 @@ def generate_sequence(
                 interval_seconds=settings.sync_interval_seconds,
                 tolerance_seconds=settings.sync_tolerance_seconds,
                 min_gap_seconds=settings.sync_min_gap_seconds,
+                event_types=settings.sync_event_types,
             )
         except SyncPlanningError as exc:
             raise SequenceGenerationError(f"Could not plan audio-synchronized cuts: {exc}") from exc

@@ -356,6 +356,95 @@ def make_audio_analysis(
     )
 
 
+def test_lyric_phrase_events_can_drive_generated_cut_boundaries(tmp_path: Path) -> None:
+    assets = [
+        make_asset(tmp_path / "lyric-a.jpg", kind=MediaKind.IMAGE, asset_id="lyric-a"),
+        make_asset(tmp_path / "lyric-b.jpg", kind=MediaKind.IMAGE, asset_id="lyric-b"),
+    ]
+    analysis = make_audio_analysis(
+        events=[
+            SyncEvent(
+                2.08,
+                SyncEventType.LYRIC_PHRASE,
+                event_id="phrase-one",
+                label="First line",
+            ),
+            SyncEvent(
+                4.06,
+                SyncEventType.LYRIC_PHRASE,
+                event_id="phrase-two",
+                label="Second line",
+            ),
+            SyncEvent(2.01, SyncEventType.BEAT, event_id="beat-one"),
+        ]
+    )
+    settings = SequenceSettings(
+        video_ratio=0,
+        sync_interval_seconds=2,
+        sync_tolerance_seconds=0.15,
+        sync_min_gap_seconds=0.5,
+        sync_event_types=(SyncEventType.LYRIC_PHRASE,),
+    )
+
+    timeline = generate_sequence(assets, 6, settings, audio_analysis=analysis)
+
+    assert [item.start_seconds for item in timeline.items] == pytest.approx(
+        [0, 2.08, 4.06]
+    )
+    assert [item.duration_seconds for item in timeline.items] == pytest.approx(
+        [2.08, 1.98, 1.94]
+    )
+
+
+def test_combined_beat_and_lyric_events_choose_nearest_eligible_event(
+    tmp_path: Path,
+) -> None:
+    image = make_asset(
+        tmp_path / "combined-sync.jpg",
+        kind=MediaKind.IMAGE,
+        asset_id="combined-sync",
+    )
+    analysis = make_audio_analysis(
+        events=[
+            SyncEvent(
+                1.96,
+                SyncEventType.BEAT,
+                event_id="beat",
+            ),
+            SyncEvent(
+                2.04,
+                SyncEventType.LYRIC_WORD,
+                event_id="lyric-word",
+                label="hello",
+            ),
+        ]
+    )
+    settings = SequenceSettings(
+        video_ratio=0,
+        sync_interval_seconds=2,
+        sync_tolerance_seconds=0.1,
+        sync_min_gap_seconds=0.5,
+        sync_event_types=(SyncEventType.BEAT, SyncEventType.LYRIC_WORD),
+    )
+
+    timeline = generate_sequence([image], 4, settings, audio_analysis=analysis)
+
+    assert timeline.items[1].start_seconds == pytest.approx(1.96)
+
+
+def test_sync_event_types_reject_empty_unknown_and_duplicate_values() -> None:
+    with pytest.raises(SequenceGenerationError, match="at least one"):
+        SequenceSettings(sync_event_types=())
+
+    with pytest.raises(SequenceGenerationError, match="unsupported"):
+        SequenceSettings(sync_event_types=("not-an-event",))
+
+    with pytest.raises(SequenceGenerationError, match="duplicates"):
+        SequenceSettings(
+            sync_event_types=(SyncEventType.BEAT, SyncEventType.BEAT)
+        )
+
+
 def test_audio_analysis_snaps_generated_sequence_boundaries(tmp_path: Path) -> None:
     assets = [
         make_asset(tmp_path / "sync-a.jpg", kind=MediaKind.IMAGE, asset_id="sync-a"),
