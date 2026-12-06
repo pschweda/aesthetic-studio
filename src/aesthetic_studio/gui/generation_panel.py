@@ -1,0 +1,280 @@
+"""Desktop controls for generating a mixed-media timeline."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aesthetic_studio.audio import (
+    MusicIntegrationError,
+    create_soundtrack_track,
+    load_music_asset,
+)
+from aesthetic_studio.generation import (
+    SequenceGenerationError,
+    SequenceSettings,
+    generate_sequence,
+)
+from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
+from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
+
+DEFAULT_MUSIC_DIRECTORY = Path(r"E:\Aesthetic\music")
+
+
+class GenerationSettingsPanel(QWidget):
+    """Collect generation options and create a saved timeline project."""
+
+    timeline_generated = Signal(object, str)
+
+    def __init__(
+        self,
+        library_path: str | Path = ".local/media-library.json",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.library_path = Path(library_path)
+        self._build_layout()
+
+    def _build_layout(self) -> None:
+        root = QVBoxLayout(self)
+        group = QGroupBox("Generate a sequence", self)
+        form = QFormLayout(group)
+
+        music_row = QHBoxLayout()
+        self.music_path = QLineEdit(self)
+        self.music_path.setPlaceholderText("Optional soundtrack (MP3, WAV, …)")
+        music_row.addWidget(self.music_path, 1)
+        browse_music = QPushButton("Browse…", self)
+        browse_music.clicked.connect(self._choose_music)
+        music_row.addWidget(browse_music)
+        form.addRow("Music", music_row)
+
+        self.duration = self._double_spin(0, 0, 86400, 1)
+        self.duration.setSpecialValueText("Use full music duration")
+        form.addRow("Target duration (s)", self.duration)
+
+        self.video_ratio = self._double_spin(0.5, 0, 1, 0.05, 2)
+        form.addRow("Video share", self.video_ratio)
+
+        self.video_min = self._double_spin(0.5, 0.01, 120, 0.1)
+        self.video_max = self._double_spin(2, 0.01, 120, 0.1)
+        form.addRow("Video segment min (s)", self.video_min)
+        form.addRow("Video segment max (s)", self.video_max)
+
+        self.image_min = self._double_spin(2, 0.01, 600, 0.25)
+        self.image_max = self._double_spin(5, 0.01, 600, 0.25)
+        form.addRow("Image duration min (s)", self.image_min)
+        form.addRow("Image duration max (s)", self.image_max)
+
+        self.motion = QComboBox(self)
+        self.motion.addItems(
+            [
+                "static", "random", "zoom-in", "zoom-out",
+                "pan-left", "pan-right", "pan-up", "pan-down",
+            ]
+        )
+        form.addRow("Image motion", self.motion)
+
+        self.fit_mode = QComboBox(self)
+        self.fit_mode.addItems(["cover", "contain", "stretch"])
+        form.addRow("Image/video fit", self.fit_mode)
+
+        self.seed = self._integer_spin(0, -2147483648, 2147483647)
+        form.addRow("Random seed", self.seed)
+
+        self.no_repeat = self._integer_spin(1, 0, 1000)
+        form.addRow("No-repeat window", self.no_repeat)
+
+        self.max_reuses = self._integer_spin(0, 0, 100000)
+        self.max_reuses.setSpecialValueText("Unlimited")
+        form.addRow("Max uses per asset", self.max_reuses)
+
+        self.audio_volume = self._double_spin(1, 0, 1, 0.05, 2)
+        form.addRow("Music volume", self.audio_volume)
+
+        self.audio_fade_in = self._double_spin(0, 0, 600, 0.25)
+        self.audio_fade_out = self._double_spin(0, 0, 600, 0.25)
+        form.addRow("Music fade-in (s)", self.audio_fade_in)
+        form.addRow("Music fade-out (s)", self.audio_fade_out)
+
+        self.visual_fade_in = self._double_spin(0, 0, 60, 0.1)
+        self.visual_fade_out = self._double_spin(0, 0, 60, 0.1)
+        form.addRow("Visual fade-in (s)", self.visual_fade_in)
+        form.addRow("Visual fade-out (s)", self.visual_fade_out)
+
+        self.project_name = QLineEdit("Generated sequence", self)
+        form.addRow("Project name", self.project_name)
+
+        self.output_path = QLineEdit(
+            ".local/projects/generated-sequence.json", self
+        )
+        output_row = QHBoxLayout()
+        output_row.addWidget(self.output_path, 1)
+        browse_output = QPushButton("Choose…", self)
+        browse_output.clicked.connect(self._choose_output)
+        output_row.addWidget(browse_output)
+        form.addRow("Save timeline to", output_row)
+
+        root.addWidget(group)
+        self.generate_button = QPushButton("Generate timeline", self)
+        self.generate_button.clicked.connect(self.generate)
+        root.addWidget(self.generate_button)
+        self.status_label = QLabel(
+            "Generation creates a timeline project; video rendering is a separate step.",
+            self,
+        )
+        self.status_label.setWordWrap(True)
+        root.addWidget(self.status_label)
+
+    @staticmethod
+    def _double_spin(
+        value: float,
+        minimum: float,
+        maximum: float,
+        step: float,
+        decimals: int = 2,
+    ) -> QDoubleSpinBox:
+        widget = QDoubleSpinBox()
+        widget.setRange(minimum, maximum)
+        widget.setSingleStep(step)
+        widget.setDecimals(decimals)
+        widget.setValue(value)
+        return widget
+
+    @staticmethod
+    def _integer_spin(value: int, minimum: int, maximum: int) -> QSpinBox:
+        widget = QSpinBox()
+        widget.setRange(minimum, maximum)
+        widget.setValue(value)
+        return widget
+
+    def _choose_music(self) -> None:
+        current = self.music_path.text().strip()
+        start = Path(current).expanduser() if current else DEFAULT_MUSIC_DIRECTORY
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose soundtrack",
+            str(start),
+            "Audio files (*.mp3 *.wav *.m4a *.aac *.flac *.ogg);;All files (*)",
+        )
+        if selected:
+            self.music_path.setText(selected)
+
+    def _choose_output(self) -> None:
+        selected, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save generated timeline",
+            self.output_path.text(),
+            "Aesthetic Studio project (*.json)",
+        )
+        if selected:
+            self.output_path.setText(selected)
+
+    def generate(self) -> None:
+        """Generate and save a timeline using the shared domain services."""
+        self.generate_button.setEnabled(False)
+        try:
+            music_path = self.music_path.text().strip()
+            soundtrack = None
+            if music_path:
+                music_asset = load_music_asset(music_path)
+                target_duration = (
+                    music_asset.duration_seconds
+                    if self.duration.value() == 0
+                    else self.duration.value()
+                )
+                soundtrack = create_soundtrack_track(
+                    music_asset,
+                    duration_seconds=target_duration,
+                    volume=self.audio_volume.value(),
+                    fade_in_seconds=self.audio_fade_in.value(),
+                    fade_out_seconds=self.audio_fade_out.value(),
+                )
+            else:
+                target_duration = self.duration.value()
+                if target_duration <= 0:
+                    raise MusicIntegrationError(
+                        "Choose a soundtrack or enter a target duration."
+                    )
+
+            if self.video_min.value() > self.video_max.value():
+                raise SequenceGenerationError(
+                    "Video minimum duration cannot exceed its maximum."
+                )
+            if self.image_min.value() > self.image_max.value():
+                raise SequenceGenerationError(
+                    "Image minimum duration cannot exceed its maximum."
+                )
+
+            library = MediaLibrary.load(self.library_path)
+            settings = SequenceSettings(
+                video_min_seconds=self.video_min.value(),
+                video_max_seconds=self.video_max.value(),
+                image_min_seconds=self.image_min.value(),
+                image_max_seconds=self.image_max.value(),
+                video_ratio=self.video_ratio.value(),
+                no_repeat_window=self.no_repeat.value(),
+                max_asset_reuses=self.max_reuses.value() or None,
+                seed=self.seed.value(),
+                fit_mode=self.fit_mode.currentText(),
+                image_motion=self.motion.currentText(),
+                project_name=self.project_name.text().strip(),
+            )
+            timeline = generate_sequence(
+                library.assets.values(), target_duration, settings
+            )
+            timeline.items = [
+                item.__class__(
+                    **{
+                        **{
+                            field: getattr(item, field)
+                            for field in item.__dataclass_fields__
+                        },
+                        "fade_in_seconds": self.visual_fade_in.value(),
+                        "fade_out_seconds": self.visual_fade_out.value(),
+                    }
+                )
+                for item in timeline.items
+            ]
+            if soundtrack is not None:
+                timeline.audio_tracks.append(soundtrack)
+
+            destination_text = self.output_path.text().strip()
+            if not destination_text:
+                raise TimelineFileError("Choose an output path for the generated timeline.")
+            destination = Path(destination_text).expanduser()
+            timeline.save(destination)
+            self.status_label.setText(
+                f"Generated {len(timeline.items)} visual item(s), "
+                f"{target_duration:.2f} seconds. Saved to {destination}"
+            )
+            self.timeline_generated.emit(timeline, str(destination.resolve()))
+        except (
+            MediaLibraryError,
+            MusicIntegrationError,
+            SequenceGenerationError,
+            TimelineFileError,
+            TimelineValidationError,
+            OSError,
+            ValueError,
+        ) as exc:
+            QMessageBox.critical(self, "Could not generate timeline", str(exc))
+            self.status_label.setText(f"Generation failed: {exc}")
+        finally:
+            self.generate_button.setEnabled(True)
