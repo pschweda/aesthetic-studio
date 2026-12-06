@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -24,7 +25,10 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.audio import (
+    AudioAnalysisDependencyError,
+    AudioDetectionError,
     MusicIntegrationError,
+    analyze_audio_file,
     create_soundtrack_track,
     load_music_asset,
 )
@@ -74,6 +78,19 @@ class GenerationSettingsPanel(QWidget):
         self.duration = self._double_spin(0, 0, 86400, 1)
         self.duration.setSpecialValueText("Use full music duration")
         form.addRow("Target duration (s)", self.duration)
+
+        self.sync_to_audio = QCheckBox("Align visual cuts to detected beats and onsets", self)
+        self.sync_to_audio.setObjectName("syncToAudio")
+        self.sync_to_audio.toggled.connect(self._set_sync_controls_enabled)
+        form.addRow("Audio synchronization", self.sync_to_audio)
+
+        self.sync_interval = self._double_spin(1.5, 0.1, 60, 0.1)
+        self.sync_tolerance = self._double_spin(0.15, 0, 2, 0.05)
+        self.sync_min_gap = self._double_spin(0.25, 0.05, 10, 0.05)
+        form.addRow("Sync interval (s)", self.sync_interval)
+        form.addRow("Sync tolerance (s)", self.sync_tolerance)
+        form.addRow("Sync minimum gap (s)", self.sync_min_gap)
+        self._set_sync_controls_enabled(False)
 
         self.video_ratio = self._double_spin(50, 0, 100, 5, 0)
         self.video_ratio.setSuffix("%")
@@ -153,6 +170,11 @@ class GenerationSettingsPanel(QWidget):
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
 
+    def _set_sync_controls_enabled(self, enabled: bool) -> None:
+        """Enable synchronization parameters only when audio sync is selected."""
+        for control in (self.sync_interval, self.sync_tolerance, self.sync_min_gap):
+            control.setEnabled(enabled)
+
     @staticmethod
     def _double_spin(
         value: float,
@@ -203,8 +225,16 @@ class GenerationSettingsPanel(QWidget):
         try:
             music_path = self.music_path.text().strip()
             soundtrack = None
+            audio_analysis = None
+            if self.sync_to_audio.isChecked() and not music_path:
+                raise MusicIntegrationError(
+                    "Choose a soundtrack before enabling audio synchronization."
+                )
             if music_path:
                 music_asset = load_music_asset(music_path)
+                if self.sync_to_audio.isChecked():
+                    self.status_label.setText("Analyzing soundtrack beats and onsets…")
+                    audio_analysis = analyze_audio_file(music_path)
                 target_duration = (
                     music_asset.duration_seconds
                     if self.duration.value() == 0
@@ -245,10 +275,14 @@ class GenerationSettingsPanel(QWidget):
                 seed=self.seed.value(),
                 fit_mode=self.fit_mode.currentText(),
                 image_motion=self.motion.currentText(),
+                sync_interval_seconds=self.sync_interval.value(),
+                sync_tolerance_seconds=self.sync_tolerance.value(),
+                sync_min_gap_seconds=self.sync_min_gap.value(),
                 project_name=self.project_name.text().strip(),
             )
             timeline = generate_sequence(
-                library.assets.values(), target_duration, settings
+                library.assets.values(), target_duration, settings,
+                audio_analysis=audio_analysis,
             )
             timeline.items = [
                 replace(
@@ -266,13 +300,25 @@ class GenerationSettingsPanel(QWidget):
                 raise TimelineFileError("Choose an output path for the generated timeline.")
             destination = Path(destination_text).expanduser()
             timeline.save(destination)
+            sync_summary = ""
+            if audio_analysis is not None:
+                tempo = (
+                    f"{audio_analysis.tempo_bpm:.1f} BPM"
+                    if audio_analysis.tempo_bpm
+                    else "unknown tempo"
+                )
+                sync_summary = (
+                    f" Audio sync: {tempo}; {len(audio_analysis.events)} event(s)."
+                )
             self.status_label.setText(
                 f"Generated {len(timeline.items)} visual item(s), "
-                f"{target_duration:.2f} seconds. Saved to {destination}"
+                f"{target_duration:.2f} seconds.{sync_summary} Saved to {destination}"
             )
             self.timeline_generated.emit(timeline, str(destination.resolve()))
         except (
             MediaLibraryError,
+            AudioAnalysisDependencyError,
+            AudioDetectionError,
             MusicIntegrationError,
             SequenceGenerationError,
             TimelineFileError,
