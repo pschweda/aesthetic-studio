@@ -74,7 +74,22 @@ The **Text** tab manages timed text layers on the active project:
 - Text layers must end within the visual clip duration; this is checked before an edit is applied.
 - Changes update the active project, keep the Timeline and Render tabs synchronized, and mark the project as unsaved. Use **File → Save** to persist them.
 
-The renderer draws layers in their project order. Optional text styling includes an outline width/color, a shadow with horizontal/vertical offsets and color, and a rectangular background box with color, opacity and padding. All three treatments are disabled by default. The live preview approximates these treatments; final font rasterization can differ slightly from FFmpeg. Fade-in and fade-out animations are supported by the renderer. Entrance and exit animations support directional slides and scale, with independent durations and a configurable slide distance. The entrance-only typewriter mode progressively reveals characters over its configured duration and is limited to 200 characters per layer. The live preview approximates all these effects at the selected timestamp. Lyric synchronization remains future work.
+The renderer draws layers in their project order. Optional text styling includes an outline width/color, a shadow with horizontal/vertical offsets and color, and a rectangular background box with color, opacity and padding. All three treatments are disabled by default. The live preview approximates these treatments; final font rasterization can differ slightly from FFmpeg. Fade-in and fade-out animations are supported by the renderer. Entrance and exit animations support directional slides and scale, with independent durations and a configurable slide distance. The entrance-only typewriter mode progressively reveals characters over its configured duration and is limited to 200 characters per layer. The live preview approximates all these effects at the selected timestamp.
+
+
+## Lyrics
+
+The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` file into the active project:
+
+- Use **Import lyrics…** to choose a file. UTF-8 byte-order marks are accepted.
+- Plain-text files create ordered lyric lines without timestamps. LRC files preserve their supplied line timestamps.
+- Each line is tokenized into words for later alignment, but import does not invent word-level timestamps.
+- The table shows each line's start time, text and word count. The summary reports how many line and word timestamps are present.
+- **Remove lyrics** clears the lyric document from the project.
+- Import failures leave the existing lyric document unchanged.
+- Lyrics are stored inside the timeline project JSON. Importing or removing lyrics marks the project as modified; use **File → Save** to persist the change.
+
+Automatic word alignment, manual timing correction, lyric display styling and synchronized lyric rendering are separate follow-up steps.
 
 
 ## Timeline overview and editing
