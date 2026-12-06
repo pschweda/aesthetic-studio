@@ -92,6 +92,11 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--image-min", type=float, default=2.0)
     generate_parser.add_argument("--image-max", type=float, default=5.0)
     generate_parser.add_argument("--no-repeat-window", type=int, default=1)
+    generate_parser.add_argument(
+        "--max-asset-reuses",
+        type=int,
+        help="Maximum number of times one source asset may appear; unlimited by default.",
+    )
     generate_parser.add_argument("--seed", type=int, default=0)
     generate_parser.add_argument("--width", type=int, default=1920)
     generate_parser.add_argument("--height", type=int, default=1080)
@@ -289,6 +294,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             image_max_seconds=args.image_max,
             video_ratio=args.video_ratio,
             no_repeat_window=args.no_repeat_window,
+            max_asset_reuses=args.max_asset_reuses,
             seed=args.seed,
             width=args.width,
             height=args.height,
@@ -340,6 +346,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "visual_fade_in_seconds": args.visual_fade_in,
         "visual_fade_out_seconds": args.visual_fade_out,
         "image_motion": args.image_motion,
+        "max_asset_reuses": settings.max_asset_reuses,
     }
     if args.json:
         print(json.dumps(summary, indent=2))
