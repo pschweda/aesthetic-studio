@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from aesthetic_studio.generation.visual_effect_sync import (
-    VisualEffectCurve,
     VisualEffectPlanningError,
     VisualEffectPoint,
     map_emphasis_to_visual_effects,
