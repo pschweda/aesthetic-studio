@@ -23,6 +23,10 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio.detection import analyze_audio_file
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.alignment import align_lyrics_to_audio
+from aesthetic_studio.text.lyric_overlays import (
+    LyricOverlayError,
+    create_lyric_word_overlays,
+)
 from aesthetic_studio.text.lyrics import (
     LyricDocument,
     LyricImportError,
@@ -67,7 +71,7 @@ class LyricAlignmentThread(QThread):
 
 
 class LyricsEditorPanel(QWidget):
-    """Import, align and manually correct word timings in the active project."""
+    """Import, align, correct and convert lyric words to timed text overlays."""
 
     timeline_changed = Signal(object)
 
@@ -157,6 +161,13 @@ class LyricsEditorPanel(QWidget):
         timing_actions.addStretch(1)
         root.addLayout(timing_actions)
 
+        self.generate_overlays_button = QPushButton(
+            "Create word-synchronized text overlays", self
+        )
+        self.generate_overlays_button.clicked.connect(self.generate_word_overlays)
+        self.generate_overlays_button.setEnabled(False)
+        root.addWidget(self.generate_overlays_button)
+
         self.status = QLabel(
             "Import a .txt lyric sheet or a timestamped .lrc file. "
             "Plain-text and LRC line imports do not create word-level timings.",
@@ -183,6 +194,7 @@ class LyricsEditorPanel(QWidget):
             self.summary.setText("No lyrics imported")
             self.remove_button.setEnabled(False)
             self.align_button.setEnabled(False)
+            self.generate_overlays_button.setEnabled(False)
             self._update_word_controls()
             self.word_table.blockSignals(False)
             return
@@ -236,6 +248,10 @@ class LyricsEditorPanel(QWidget):
         self.word_table.resizeColumnsToContents()
         self.remove_button.setEnabled(self._alignment_thread is None)
         self._update_alignment_availability()
+        self.generate_overlays_button.setEnabled(
+            len(self.timeline.audio_tracks) == 1
+            and self._alignment_thread is None
+        )
         self.word_table.blockSignals(False)
         self._update_word_controls()
 
@@ -385,6 +401,28 @@ class LyricsEditorPanel(QWidget):
         self.status.setText("Word timing cleared. Save the project to keep this change.")
         return True
 
+    def generate_word_overlays(self) -> bool:
+        """Create or refresh renderer-ready overlays from timed lyric words."""
+        if self.timeline is None or self._alignment_thread is not None:
+            return False
+        try:
+            updated = create_lyric_word_overlays(self.timeline)
+        except LyricOverlayError as exc:
+            self.status.setText(f"Could not create lyric overlays: {exc}")
+            return False
+        self.timeline = updated
+        self._populate()
+        self.timeline_changed.emit(updated)
+        count = sum(
+            overlay.overlay_id.startswith("lyric-word-")
+            for overlay in updated.text_overlays
+        )
+        self.status.setText(
+            f"Created {count} word-synchronized text overlay(s). "
+            "Review their appearance in the Text tab and save the project."
+        )
+        return True
+
     def _restore_word_selection(self, selected: tuple[int, int]) -> None:
         try:
             row = self._word_rows.index(selected)
@@ -421,6 +459,7 @@ class LyricsEditorPanel(QWidget):
         self.import_button.setEnabled(False)
         self.remove_button.setEnabled(False)
         self.align_button.setEnabled(False)
+        self.generate_overlays_button.setEnabled(False)
         self.language_code.setEnabled(False)
         self.device.setEnabled(False)
         self.progress_label.setText(
