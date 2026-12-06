@@ -28,7 +28,7 @@ aesthetic-studio scan "E:\Aesthetic\material"
 aesthetic-studio thumbnails
 ```
 
-PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. Preview/render controls and timeline editing will be added in later slices.
+PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. Timeline editing and an in-app playback preview will be added in later slices.
 
 
 ## Generation settings
@@ -42,3 +42,17 @@ The **Generate** tab exposes the existing deterministic sequence generator:
 - Set the project name and output timeline JSON path.
 
 Generation reads the media library selected in the **Media library** tab and writes a normal versioned timeline project. The generated timeline becomes the active project in the main window. This step does not render an MP4; use the existing CLI render command until GUI render controls are implemented.
+
+
+## MP4 rendering
+
+The **Render** tab renders the active project through the existing FFmpeg renderer:
+
+- The output defaults to `.local/renders/<project-name>.mp4`; use **Browse…** to choose another destination.
+- Existing output files are protected unless **Replace an existing output file** is enabled.
+- The render timeout defaults to no time limit; enter a positive number of seconds to enforce one.
+- Rendering runs on a background Qt thread so the interface remains responsive.
+- An indeterminate activity bar is shown while rendering. It intentionally does not display a percentage because the current renderer does not expose frame-level progress.
+- On success, the application reports the verified MP4 path, duration, resolution, file size and soundtrack presence. On failure, the renderer's diagnostic message is shown in the tab.
+
+FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback, cancellation, or text-overlay rendering. Text overlays remain unsupported by the current FFmpeg renderer.
