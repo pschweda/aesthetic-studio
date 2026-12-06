@@ -141,6 +141,11 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 - **M2.3 - Generation constraints and refinement:** implemented on `feat/per-asset-reuse-limits`. Adds an optional hard per-asset reuse cap (`max_asset_reuses`) alongside the existing soft no-repeat window. The cap is deterministic, generation switches to the other media type when the preferred pool is exhausted, and fails clearly if all eligible assets are exhausted. Weighted selection and reusable generation profiles remain planned.
 - **M2.4 - Sequence inspection and editing:** CLI foundation implemented across `feat/timeline-inspection`, `feat/timeline-clip-replacement`, `feat/timeline-clip-lock-controls` and `feat/selected-range-regeneration`. Includes project inspection, non-destructive single-item replacement, explicit lock/unlock controls, and selected-range regeneration. Range regeneration preserves the selected time span, uses locked items as fixed anchors, and retains soundtrack, text overlays and project settings. Commands write a separate project by default. GUI-based review, reordering, direct timing adjustments and visual timeline editing remain planned.
 
+
+### M6.2 — GUI text overlay editing
+
+Implemented on `feat/gui-text-overlay-editor`: adds a Text tab for creating, selecting, editing and removing timed text layers on the active project. Exposes text content, start/duration, normalized position, font family, font size, color, opacity and horizontal alignment. Validates that overlays remain within the visual timeline duration, preserves stable overlay IDs when editing, and synchronizes edits with the Timeline and Render tabs. Live preview, title presets, advanced styling, animation and lyric workflows remain planned.
+
 ### M10 - Audio synchronization (planned)
 
 Audio synchronization will make visual timing respond to musical structure and vocal delivery. It is intentionally separated from the renderer: analysis produces reusable, editable timing events, while generation and rendering decide how to use them.
@@ -210,5 +215,5 @@ Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock
 
 ### M6.1 — FFmpeg text overlay rendering
 
-Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls, title-card presets, outline/shadow/background styling, animation and lyric alignment remain future slices.
+Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls are implemented in M6.2. Title-card presets, outline/shadow/background styling, animation and lyric alignment remain future slices.
 
