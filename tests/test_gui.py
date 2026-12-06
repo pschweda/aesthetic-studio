@@ -365,8 +365,6 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     from PySide6.QtTest import QSignalSpy
 
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
-    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
-    from aesthetic_studio.audio.visual import AudioVisualAnalysis
 
     image_path = tmp_path / "sync-source.png"
     from PIL import Image
@@ -527,7 +525,6 @@ def test_audio_reactive_curve_builder_filters_static_and_partial_clips(
     tmp_path: Path, monkeypatch
 ) -> None:
     from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
-    from aesthetic_studio.audio.visual import AudioVisualAnalysis
     from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
     from aesthetic_studio.project.models import AudioTrack
 
