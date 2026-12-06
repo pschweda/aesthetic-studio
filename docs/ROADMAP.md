@@ -112,6 +112,7 @@ Milestones are ordered to validate the media/rendering foundation before investi
 | M7 - Visual polish | Image motion, visual effects, transitions and reusable presets | Users can create and reuse a coherent visual style |
 | M8 - Review and editing | Preview, clip locking, replacement, partial regeneration and timeline controls | Users can refine output without regenerating the entire project |
 | M9 - Optimization and distribution | Performance, error handling, packaging, documentation and export profiles | Reliable installable desktop build and documented release process |
+| M10 - Audio synchronization | Beat/downbeat and transient detection, word-level lyric timing, synchronization policies and manual correction | Visual events can be aligned to music structure and reviewed or adjusted before rendering |
 
 ### M1 implementation slices
 
@@ -128,15 +129,30 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 
 - **M4.1 - FFmpeg command construction:** implemented on `feat/ffmpeg-render-command-builder`. Compiles contiguous image/video timeline items into normalized streams joined with hard cuts, supports `cover`/`contain`/`stretch`, maps one optional soundtrack with volume/fades, and excludes source-video audio. The builder validates source files and rejects unsupported timeline shapes.
 - **M4.2 - Render execution and CLI:** implemented on `feat/ffmpeg-render-execution`. Executes FFmpeg, captures errors and supports an optional timeout, validates output streams/dimensions/duration with FFprobe, atomically replaces output files, protects existing renders unless overwrite is explicit, and exposes `aesthetic-studio render`.
-- **M4.3 - Visual fades:** implemented on `feat/visual-fade-transitions`. Adds validated per-item fade-in/fade-out settings, preserves older timeline JSON through zero-value defaults, applies FFmpeg fades to/from black without changing item or project duration, and exposes `--visual-fade-in` / `--visual-fade-out` on `generate`. True overlapping crossfades remain a later slice.
+- **M4.3 - Visual fades:** implemented on `feat/visual-fade-transitions`. Adds validated per-item fade-in/fade-out settings, preserves older timeline JSON through zero-value defaults, applies FFmpeg fades to/from black without changing item or project duration, and exposes `--visual-fade-in` / `--visual-fade-out` on `generate`. These are fades through black, not overlapping crossfades. True crossfades remain planned.
 - **M7.1 - Still-image motion:** implemented on `feat/ken-burns-image-motion`, with directional pan extensions on `feat/directional-image-panning`. Adds opt-in centered zoom-in/zoom-out and left/right/up/down pan motion for image timeline items using FFmpeg `zoompan`; movement is interpolated over the image segment duration. A seeded `random` generation mode can assign varied motion to individual stills reproducibly. Static images and video clips remain unchanged by default.
 
 ### M2 implementation slices
 
 - **M2.1 - Timeline domain models and serialization:** implemented on `feat/timeline-domain-models`. Establishes validated visual items, audio tracks, text overlays, project settings, duration calculation and versioned JSON persistence.
 - **M2.2 - Sequence generation:** implemented on `feat/sequence-generation`. Generates a reproducible mixed-media timeline from enabled, existing library assets; supports target video share, separate image/video duration ranges, no-repeat windows, valid randomized video in-points and exact target-duration trimming.
-- **M2.3 - Generation constraints and refinement:** in progress. Adds an optional hard per-asset reuse cap (`max_asset_reuses`) alongside the existing soft no-repeat window. The cap is deterministic, applies independently to image/video assets, and fails clearly if the eligible pool is exhausted. Weighted selection and reusable generation profiles remain planned.
-- **M2.4 - Sequence inspection and editing:** in progress. Adds CLI inspection, non-destructive single-item replacement, explicit lock/unlock controls, and selected-range regeneration from the media library. Range regeneration preserves the selected time span, uses locked items as fixed anchors, and retains audio tracks, text overlays and project settings. Editing commands preserve the original project by default and write a separate project. GUI-based review, reordering and finer-grained editing remain planned.
+- **M2.3 - Generation constraints and refinement:** implemented on `feat/per-asset-reuse-limits`. Adds an optional hard per-asset reuse cap (`max_asset_reuses`) alongside the existing soft no-repeat window. The cap is deterministic, generation switches to the other media type when the preferred pool is exhausted, and fails clearly if all eligible assets are exhausted. Weighted selection and reusable generation profiles remain planned.
+- **M2.4 - Sequence inspection and editing:** CLI foundation implemented across `feat/timeline-inspection`, `feat/timeline-clip-replacement`, `feat/timeline-clip-lock-controls` and `feat/selected-range-regeneration`. Includes project inspection, non-destructive single-item replacement, explicit lock/unlock controls, and selected-range regeneration. Range regeneration preserves the selected time span, uses locked items as fixed anchors, and retains soundtrack, text overlays and project settings. Commands write a separate project by default. GUI-based review, reordering, direct timing adjustments and visual timeline editing remain planned.
+
+### M10 - Audio synchronization (planned)
+
+Audio synchronization will make visual timing respond to musical structure and vocal delivery. It is intentionally separated from the renderer: analysis produces reusable, editable timing events, while generation and rendering decide how to use them.
+
+Planned capabilities:
+
+- **Beat and downbeat detection:** estimate tempo and beat positions; distinguish downbeats where supported.
+- **Transient/onset detection:** identify sharp percussive events and strong musical hits that may not align perfectly to a regular beat grid.
+- **Word-level lyric alignment:** accept imported lyrics and estimate word timestamps from the audio; treat automatic alignment as a draft that can be corrected.
+- **Synchronization policies:** optionally align clip boundaries, still-image changes, zoom/pan emphasis, transitions and selected effects to beats, downbeats, transients or lyric events.
+- **Manual correction:** provide a way to move, add or remove detected events and adjust lyric timing before rendering.
+- **Intensity controls:** let users choose how strongly visual changes follow detected events, including softer modes that avoid cutting on every beat.
+
+A likely implementation path is to begin with optional beat/onset analysis (for example through librosa or a focused beat-tracking library), then add lyric alignment as a separate optional capability. Word timestamps should be stored in a common timing representation so user-supplied lyrics and automatically aligned lyrics use the same downstream workflow. No analysis package should become mandatory for basic media generation or rendering.
 
 ## 4. Initial MVP boundary
 
