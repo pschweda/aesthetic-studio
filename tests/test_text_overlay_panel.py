@@ -143,3 +143,65 @@ def test_main_window_receives_text_overlay_edits_and_marks_project_dirty(
     assert "*" in window.windowTitle()
     window._dirty = False
     window.close()
+
+
+
+def test_text_presets_update_draft_style_without_changing_text_or_timing(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("My track")
+    panel.start.setValue(1.5)
+    panel.duration.setValue(2.5)
+    panel.preset.setCurrentText("Lower third")
+
+    panel.apply_text_preset()
+
+    assert panel.text.text() == "My track"
+    assert panel.start.value() == 1.5
+    assert panel.duration.value() == 2.5
+    assert panel.x.value() == 0.08
+    assert panel.y.value() == 0.78
+    assert panel.font_size.value() == 48
+    assert panel.color.text() == "#FFFFFF"
+    assert panel.opacity.value() == 1.0
+    assert panel.alignment.currentText() == "left"
+    assert panel.timeline.text_overlays == []
+    assert "Add or update" in panel.status.text()
+    panel.close()
+
+
+def test_color_picker_updates_draft_color_when_user_accepts(application, monkeypatch) -> None:
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    monkeypatch.setattr(
+        QColorDialog,
+        "getColor",
+        lambda *_args, **_kwargs: QColor("#aabbcc"),
+    )
+
+    panel.choose_color()
+
+    assert panel.color.text() == "#AABBCC"
+    panel.close()
+
+
+def test_color_picker_cancel_keeps_existing_draft_color(application, monkeypatch) -> None:
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.color.setText("#123456")
+    monkeypatch.setattr(
+        QColorDialog,
+        "getColor",
+        lambda *_args, **_kwargs: QColor(),
+    )
+
+    panel.choose_color()
+
+    assert panel.color.text() == "#123456"
+    panel.close()

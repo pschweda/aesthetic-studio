@@ -6,8 +6,9 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
+    QColorDialog,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -76,6 +77,18 @@ class TextOverlayEditorPanel(QWidget):
         self.table.itemSelectionChanged.connect(self._selection_changed)
         root.addWidget(self.table, 1)
 
+        preset_row = QHBoxLayout()
+        preset_row.addWidget(QLabel("Style preset", self))
+        self.preset = QComboBox(self)
+        self.preset.addItems(
+            ["Centered title", "Lower third", "Top-left label", "Soft caption"]
+        )
+        preset_row.addWidget(self.preset, 1)
+        self.apply_preset_button = QPushButton("Apply preset", self)
+        self.apply_preset_button.clicked.connect(self.apply_text_preset)
+        preset_row.addWidget(self.apply_preset_button)
+        root.addLayout(preset_row)
+
         form = QFormLayout()
         self.text = QLineEdit(self)
         self.text.setPlaceholderText("Artist name, track title or quote")
@@ -103,8 +116,13 @@ class TextOverlayEditorPanel(QWidget):
         self.font_size.setValue(48)
         form.addRow("Font size", self.font_size)
 
+        color_row = QHBoxLayout()
         self.color = QLineEdit("#FFFFFF", self)
-        form.addRow("Color", self.color)
+        color_row.addWidget(self.color, 1)
+        self.color_button = QPushButton("Choose…", self)
+        self.color_button.clicked.connect(self.choose_color)
+        color_row.addWidget(self.color_button)
+        form.addRow("Color", color_row)
 
         self.opacity = self._normalized_spin()
         self.opacity.setValue(1.0)
@@ -171,6 +189,63 @@ class TextOverlayEditorPanel(QWidget):
             (self.alignment, "currentTextChanged"),
         ):
             getattr(widget, signal_name).connect(self._refresh_preview)
+
+    def apply_text_preset(self) -> None:
+        """Apply a visual layout preset to the editable form fields only."""
+        presets = {
+            "Centered title": {
+                "x": 0.5,
+                "y": 0.46,
+                "font_size": 72,
+                "color": "#FFFFFF",
+                "opacity": 1.0,
+                "alignment": "center",
+            },
+            "Lower third": {
+                "x": 0.08,
+                "y": 0.78,
+                "font_size": 48,
+                "color": "#FFFFFF",
+                "opacity": 1.0,
+                "alignment": "left",
+            },
+            "Top-left label": {
+                "x": 0.06,
+                "y": 0.08,
+                "font_size": 36,
+                "color": "#F2F2F2",
+                "opacity": 0.95,
+                "alignment": "left",
+            },
+            "Soft caption": {
+                "x": 0.5,
+                "y": 0.9,
+                "font_size": 32,
+                "color": "#E6E6E6",
+                "opacity": 0.85,
+                "alignment": "center",
+            },
+        }
+        values = presets[self.preset.currentText()]
+        self.x.setValue(values["x"])
+        self.y.setValue(values["y"])
+        self.font_size.setValue(values["font_size"])
+        self.color.setText(values["color"])
+        self.opacity.setValue(values["opacity"])
+        self.alignment.setCurrentText(values["alignment"])
+        self.status.setText(
+            "Style preset applied to the form. Add or update the text layer to save it."
+        )
+        self._refresh_preview()
+
+    def choose_color(self) -> None:
+        """Open the native color dialog and update the draft color when accepted."""
+        initial = QColor(self.color.text().strip())
+        if not initial.isValid():
+            initial = QColor("#FFFFFF")
+        selected = QColorDialog.getColor(initial, self, "Choose text color")
+        if selected.isValid():
+            self.color.setText(selected.name().upper())
 
     def set_timeline(self, timeline: Timeline) -> None:
         """Attach a project and refresh the list of text layers."""
