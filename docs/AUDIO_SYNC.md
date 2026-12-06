@@ -7,6 +7,9 @@ a video.
 
 ```python
 from aesthetic_studio.audio import analyze_audio_file, plan_sync_cuts
+from aesthetic_studio.audio.analysis import SyncEventType
+from aesthetic_studio.generation import SequenceSettings, generate_sequence
+from aesthetic_studio.text import import_lyrics
 
 analysis = analyze_audio_file(r"E:\\Aesthetic\\music\\YOUR_TRACK.mp3")
 cuts = plan_sync_cuts(
@@ -27,6 +30,38 @@ planner can filter by event type (for example, beats only or onsets only), uses
 event strength to break equal-distance ties, avoids reusing the same event, and
 enforces a minimum gap between neighboring cuts.
 
-The first version deliberately keeps the planner separate from sequence
-generation. A subsequent integration step can consume these cut points while
-preserving clip source bounds, locked items and the exact project duration.
+## Using lyric events for sequence cuts
+
+Lyric phrase and word timestamps can also participate in the same cut planner.
+The planner still uses a regular target interval and only snaps when a selected
+event falls inside the configured tolerance window. This avoids creating a cut
+for every word in a dense vocal passage.
+
+```python
+lyrics = import_lyrics("[00:02.08]First lyric line\n[00:04.06]Second lyric line")
+analysis = lyrics.add_to_analysis(analysis)
+
+settings = SequenceSettings(
+    sync_interval_seconds=2.0,
+    sync_tolerance_seconds=0.15,
+    sync_min_gap_seconds=0.5,
+    sync_event_types=(SyncEventType.LYRIC_PHRASE,),
+)
+timeline = generate_sequence(media_assets, 60, settings, audio_analysis=analysis)
+```
+
+Choose event types explicitly to control the visual cadence:
+
+- Beats and onsets (the default): follow the musical rhythm.
+- Lyric phrases: prefer lyric-line starts, producing less frequent vocal-aware changes.
+- Lyric words: allow word starts to influence cuts when they are close to the target schedule.
+- Combined types: pass any combination of beat, downbeat, onset, lyric phrase and lyric word events.
+
+When combining event types, the planner selects the eligible event closest to each
+requested cut; event strength breaks equal-distance ties. It never reuses an
+event and continues to enforce the minimum cut gap. If no eligible event is
+nearby, the requested cut time remains unchanged.
+
+The lyric document must contain actual timestamps. Plain imported lyrics without
+alignment do not produce timed sync events. Use the existing lyric alignment or
+manual timing workflow before adding lyric events to the analysis.
