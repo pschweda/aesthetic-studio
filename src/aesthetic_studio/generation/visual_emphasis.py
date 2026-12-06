@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from aesthetic_studio.audio.analysis import SyncEvent, SyncEventType
 from aesthetic_studio.audio.energy import AudioEnergyEnvelope
