@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -164,3 +164,4 @@ class MediaLibraryBrowser(QWidget):
             return
         self.library_path = Path(selected).expanduser()
         self.reload_library()
+        self.library_path_changed.emit(str(self.library_path))
