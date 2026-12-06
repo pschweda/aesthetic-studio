@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio import (
     AudioAnalysisDependencyError,
     AudioDetectionError,
+    AudioAnalysis,
     MusicIntegrationError,
     analyze_audio_file,
     create_soundtrack_track,
@@ -43,6 +44,25 @@ from aesthetic_studio.project.models import TimelineFileError, TimelineValidatio
 DEFAULT_MUSIC_DIRECTORY = Path(r"E:\Aesthetic\music")
 
 
+class AudioAnalysisThread(QThread):
+    """Analyze one soundtrack without blocking the GUI event loop."""
+
+    analysis_succeeded = Signal(object)
+    analysis_failed = Signal(str)
+
+    def __init__(self, music_path: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.music_path = music_path
+
+    def run(self) -> None:
+        try:
+            analysis = analyze_audio_file(self.music_path)
+        except Exception as exc:
+            self.analysis_failed.emit(str(exc))
+        else:
+            self.analysis_succeeded.emit(analysis)
+
+
 class GenerationSettingsPanel(QWidget):
     """Collect generation options and create a saved timeline project."""
 
@@ -55,6 +75,7 @@ class GenerationSettingsPanel(QWidget):
     ) -> None:
         super().__init__(parent)
         self.library_path = Path(library_path)
+        self._analysis_thread: AudioAnalysisThread | None = None
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -62,6 +83,7 @@ class GenerationSettingsPanel(QWidget):
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         content = QWidget()
+        self._settings_content = content
         content_layout = QVBoxLayout(content)
         group = QGroupBox("Generate a sequence", content)
         form = QFormLayout(group)
@@ -220,21 +242,19 @@ class GenerationSettingsPanel(QWidget):
             self.output_path.setText(selected)
 
     def generate(self) -> None:
-        """Generate and save a timeline using the shared domain services."""
+        """Validate inputs, then analyze audio asynchronously when requested."""
+        if self._analysis_thread is not None:
+            return
         self.generate_button.setEnabled(False)
         try:
             music_path = self.music_path.text().strip()
-            soundtrack = None
-            audio_analysis = None
             if self.sync_to_audio.isChecked() and not music_path:
                 raise MusicIntegrationError(
                     "Choose a soundtrack before enabling audio synchronization."
                 )
-            if music_path:
-                music_asset = load_music_asset(music_path)
-                if self.sync_to_audio.isChecked():
-                    self.status_label.setText("Analyzing soundtrack beats and onsets…")
-                    audio_analysis = analyze_audio_file(music_path)
+
+            music_asset = load_music_asset(music_path) if music_path else None
+            if music_asset is not None:
                 target_duration = (
                     music_asset.duration_seconds
                     if self.duration.value() == 0
@@ -249,6 +269,7 @@ class GenerationSettingsPanel(QWidget):
                 )
             else:
                 target_duration = self.duration.value()
+                soundtrack = None
                 if target_duration <= 0:
                     raise MusicIntegrationError(
                         "Choose a soundtrack or enter a target duration."
@@ -263,6 +284,63 @@ class GenerationSettingsPanel(QWidget):
                     "Image minimum duration cannot exceed its maximum."
                 )
 
+            if self.sync_to_audio.isChecked():
+                self._settings_content.setEnabled(False)
+                self.status_label.setText(
+                    "Analyzing soundtrack beats and onsets in the background…"
+                )
+                thread = AudioAnalysisThread(music_path, self)
+                self._analysis_thread = thread
+                thread.analysis_succeeded.connect(self._on_audio_analysis_succeeded)
+                thread.analysis_failed.connect(self._on_audio_analysis_failed)
+                thread.finished.connect(self._on_audio_analysis_finished)
+                thread.start()
+                self._pending_generation = (target_duration, soundtrack)
+                return
+
+            self._complete_generation(target_duration, soundtrack, None)
+        except (
+            MediaLibraryError,
+            AudioAnalysisDependencyError,
+            AudioDetectionError,
+            MusicIntegrationError,
+            SequenceGenerationError,
+            TimelineFileError,
+            TimelineValidationError,
+            OSError,
+            ValueError,
+        ) as exc:
+            self._report_generation_error(str(exc))
+        finally:
+            if self._analysis_thread is None:
+                self.generate_button.setEnabled(True)
+
+    @Slot(object)
+    def _on_audio_analysis_succeeded(self, analysis: AudioAnalysis) -> None:
+        target_duration, soundtrack = self._pending_generation
+        self._complete_generation(target_duration, soundtrack, analysis)
+
+    @Slot(str)
+    def _on_audio_analysis_failed(self, message: str) -> None:
+        self._report_generation_error(message)
+
+    @Slot()
+    def _on_audio_analysis_finished(self) -> None:
+        thread = self._analysis_thread
+        self._analysis_thread = None
+        self._settings_content.setEnabled(True)
+        self.generate_button.setEnabled(True)
+        if thread is not None:
+            thread.deleteLater()
+
+    def _complete_generation(
+        self,
+        target_duration: float,
+        soundtrack,
+        audio_analysis: AudioAnalysis | None,
+    ) -> None:
+        """Generate, persist and publish the timeline after optional analysis."""
+        try:
             library = MediaLibrary.load(self.library_path)
             settings = SequenceSettings(
                 video_min_seconds=self.video_min.value(),
@@ -326,7 +404,21 @@ class GenerationSettingsPanel(QWidget):
             OSError,
             ValueError,
         ) as exc:
-            QMessageBox.critical(self, "Could not generate timeline", str(exc))
-            self.status_label.setText(f"Generation failed: {exc}")
-        finally:
+            self._report_generation_error(str(exc))
+
+    def _report_generation_error(self, message: str) -> None:
+        QMessageBox.critical(self, "Could not generate timeline", message)
+        self.status_label.setText(f"Generation failed: {message}")
+
+    def wait_for_analysis(self) -> None:
+        """Wait for audio analysis before the owning window is destroyed."""
+        thread = self._analysis_thread
+        if thread is not None and thread.isRunning():
+            self.status_label.setText(
+                "Waiting for soundtrack analysis to finish before closing…"
+            )
+            thread.wait()
+            self._analysis_thread = None
+            thread.deleteLater()
+            self._settings_content.setEnabled(True)
             self.generate_button.setEnabled(True)
