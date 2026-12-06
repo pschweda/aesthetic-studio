@@ -1,0 +1,213 @@
+"""Timeline overview and non-destructive clip duration editing."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineValidationError
+
+
+class TimelineEditorPanel(QWidget):
+    """Show ordered timeline items and allow ripple duration adjustments."""
+
+    timeline_changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.timeline: Timeline | None = None
+        self._selected_item_id: str | None = None
+        self._build_layout()
+
+    def _build_layout(self) -> None:
+        root = QVBoxLayout(self)
+        self.summary = QLabel("No active timeline", self)
+        self.summary.setWordWrap(True)
+        root.addWidget(self.summary)
+
+        self.table = QTableWidget(0, 7, self)
+        self.table.setHorizontalHeaderLabels(
+            ["#", "Type", "Source", "Start (s)", "Duration (s)", "End (s)", "Locked"]
+        )
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.itemSelectionChanged.connect(self._selection_changed)
+        root.addWidget(self.table, 1)
+
+        inspector = QFormLayout()
+        self.selected_label = QLabel("Select a clip to inspect it.", self)
+        self.selected_label.setWordWrap(True)
+        inspector.addRow("Selected clip", self.selected_label)
+
+        self.duration = QDoubleSpinBox(self)
+        self.duration.setRange(0.01, 86400)
+        self.duration.setDecimals(3)
+        self.duration.setSingleStep(0.25)
+        self.duration.setSuffix(" s")
+        inspector.addRow("Duration", self.duration)
+
+        buttons = QHBoxLayout()
+        self.apply_button = QPushButton("Apply duration (ripple)", self)
+        self.apply_button.clicked.connect(self.apply_duration)
+        self.apply_button.setEnabled(False)
+        buttons.addWidget(self.apply_button)
+        buttons.addStretch(1)
+        inspector.addRow(buttons)
+        root.addLayout(inspector)
+
+        self.status = QLabel(
+            "Duration changes move subsequent clips by the same amount. "
+            "Source files are never modified.",
+            self,
+        )
+        self.status.setWordWrap(True)
+        root.addWidget(self.status)
+
+    def set_timeline(self, timeline: Timeline) -> None:
+        """Display a new active timeline."""
+        self.timeline = timeline
+        self._selected_item_id = None
+        self._populate()
+        self.selected_label.setText("Select a clip to inspect it.")
+        self.apply_button.setEnabled(False)
+
+    def _populate(self) -> None:
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        timeline = self.timeline
+        if timeline is None:
+            self.summary.setText("No active timeline")
+            self.table.blockSignals(False)
+            return
+
+        self.summary.setText(
+            f"{timeline.name} · {len(timeline.items)} visual clips · "
+            f"{timeline.duration_seconds:.2f} s total · "
+            f"{timeline.width} × {timeline.height} at {timeline.frame_rate:g} fps"
+        )
+        for index, clip in enumerate(timeline.items, start=1):
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            values = (
+                str(index),
+                clip.kind.value.title(),
+                Path(clip.source_path).name,
+                f"{clip.start_seconds:.3f}",
+                f"{clip.duration_seconds:.3f}",
+                f"{clip.end_seconds:.3f}",
+                "Yes" if clip.locked else "No",
+            )
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if column == 0:
+                    cell.setData(Qt.ItemDataRole.UserRole, clip.item_id)
+                self.table.setItem(row, column, cell)
+            self.table.item(row, 2).setToolTip(clip.source_path)
+        self.table.resizeColumnsToContents()
+        self.table.blockSignals(False)
+
+    def _selection_changed(self) -> None:
+        rows = self.table.selectionModel().selectedRows()
+        if not rows or self.timeline is None:
+            self._selected_item_id = None
+            self.selected_label.setText("Select a clip to inspect it.")
+            self.apply_button.setEnabled(False)
+            return
+        row = rows[0].row()
+        item_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        clip = next((item for item in self.timeline.items if item.item_id == item_id), None)
+        if clip is None:
+            return
+        self._selected_item_id = item_id
+        self.selected_label.setText(
+            f"{clip.kind.value.title()} · {Path(clip.source_path).name}\n"
+            f"Start {clip.start_seconds:.3f} s · End {clip.end_seconds:.3f} s · "
+            f"{'Locked' if clip.locked else 'Unlocked'}"
+        )
+        self.duration.setValue(clip.duration_seconds)
+        self.apply_button.setEnabled(True)
+
+    def apply_duration(self) -> None:
+        """Change one clip duration and ripple the timing of all later clips."""
+        if self.timeline is None or self._selected_item_id is None:
+            return
+        selected_index = next(
+            (
+                index
+                for index, clip in enumerate(self.timeline.items)
+                if clip.item_id == self._selected_item_id
+            ),
+            None,
+        )
+        if selected_index is None:
+            return
+
+        original = self.timeline.items[selected_index]
+        new_duration = self.duration.value()
+        if original.fade_in_seconds + original.fade_out_seconds > new_duration:
+            QMessageBox.warning(
+                self,
+                "Invalid duration",
+                "The new duration is shorter than the clip's combined fade durations.",
+            )
+            return
+
+        delta = new_duration - original.duration_seconds
+        updated_items: list[TimelineItem] = []
+        try:
+            for index, clip in enumerate(self.timeline.items):
+                if index == selected_index:
+                    updated_items.append(replace(clip, duration_seconds=new_duration))
+                elif index > selected_index:
+                    updated_items.append(
+                        replace(clip, start_seconds=clip.start_seconds + delta)
+                    )
+                else:
+                    updated_items.append(clip)
+            updated = Timeline(
+                name=self.timeline.name,
+                width=self.timeline.width,
+                height=self.timeline.height,
+                frame_rate=self.timeline.frame_rate,
+                items=updated_items,
+                audio_tracks=list(self.timeline.audio_tracks),
+                text_overlays=list(self.timeline.text_overlays),
+                project_id=self.timeline.project_id,
+                schema_version=self.timeline.schema_version,
+            )
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not apply duration: {exc}")
+            return
+
+        selected_item_id = self._selected_item_id
+        self.timeline = updated
+        self._populate()
+        self._selected_item_id = selected_item_id
+        self._select_item(selected_item_id)
+        self.status.setText(
+            f"Updated clip duration to {new_duration:.3f} s; "
+            f"shifted subsequent clips by {delta:+.3f} s."
+        )
+        self.timeline_changed.emit(updated)
+
+    def _select_item(self, item_id: str) -> None:
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == item_id:
+                self.table.selectRow(row)
+                return

@@ -1,0 +1,105 @@
+"""Tests for the desktop timeline overview and clip duration editing."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+widgets = pytest.importorskip("PySide6.QtWidgets")
+QApplication = widgets.QApplication
+
+
+@pytest.fixture
+def application():
+    return QApplication.instance() or QApplication([])
+
+
+def _timeline(tmp_path: Path) -> Timeline:
+    return Timeline(
+        name="Timeline editor test",
+        items=[
+            TimelineItem(
+                source_path=str(tmp_path / "first.png"),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+                item_id="first",
+            ),
+            TimelineItem(
+                source_path=str(tmp_path / "second.mp4"),
+                kind=TimelineItemKind.VIDEO,
+                start_seconds=2,
+                duration_seconds=3,
+                item_id="second",
+                source_in_seconds=1,
+            ),
+            TimelineItem(
+                source_path=str(tmp_path / "third.png"),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=5,
+                duration_seconds=4,
+                item_id="third",
+            ),
+        ],
+    )
+
+
+def test_timeline_panel_displays_ordered_items_and_ripples_duration(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    panel.set_timeline(timeline)
+
+    assert panel.table.rowCount() == 3
+    assert panel.table.item(0, 2).text() == "first.png"
+    assert panel.table.item(1, 1).text() == "Video"
+    assert panel.table.item(2, 3).text() == "5.000"
+
+    changed = QSignalSpy(panel.timeline_changed)
+    panel.table.selectRow(0)
+    panel.duration.setValue(3.5)
+    panel.apply_duration()
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert updated.items[0].duration_seconds == 3.5
+    assert updated.items[1].start_seconds == 3.5
+    assert updated.items[2].start_seconds == 6.5
+    assert updated.items[1].source_in_seconds == 1
+    assert updated.audio_tracks == timeline.audio_tracks
+    assert panel.table.currentRow() == 0
+    assert panel.duration.value() == 3.5
+
+    panel.close()
+
+
+def test_main_window_tracks_timeline_edits_as_unsaved_changes(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
+
+    window = MainWindow()
+    window.project = _timeline(tmp_path)
+    window._refresh_project_summary()
+    window.timeline_panel.table.selectRow(1)
+    window.timeline_panel.duration.setValue(4)
+    window.timeline_panel.apply_duration()
+
+    assert window.project.items[1].duration_seconds == 4
+    assert window.project.items[2].start_seconds == 6
+    assert window._dirty is True
+    assert window.render_panel.timeline is window.project
+    assert window.windowTitle().endswith("* — Aesthetic Studio")
+
+    window._dirty = False
+    window.close()

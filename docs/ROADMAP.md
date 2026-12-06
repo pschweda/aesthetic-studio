@@ -197,3 +197,8 @@ These may be reconsidered after the local desktop workflow is proven reliable.
 ### M5.4 — Desktop rendering controls
 
 Implemented on `feat/gui-render-controls`: adds a Render tab for the active timeline, MP4 destination selection, explicit overwrite protection, optional timeout and background FFmpeg execution. Displays an indeterminate activity indicator and verified output metadata or actionable errors. In-app playback preview, cancellation and text-overlay rendering remain future work.
+
+
+### M5.5 — Timeline overview and duration editing
+
+Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering, direct start-time editing, playback preview and waveform display remain future work.
