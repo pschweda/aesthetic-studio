@@ -60,7 +60,9 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     end = _number(overlay.end_seconds)
     distance = overlay.animation_distance
 
-    def slide_expression(anchor: str, mode: str, *, entering: bool, duration: float) -> str:
+    def slide_expression(
+        anchor: str, mode: str, *, entering: bool, duration: float
+    ) -> str:
         direction = mode.removeprefix("slide-")
         if direction in {"left", "up"}:
             offset = distance if entering else -distance
@@ -83,18 +85,25 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     ):
         if mode.startswith("slide-"):
             if mode.endswith(("left", "right")):
-                x_animation = slide_expression(x_animation, mode, entering=entering, duration=duration)
+                x_animation = slide_expression(
+                    x_animation, mode, entering=entering, duration=duration
+                )
             else:
-                y_animation = slide_expression(y_animation, mode, entering=entering, duration=duration)
+                y_animation = slide_expression(
+                    y_animation, mode, entering=entering, duration=duration
+                )
 
-    font_size_expression = str(overlay.font_size)
+    scale_factors = []
     if overlay.animation_in == "scale":
         progress = f"min(max((t-{start})/{_number(overlay.animation_in_seconds)},0),1)"
-        font_size_expression = f"round({overlay.font_size}*(0.65+0.35*{progress}))"
+        scale_factors.append(f"(0.65+0.35*{progress})")
     if overlay.animation_out == "scale":
         phase_start = _number(overlay.end_seconds - overlay.animation_out_seconds)
         progress = f"min(max((t-{phase_start})/{_number(overlay.animation_out_seconds)},0),1)"
-        font_size_expression = f"round({overlay.font_size}*(1-0.35*{progress}))"
+        scale_factors.append(f"(1-0.35*{progress})")
+    font_size_expression = str(overlay.font_size)
+    if scale_factors:
+        font_size_expression = f"round({overlay.font_size}*{'*'.join(scale_factors)})"
 
     options = [
         f"text='{_escape_drawtext(overlay.text)}'",
