@@ -148,6 +148,26 @@ def test_older_timeline_items_default_visual_fades_to_zero() -> None:
     assert all(item.fade_out_seconds == 0 for item in restored.items)
 
 
+def test_timeline_item_validates_image_motion_kind() -> None:
+    with pytest.raises(TimelineValidationError, match="only be used with image"):
+        TimelineItem(
+            source_path="clip.mp4",
+            kind=TimelineItemKind.VIDEO,
+            start_seconds=0,
+            duration_seconds=1,
+            image_motion="zoom-in",
+        )
+
+    with pytest.raises(TimelineValidationError, match="image_motion"):
+        TimelineItem(
+            source_path="still.jpg",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=1,
+            image_motion="rotate",
+        )
+
+
 def test_image_item_rejects_nonzero_source_in_point() -> None:
     with pytest.raises(TimelineValidationError, match="Image timeline items"):
         TimelineItem(
