@@ -14,11 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
 class MainWindow(QMainWindow):
-    """Initial desktop shell with basic timeline project file operations."""
+    """Desktop shell with project file operations and a media library browser."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -26,7 +27,7 @@ class MainWindow(QMainWindow):
         self.project_path: Path | None = None
         self._dirty = False
 
-        self.setMinimumSize(760, 480)
+        self.setMinimumSize(900, 640)
         self._create_actions()
         self._create_layout()
         self._refresh_project_summary()
@@ -65,8 +66,8 @@ class MainWindow(QMainWindow):
     def _create_layout(self) -> None:
         container = QWidget(self)
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(32, 28, 32, 28)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
 
         heading = QLabel("Aesthetic Studio", container)
         heading.setObjectName("appHeading")
@@ -83,16 +84,9 @@ class MainWindow(QMainWindow):
         self.project_summary.setWordWrap(True)
         layout.addWidget(self.project_summary)
 
-        self.workspace_message = QLabel(
-            "Your project workspace is ready. Media browsing, generation controls, "
-            "preview and timeline editing will be added in subsequent GUI increments.",
-            container,
-        )
-        self.workspace_message.setWordWrap(True)
-        self.workspace_message.setStyleSheet("color: palette(mid);")
-        layout.addWidget(self.workspace_message)
+        self.media_browser = MediaLibraryBrowser(parent=container)
+        layout.addWidget(self.media_browser, 1)
 
-        layout.addStretch(1)
         self.setCentralWidget(container)
         self.statusBar().showMessage("Ready")
 
