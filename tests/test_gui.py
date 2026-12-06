@@ -409,8 +409,13 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
 
     generated_spy = QSignalSpy(panel.timeline_generated)
     panel.generate()
+    assert not panel.generate_button.isEnabled()
+    assert not panel._settings_content.isEnabled()
 
     assert _wait_for_signal(application, generated_spy)
+    if panel._analysis_thread is not None:
+        panel._analysis_thread.wait(5000)
+    application.processEvents()
     generated = Timeline.load(output_path)
     assert analysis_calls == [str(music_path)]
     assert len(analysis_thread_ids) == 1
