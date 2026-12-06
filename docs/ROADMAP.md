@@ -127,7 +127,8 @@ M1.2 validation checks file availability, empty files, file-size changes and req
 ### M4 implementation slices
 
 - **M4.1 - FFmpeg command construction:** implemented on `feat/ffmpeg-render-command-builder`. Compiles contiguous image/video timeline items into normalized streams joined with hard cuts, supports `cover`/`contain`/`stretch`, maps one optional soundtrack with volume/fades, and excludes source-video audio. The builder validates source files and rejects unsupported timeline shapes.
-- **M4.2 - Render execution and CLI:** implemented on `feat/ffmpeg-render-execution`. Executes FFmpeg, captures errors and supports an optional timeout, validates output streams/dimensions/duration with FFprobe, atomically replaces output files, protects existing renders unless overwrite is explicit, and exposes `aesthetic-studio render`. Progress reporting, cancellation, text overlays and transitions remain future slices.
+- **M4.2 - Render execution and CLI:** implemented on `feat/ffmpeg-render-execution`. Executes FFmpeg, captures errors and supports an optional timeout, validates output streams/dimensions/duration with FFprobe, atomically replaces output files, protects existing renders unless overwrite is explicit, and exposes `aesthetic-studio render`.
+- **M4.3 - Visual fades:** implemented on `feat/visual-fade-transitions`. Adds validated per-item fade-in/fade-out settings, preserves older timeline JSON through zero-value defaults, applies FFmpeg fades to/from black without changing item or project duration, and exposes `--visual-fade-in` / `--visual-fade-out` on `generate`. True overlapping crossfades remain a later slice.
 
 ### M2 implementation slices
 

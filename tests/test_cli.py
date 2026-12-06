@@ -207,6 +207,55 @@ def test_generate_command_can_trim_music_with_explicit_duration(
     assert timeline.audio_tracks[0].fade_out_seconds == 2
 
 
+def test_generate_command_applies_visual_fades_to_generated_items(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.project.models import Timeline
+
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+    output_path = tmp_path / "faded.json"
+
+    exit_code = main(
+        [
+            "generate", "--duration", "5", "--image-min", "5", "--image-max", "5",
+            "--library", str(library_path), "--output", str(output_path),
+            "--visual-fade-in", "0.25",
+            "--visual-fade-out", "0.5",
+        ]
+    )
+
+    timeline = Timeline.load(output_path)
+    assert exit_code == 0
+    assert timeline.items
+    assert all(item.fade_in_seconds == 0.25 for item in timeline.items)
+    assert all(item.fade_out_seconds == 0.5 for item in timeline.items)
+
+
+def test_generate_command_rejects_visual_fades_longer_than_item(tmp_path: Path, capsys) -> None:
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (64, 36)).save(image_path)
+    from aesthetic_studio.media.probe import probe_media
+
+    image = probe_media(image_path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({image.asset_id: image}).save(library_path)
+
+    exit_code = main([
+        "generate", "--duration", "2", "--image-min", "2", "--image-max", "2",
+        "--library", str(library_path), "--visual-fade-in", "1.5",
+        "--visual-fade-out", "1",
+    ])
+
+    assert exit_code == 1
+    assert "Visual fades cannot exceed the item duration" in capsys.readouterr().out
+
+
 def test_generate_command_requires_duration_or_audio(
     tmp_path: Path, capsys
 ) -> None:

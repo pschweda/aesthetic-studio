@@ -123,6 +123,28 @@ def test_builds_soundtrack_filter_with_volume_and_fades(
     assert "aac" in command.arguments
 
 
+def test_builds_visual_fade_in_and_out_filters(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    image.fade_in_seconds = 0.4
+    image.fade_out_seconds = 0.6
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "fade=t=in:st=0:d=0.4" in command.filter_complex
+    assert "fade=t=out:st=1.4:d=0.6" in command.filter_complex
+    assert command.duration_seconds == 2
+
+
+def test_default_visual_items_remain_hard_cuts(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "fade=t=" not in command.filter_complex
+
+
 def test_builds_stretch_fit_filter(tmp_path: Path, monkeypatch) -> None:
     image = make_image(tmp_path / "still.jpg")
     image.fit_mode = "stretch"
