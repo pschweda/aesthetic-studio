@@ -1,4 +1,4 @@
-"""Tests for the desktop timeline overview and clip duration editing."""
+"""Tests for the desktop timeline overview and clip editing controls."""
 
 from __future__ import annotations
 
@@ -103,3 +103,40 @@ def test_main_window_tracks_timeline_edits_as_unsaved_changes(
 
     window._dirty = False
     window.close()
+
+
+def test_timeline_panel_toggles_selected_clip_lock_without_changing_other_data(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel.table.selectRow(1)
+    assert panel.lock_button.text() == "Lock clip"
+    panel.lock_button.click()
+
+    assert changed.count() == 1
+    locked = changed.at(0)[0]
+    assert locked.items[1].locked is True
+    assert locked.items[1].source_path == timeline.items[1].source_path
+    assert locked.items[1].start_seconds == timeline.items[1].start_seconds
+    assert locked.items[1].duration_seconds == timeline.items[1].duration_seconds
+    assert locked.items[1].source_in_seconds == timeline.items[1].source_in_seconds
+    assert locked.items[0] == timeline.items[0]
+    assert locked.items[2] == timeline.items[2]
+    assert panel.table.item(1, 6).text() == "Yes"
+    assert panel.lock_button.text() == "Unlock clip"
+
+    panel.lock_button.click()
+    assert changed.count() == 2
+    assert changed.at(1)[0].items[1].locked is False
+    assert panel.table.item(1, 6).text() == "No"
+    assert panel.lock_button.text() == "Lock clip"
+
+    panel.close()
