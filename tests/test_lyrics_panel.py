@@ -7,26 +7,28 @@ from pathlib import Path
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-qt_widgets = pytest.importorskip("PySide6.QtWidgets")
-QApplication = qt_widgets.QApplication
-
-from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.lyrics import import_lyrics
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 
 @pytest.fixture
-def application():
-    return QApplication.instance() or QApplication([])
+def gui():
+    qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+    from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
+
+    application = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
+    return application, LyricsEditorPanel
 
 
 def test_import_plain_text_lyrics_updates_project_and_table(
-    application, tmp_path: Path
+    gui, tmp_path: Path
 ) -> None:
+    application, panel_class = gui
     source = tmp_path / "song.txt"
     source.write_text("First line\nSecond line", encoding="utf-8")
-    panel = LyricsEditorPanel()
+    panel = panel_class()
     panel.set_timeline(Timeline(name="Test project"))
 
     changed = []
@@ -44,14 +46,16 @@ def test_import_plain_text_lyrics_updates_project_and_table(
     assert "PLAIN" in panel.summary.text()
 
     panel.close()
+    application.processEvents()
 
 
 def test_import_lrc_preserves_line_timestamps_without_word_timing(
-    application, tmp_path: Path
+    gui, tmp_path: Path
 ) -> None:
+    application, panel_class = gui
     source = tmp_path / "song.lrc"
     source.write_text("[00:01.20]First line\n[00:03.50]Second line", encoding="utf-8")
-    panel = LyricsEditorPanel()
+    panel = panel_class()
     panel.set_timeline(Timeline())
 
     assert panel.import_file(source)
@@ -64,13 +68,15 @@ def test_import_lrc_preserves_line_timestamps_without_word_timing(
     assert "2 line timestamp(s)" in panel.summary.text()
 
     panel.close()
+    application.processEvents()
 
 
 def test_failed_import_does_not_replace_existing_lyrics(
-    application, tmp_path: Path
+    gui, tmp_path: Path
 ) -> None:
+    application, panel_class = gui
     existing = import_lyrics("Existing lyric")
-    panel = LyricsEditorPanel()
+    panel = panel_class()
     panel.set_timeline(Timeline(lyrics=existing))
     original = panel.timeline
 
@@ -82,10 +88,12 @@ def test_failed_import_does_not_replace_existing_lyrics(
     assert "Could not import lyrics" in panel.status.text()
 
     panel.close()
+    application.processEvents()
 
 
-def test_remove_lyrics_emits_updated_project(application) -> None:
-    panel = LyricsEditorPanel()
+def test_remove_lyrics_emits_updated_project(gui) -> None:
+    application, panel_class = gui
+    panel = panel_class()
     panel.set_timeline(Timeline(lyrics=import_lyrics("Remove me")))
     changed = []
     panel.timeline_changed.connect(changed.append)
@@ -98,3 +106,4 @@ def test_remove_lyrics_emits_updated_project(application) -> None:
     assert not panel.remove_button.isEnabled()
 
     panel.close()
+    application.processEvents()
