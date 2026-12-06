@@ -143,7 +143,7 @@ def test_image_zoom_in_uses_zoompan_filter(tmp_path: Path, monkeypatch) -> None:
 
     command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
 
-    assert "zoompan=z='min(zoom+0.0015,1.08)'" in command.filter_complex
+    assert "zoompan=z='1+0.22*min(on/59,1)'" in command.filter_complex
     assert "s=1920x1080:fps=30" in command.filter_complex
     assert command.duration_seconds == 2
 
@@ -155,8 +155,19 @@ def test_image_zoom_out_uses_reverse_zoompan_filter(tmp_path: Path, monkeypatch)
 
     command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
 
-    assert "if(eq(on,0),1.08,max(zoom-0.0015,1))" in command.filter_complex
+    assert "zoompan=z='1.22-0.22*min(on/59,1)'" in command.filter_complex
 
+
+
+def test_zoom_progress_scales_with_image_duration(tmp_path: Path, monkeypatch) -> None:
+    image = make_image(tmp_path / "long-still.jpg")
+    image.duration_seconds = 4
+    image.image_motion = "zoom-in"
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "render.mp4")
+
+    assert "zoompan=z='1+0.22*min(on/119,1)'" in command.filter_complex
 
 def test_video_items_never_receive_image_motion_filter(tmp_path: Path, monkeypatch) -> None:
     video = make_video(tmp_path / "clip.mp4")
