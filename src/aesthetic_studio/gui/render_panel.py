@@ -24,11 +24,11 @@ from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
 
 
-class RenderWorker(QObject):
-    """Run the synchronous renderer away from the GUI thread."""
+class RenderThread(QThread):
+    """Execute one render in a dedicated thread and report its outcome."""
 
-    finished = Signal(object)
-    failed = Signal(str)
+    render_succeeded = Signal(object)
+    render_failed = Signal(str)
 
     def __init__(
         self,
@@ -37,14 +37,14 @@ class RenderWorker(QObject):
         *,
         overwrite: bool,
         timeout_seconds: float | None,
+        parent: QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
         self.timeline = timeline
         self.output_path = output_path
         self.overwrite = overwrite
         self.timeout_seconds = timeout_seconds
 
-    @Slot()
     def run(self) -> None:
         try:
             result = render_timeline(
@@ -54,9 +54,9 @@ class RenderWorker(QObject):
                 timeout_seconds=self.timeout_seconds,
             )
         except Exception as exc:
-            self.failed.emit(str(exc))
+            self.render_failed.emit(str(exc))
         else:
-            self.finished.emit(result)
+            self.render_succeeded.emit(result)
 
 
 class RenderSettingsPanel(QWidget):
@@ -71,7 +71,6 @@ class RenderSettingsPanel(QWidget):
         self.project_path: Path | None = None
         self._output_customized = False
         self._thread: QThread | None = None
-        self._worker: RenderWorker | None = None
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -169,20 +168,15 @@ class RenderSettingsPanel(QWidget):
         self.render_button.setEnabled(False)
         self.progress.show()
         self.status_label.setText("Rendering MP4… This may take a while.")
-        self._thread = QThread(self)
-        self._worker = RenderWorker(
+        self._thread = RenderThread(
             self.timeline,
             output,
             overwrite=self.overwrite.isChecked(),
             timeout_seconds=timeout,
+            parent=self,
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
-        self._worker.finished.connect(self._on_render_succeeded)
-        self._worker.failed.connect(self._on_render_failed)
-        self._worker.finished.connect(self._thread.quit)
-        self._worker.failed.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.render_succeeded.connect(self._on_render_succeeded)
+        self._thread.render_failed.connect(self._on_render_failed)
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
 
@@ -204,7 +198,9 @@ class RenderSettingsPanel(QWidget):
 
     @Slot()
     def _on_thread_finished(self) -> None:
+        thread = self._thread
         self._thread = None
-        self._worker = None
+        if thread is not None:
+            thread.deleteLater()
         self.progress.hide()
         self.render_button.setEnabled(True)
