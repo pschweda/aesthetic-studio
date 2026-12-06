@@ -240,11 +240,12 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
     panel.output_path.setText(str(output))
     panel.overwrite.setChecked(True)
 
+    render_calls = []
+
     def fake_render(received_timeline, output_path, *, overwrite, timeout_seconds):
-        assert received_timeline is timeline
-        assert output_path == str(output)
-        assert overwrite is True
-        assert timeout_seconds is None
+        render_calls.append(
+            (received_timeline, output_path, overwrite, timeout_seconds)
+        )
         return FFmpegRenderResult(
             output_path=str(output),
             duration_seconds=2,
@@ -263,7 +264,8 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
     panel.start_render()
 
     assert completed.wait(5000)
-    assert len(completed) == 1
+    assert completed.count() == 1
+    assert render_calls == [(timeline, str(output), True, None)]
     thread = panel._thread
     assert thread is not None and thread.wait(5000)
     application.processEvents()
@@ -295,7 +297,7 @@ def test_render_panel_reports_renderer_errors_without_crashing(
     panel.start_render()
 
     assert failed.wait(5000)
-    assert len(failed) == 1
+    assert failed.count() == 1
     thread = panel._thread
     assert thread is not None and thread.wait(5000)
     application.processEvents()
