@@ -19,6 +19,7 @@ from aesthetic_studio.audio.music import (
     create_soundtrack_track,
     load_music_asset,
 )
+from aesthetic_studio.audio.sync import SyncCut, SyncPlanningError, plan_sync_cuts
 
 __all__ = [
     "AUDIO_ANALYSIS_SCHEMA_VERSION",
@@ -28,10 +29,13 @@ __all__ = [
     "AudioAnalysisValidationError",
     "AudioDetectionError",
     "MusicIntegrationError",
+    "SyncCut",
     "SyncEvent",
     "SyncEventSource",
     "SyncEventType",
+    "SyncPlanningError",
     "analyze_audio_file",
     "create_soundtrack_track",
     "load_music_asset",
+    "plan_sync_cuts",
 ]
