@@ -96,7 +96,10 @@ class MainWindow(QMainWindow):
             parent=self.tabs,
         )
         self.timeline_panel = TimelineEditorPanel(parent=self.tabs)
-        self.text_panel = TextOverlayEditorPanel(parent=self.tabs)
+        self.text_panel = TextOverlayEditorPanel(
+            parent=self.tabs,
+            thumbnail_dir=self.media_browser.thumbnail_dir,
+        )
         self.render_panel = RenderSettingsPanel(parent=self.tabs)
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
