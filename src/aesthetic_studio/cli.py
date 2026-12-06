@@ -10,7 +10,10 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from aesthetic_studio.audio import (
+    AudioAnalysisDependencyError,
+    AudioDetectionError,
     MusicIntegrationError,
+    analyze_audio_file,
     create_soundtrack_track,
     load_music_asset,
 )
@@ -78,6 +81,13 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--audio-volume", type=float, default=1.0)
     generate_parser.add_argument("--audio-fade-in", type=float, default=0.0)
     generate_parser.add_argument("--audio-fade-out", type=float, default=0.0)
+    generate_parser.add_argument(
+        "--sync-to-audio", action="store_true",
+        help="Analyze the soundtrack and align visual cuts to detected beats and onsets.",
+    )
+    generate_parser.add_argument("--sync-interval", type=float, default=1.5)
+    generate_parser.add_argument("--sync-tolerance", type=float, default=0.15)
+    generate_parser.add_argument("--sync-min-gap", type=float, default=0.25)
     generate_parser.add_argument(
         "--visual-fade-in", type=float, default=0.0,
         help="Fade each visual item in from black, in seconds.",
@@ -387,6 +397,12 @@ def _run_generate(args: argparse.Namespace) -> int:
             target_duration = args.duration
             soundtrack = None
 
+        audio_analysis = None
+        if args.sync_to_audio:
+            if not args.audio:
+                raise MusicIntegrationError("--sync-to-audio requires --audio.")
+            audio_analysis = analyze_audio_file(args.audio)
+
         library = _load_library(args.library)
         settings = SequenceSettings(
             video_min_seconds=args.video_min,
@@ -402,9 +418,14 @@ def _run_generate(args: argparse.Namespace) -> int:
             frame_rate=args.frame_rate,
             fit_mode=args.fit_mode,
             image_motion=args.image_motion,
+            sync_interval_seconds=args.sync_interval,
+            sync_tolerance_seconds=args.sync_tolerance,
+            sync_min_gap_seconds=args.sync_min_gap,
             project_name=args.name,
         )
-        timeline = generate_sequence(library.assets.values(), target_duration, settings)
+        timeline = generate_sequence(
+            library.assets.values(), target_duration, settings, audio_analysis=audio_analysis
+        )
         if args.visual_fade_in or args.visual_fade_out:
             timeline.items = [
                 replace(
@@ -420,6 +441,8 @@ def _run_generate(args: argparse.Namespace) -> int:
     except (
         MediaLibraryError,
         MusicIntegrationError,
+        AudioAnalysisDependencyError,
+        AudioDetectionError,
         SequenceGenerationError,
         TimelineFileError,
         TimelineValidationError,
@@ -448,6 +471,9 @@ def _run_generate(args: argparse.Namespace) -> int:
         "visual_fade_out_seconds": args.visual_fade_out,
         "image_motion": args.image_motion,
         "max_asset_reuses": settings.max_asset_reuses,
+        "audio_sync_enabled": audio_analysis is not None,
+        "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
+        "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
     }
     if args.json:
         print(json.dumps(summary, indent=2))
