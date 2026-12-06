@@ -40,7 +40,9 @@ def regenerate_selected_range(
     if isinstance(start_item, bool) or not isinstance(start_item, int) or start_item < 1:
         raise RangeRegenerationError("start_item must be a one-based positive item number.")
     if isinstance(end_item, bool) or not isinstance(end_item, int) or end_item < start_item:
-        raise RangeRegenerationError("end_item must be an integer greater than or equal to start_item.")
+        raise RangeRegenerationError(
+            "end_item must be an integer greater than or equal to start_item."
+        )
     if end_item > len(timeline.items):
         raise RangeRegenerationError(
             f"Selected item {end_item} does not exist; project contains "
