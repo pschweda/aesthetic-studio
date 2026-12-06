@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
+from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
 
 
@@ -33,7 +34,11 @@ def _number(value: float) -> str:
 
 
 def _motion_intensity_expression(
-    curve: ImageMotionCurve, frame_rate: float, frame_count: int
+    curve: ImageMotionCurve | VisualEffectCurve,
+    frame_rate: float,
+    frame_count: int,
+    *,
+    frame_variable: str = 'on',
 ) -> str:
     """Compile a clip-relative intensity curve into a bounded FFmpeg expression."""
     source_times = [point.time_seconds for point in curve.points]
@@ -73,7 +78,7 @@ def _motion_intensity_expression(
         segment = (
             f"({_number(first_value)}+"
             f"({_number(last_value - first_value)})*"
-            f"(on-{first_frame})/{last_frame - first_frame})"
+            f"({frame_variable}-{first_frame})/{last_frame - first_frame})"
         )
         expression = f"if(lte(on,{last_frame}),{segment},{expression})"
     return expression
@@ -115,6 +120,41 @@ def _validate_image_motion_curves(
         ):
             raise FFmpegRenderError(
                 f"Motion curve for {item_id!r} must cover the complete image duration."
+            )
+        validated[item_id] = curve
+    return validated
+
+
+def _validate_visual_effect_curves(
+    timeline: Timeline,
+    curves: Mapping[str, VisualEffectCurve] | None,
+) -> dict[str, VisualEffectCurve]:
+    if curves is None:
+        return {}
+    if not isinstance(curves, Mapping):
+        raise FFmpegRenderError("visual_effect_curves must be a mapping of item IDs to curves.")
+    items = {item.item_id: item for item in timeline.items}
+    validated: dict[str, VisualEffectCurve] = {}
+    for item_id, curve in curves.items():
+        if not isinstance(item_id, str) or item_id not in items:
+            raise FFmpegRenderError(f"Unknown visual effect curve item ID: {item_id!r}.")
+        item = items[item_id]
+        if not isinstance(curve, VisualEffectCurve) or curve.item_id != item_id:
+            raise FFmpegRenderError(
+                f"Visual effect curve for {item_id!r} must have a matching item ID."
+            )
+        if not math.isclose(curve.duration_seconds, item.duration_seconds, abs_tol=1e-6):
+            raise FFmpegRenderError(
+                f"Visual effect curve duration for {item_id!r} must match the visual item duration."
+            )
+        if (
+            not math.isclose(curve.points[0].time_seconds, 0.0, abs_tol=1e-6)
+            or not math.isclose(
+                curve.points[-1].time_seconds, item.duration_seconds, abs_tol=1e-6
+            )
+        ):
+            raise FFmpegRenderError(
+                f"Visual effect curve for {item_id!r} must cover the complete visual item duration."
             )
         validated[item_id] = curve
     return validated
@@ -325,6 +365,7 @@ def _visual_filter(
     index: int,
     timeline: Timeline,
     motion_curve: ImageMotionCurve | None = None,
+    effect_curve: VisualEffectCurve | None = None,
 ) -> str:
     width = timeline.width
     height = timeline.height
@@ -394,6 +435,24 @@ def _visual_filter(
             f"[{index}:v]{fit},setsar=1,fps={frame_rate},"
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
+    if effect_curve is not None:
+        frame_count = max(1, round(item.duration_seconds * timeline.frame_rate) - 1)
+        intensity = _motion_intensity_expression(
+            effect_curve,
+            timeline.frame_rate,
+            frame_count,
+            frame_variable="n",
+        )
+        filters[0] = filters[0].replace(
+            ",setpts=PTS-STARTPTS",
+            (
+                ",eq=brightness='0.08*("
+                + intensity
+                + ")':saturation='1+0.20*("
+                + intensity
+                + ")':eval=frame,setpts=PTS-STARTPTS"
+            ),
+        )
     if item.fade_in_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")
     if item.fade_out_seconds > 0:
@@ -411,6 +470,7 @@ def build_ffmpeg_command(
     *,
     ffmpeg_path: str | None = None,
     image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
+    visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
@@ -419,6 +479,7 @@ def build_ffmpeg_command(
     """
     duration, soundtrack = _validate_timeline(timeline)
     motion_curves = _validate_image_motion_curves(timeline, image_motion_curves)
+    effect_curves = _validate_visual_effect_curves(timeline, visual_effect_curves)
     executable = ffmpeg_path or shutil.which("ffmpeg")
     if not executable:
         raise FFmpegRenderError(
@@ -475,7 +536,13 @@ def build_ffmpeg_command(
         )
 
     filters = [
-        _visual_filter(item, index, timeline, motion_curves.get(item.item_id))
+        _visual_filter(
+            item,
+            index,
+            timeline,
+            motion_curves.get(item.item_id),
+            effect_curves.get(item.item_id),
+        )
         for index, item in enumerate(timeline.items)
     ]
     video_inputs = "".join(f"[v{index}]" for index in range(len(timeline.items)))
@@ -609,6 +676,7 @@ def render_timeline(
     timeout_seconds: float | None = None,
     overwrite: bool = False,
     image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
+    visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -644,6 +712,7 @@ def render_timeline(
         destination,
         ffmpeg_path=ffmpeg_path,
         image_motion_curves=image_motion_curves,
+        visual_effect_curves=visual_effect_curves,
     )
     temporary_path: Path | None = None
     try:
