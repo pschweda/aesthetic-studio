@@ -84,10 +84,19 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
         )
     else:
         fit = f"scale={width}:{height}"
-    return (
+    filters = [
         f"[{index}:v]{fit},setsar=1,fps={frame_rate},"
-        f"format=yuv420p,setpts=PTS-STARTPTS[v{index}]"
-    )
+        "format=yuv420p,setpts=PTS-STARTPTS"
+    ]
+    if item.fade_in_seconds > 0:
+        filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")
+    if item.fade_out_seconds > 0:
+        fade_start = item.duration_seconds - item.fade_out_seconds
+        filters.append(
+            f"fade=t=out:st={_number(fade_start)}:"
+            f"d={_number(item.fade_out_seconds)}"
+        )
+    return ",".join(filters) + f"[v{index}]"
 
 
 def build_ffmpeg_command(
@@ -98,8 +107,8 @@ def build_ffmpeg_command(
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
-    This first renderer deliberately supports hard cuts only. Source-video audio
-    is never mapped; an optional AudioTrack is the sole output audio stream.
+    Visual items may fade from/to black without changing timeline duration.
+    Source-video audio is never mapped; an optional AudioTrack is the sole output audio stream.
     """
     duration, soundtrack = _validate_timeline(timeline)
     executable = ffmpeg_path or shutil.which("ffmpeg")
