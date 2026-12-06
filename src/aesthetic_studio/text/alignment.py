@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import importlib
 import math
-import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from aesthetic_studio.audio.analysis import AudioAnalysis
-from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord
+from aesthetic_studio.text.lyrics import LyricDocument, LyricWord
 
 
 class LyricAlignmentDependencyError(RuntimeError):
