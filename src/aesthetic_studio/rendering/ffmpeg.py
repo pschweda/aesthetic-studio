@@ -91,11 +91,33 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
         progress = f"min(on/{frame_count},1)"
         if item.image_motion == "zoom-in":
             zoom = f"1+0.22*{progress}"
-        else:
+            x_position = "iw/2-(iw/zoom/2)"
+            y_position = "ih/2-(ih/zoom/2)"
+        elif item.image_motion == "zoom-out":
             zoom = f"1.22-0.22*{progress}"
+            x_position = "iw/2-(iw/zoom/2)"
+            y_position = "ih/2-(ih/zoom/2)"
+        else:
+            # Pan across a 22% zoomed frame so the viewport has room to move
+            # while retaining the same output dimensions throughout the clip.
+            zoom = "1.22"
+            horizontal_travel = "(iw-iw/zoom)"
+            vertical_travel = "(ih-ih/zoom)"
+            if item.image_motion == "pan-left":
+                x_position = f"{horizontal_travel}*(1-{progress})"
+                y_position = "ih/2-(ih/zoom/2)"
+            elif item.image_motion == "pan-right":
+                x_position = f"{horizontal_travel}*{progress}"
+                y_position = "ih/2-(ih/zoom/2)"
+            elif item.image_motion == "pan-up":
+                x_position = "iw/2-(iw/zoom/2)"
+                y_position = f"{vertical_travel}*(1-{progress})"
+            else:
+                x_position = "iw/2-(iw/zoom/2)"
+                y_position = f"{vertical_travel}*{progress}"
         motion = (
             f"zoompan=z='{zoom}':"
-            "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"x='{x_position}':y='{y_position}':"
             f"d=1:s={width}x{height}:fps={frame_rate}"
         )
         filters = [

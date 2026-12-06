@@ -97,10 +97,12 @@ class TimelineItem:
         ):
             raise TimelineValidationError("fit_mode must be cover, contain or stretch.")
         if not isinstance(self.image_motion, str) or self.image_motion not in {
-            "static", "zoom-in", "zoom-out"
+            "static", "zoom-in", "zoom-out",
+            "pan-left", "pan-right", "pan-up", "pan-down",
         }:
             raise TimelineValidationError(
-                "image_motion must be static, zoom-in or zoom-out."
+                "image_motion must be static, zoom-in, zoom-out, "
+                "pan-left, pan-right, pan-up or pan-down."
             )
         if self.kind is TimelineItemKind.VIDEO and self.image_motion != "static":
             raise TimelineValidationError("image_motion can only be used with image items.")

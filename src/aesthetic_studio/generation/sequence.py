@@ -83,9 +83,13 @@ class SequenceSettings:
             "stretch",
         }:
             raise SequenceGenerationError("fit_mode must be cover, contain or stretch.")
-        if self.image_motion not in {"static", "zoom-in", "zoom-out"}:
+        if self.image_motion not in {
+            "static", "zoom-in", "zoom-out",
+            "pan-left", "pan-right", "pan-up", "pan-down",
+        }:
             raise SequenceGenerationError(
-                "image_motion must be static, zoom-in or zoom-out."
+                "image_motion must be static, zoom-in, zoom-out, "
+                "pan-left, pan-right, pan-up or pan-down."
             )
         if not isinstance(self.project_name, str) or not self.project_name.strip():
             raise SequenceGenerationError("project_name must be a non-empty string.")
