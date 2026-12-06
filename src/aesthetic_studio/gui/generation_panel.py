@@ -25,9 +25,9 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.audio import (
+    AudioAnalysis,
     AudioAnalysisDependencyError,
     AudioDetectionError,
-    AudioAnalysis,
     MusicIntegrationError,
     analyze_audio_file,
     create_soundtrack_track,
@@ -294,8 +294,8 @@ class GenerationSettingsPanel(QWidget):
                 thread.analysis_succeeded.connect(self._on_audio_analysis_succeeded)
                 thread.analysis_failed.connect(self._on_audio_analysis_failed)
                 thread.finished.connect(self._on_audio_analysis_finished)
-                thread.start()
                 self._pending_generation = (target_duration, soundtrack)
+                thread.start()
                 return
 
             self._complete_generation(target_duration, soundtrack, None)
