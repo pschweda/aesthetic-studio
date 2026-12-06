@@ -145,6 +145,7 @@ class TextOverlayPreview(QWidget):
                 text_path.addText(
                     text_x,
                     text_y + metrics.ascent() + line_index * metrics.lineSpacing(),
+                    font,
                     line,
                 )
 
