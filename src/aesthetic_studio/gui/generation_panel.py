@@ -29,6 +29,7 @@ from aesthetic_studio.audio import (
     AudioAnalysisDependencyError,
     AudioDetectionError,
     MusicIntegrationError,
+    SyncEventType,
     analyze_audio_file,
     create_soundtrack_track,
     load_music_asset,
@@ -40,6 +41,7 @@ from aesthetic_studio.generation import (
 )
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
+from aesthetic_studio.text import LyricDocument, LyricImportError, import_lyrics
 
 DEFAULT_MUSIC_DIRECTORY = Path(r"E:\Aesthetic\music")
 
@@ -101,10 +103,34 @@ class GenerationSettingsPanel(QWidget):
         self.duration.setSpecialValueText("Use full music duration")
         form.addRow("Target duration (s)", self.duration)
 
-        self.sync_to_audio = QCheckBox("Align visual cuts to detected beats and onsets", self)
+        self.sync_to_audio = QCheckBox("Align visual cuts to selected audio events", self)
         self.sync_to_audio.setObjectName("syncToAudio")
         self.sync_to_audio.toggled.connect(self._set_sync_controls_enabled)
         form.addRow("Audio synchronization", self.sync_to_audio)
+
+        self.sync_event_mode = QComboBox(self)
+        self.sync_event_mode.setObjectName("syncEventMode")
+        self.sync_event_mode.addItems(
+            [
+                "Beats and onsets (default)",
+                "Downbeats",
+                "Lyric phrases",
+                "Lyric words",
+                "Beats + lyric phrases",
+                "Beats + lyric words",
+                "All event types",
+            ]
+        )
+        form.addRow("Sync event types", self.sync_event_mode)
+
+        lyric_row = QHBoxLayout()
+        self.lyric_path = QLineEdit(self)
+        self.lyric_path.setPlaceholderText("Optional .lrc or .txt lyrics")
+        lyric_row.addWidget(self.lyric_path, 1)
+        browse_lyrics = QPushButton("Browse…", self)
+        browse_lyrics.clicked.connect(self._choose_lyrics)
+        lyric_row.addWidget(browse_lyrics)
+        form.addRow("Lyrics for synchronization", lyric_row)
 
         self.sync_interval = self._double_spin(1.5, 0.1, 60, 0.1)
         self.sync_tolerance = self._double_spin(0.15, 0, 2, 0.05)
@@ -194,7 +220,13 @@ class GenerationSettingsPanel(QWidget):
 
     def _set_sync_controls_enabled(self, enabled: bool) -> None:
         """Enable synchronization parameters only when audio sync is selected."""
-        for control in (self.sync_interval, self.sync_tolerance, self.sync_min_gap):
+        for control in (
+            self.sync_event_mode,
+            self.lyric_path,
+            self.sync_interval,
+            self.sync_tolerance,
+            self.sync_min_gap,
+        ):
             control.setEnabled(enabled)
 
     @staticmethod
@@ -231,6 +263,44 @@ class GenerationSettingsPanel(QWidget):
         if selected:
             self.music_path.setText(selected)
 
+    def _choose_lyrics(self) -> None:
+        current = self.lyric_path.text().strip()
+        start = Path(current).expanduser().parent if current else Path.cwd()
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose lyrics",
+            str(start),
+            "Lyric files (*.lrc *.txt);;All files (*)",
+        )
+        if selected:
+            self.lyric_path.setText(selected)
+
+    def _selected_sync_event_types(self) -> tuple[SyncEventType, ...]:
+        choices = (
+            (SyncEventType.BEAT, SyncEventType.ONSET),
+            (SyncEventType.DOWNBEAT,),
+            (SyncEventType.LYRIC_PHRASE,),
+            (SyncEventType.LYRIC_WORD,),
+            (SyncEventType.BEAT, SyncEventType.ONSET, SyncEventType.LYRIC_PHRASE),
+            (SyncEventType.BEAT, SyncEventType.ONSET, SyncEventType.LYRIC_WORD),
+            tuple(SyncEventType),
+        )
+        return choices[self.sync_event_mode.currentIndex()]
+
+    @staticmethod
+    def _has_selected_lyric_timestamps(
+        lyrics: LyricDocument, event_types: tuple[SyncEventType, ...]
+    ) -> bool:
+        if SyncEventType.LYRIC_PHRASE in event_types and any(
+            line.start_seconds is not None for line in lyrics.lines
+        ):
+            return True
+        return SyncEventType.LYRIC_WORD in event_types and any(
+            word.start_seconds is not None
+            for line in lyrics.lines
+            for word in line.words
+        )
+
     def _choose_output(self) -> None:
         selected, _ = QFileDialog.getSaveFileName(
             self,
@@ -254,6 +324,32 @@ class GenerationSettingsPanel(QWidget):
                 )
 
             music_asset = load_music_asset(music_path) if music_path else None
+            lyric_path = self.lyric_path.text().strip()
+            lyric_document = None
+            if lyric_path:
+                lyric_document = import_lyrics(
+                    Path(lyric_path).expanduser().read_text(encoding="utf-8-sig")
+                )
+            sync_event_types = self._selected_sync_event_types()
+            lyric_event_types = {
+                SyncEventType.LYRIC_PHRASE,
+                SyncEventType.LYRIC_WORD,
+            }
+            if self.sync_to_audio.isChecked() and any(
+                event_type in lyric_event_types for event_type in sync_event_types
+            ):
+                if lyric_document is None:
+                    raise LyricImportError(
+                        "Choose an LRC or timestamped lyrics file for lyric synchronization."
+                    )
+                if not self._has_selected_lyric_timestamps(
+                    lyric_document, sync_event_types
+                ):
+                    raise LyricImportError(
+                        "The selected lyrics contain no timestamps for the chosen lyric "
+                        "event type. Use LRC for phrase sync or align words in the "
+                        "Lyrics tab first."
+                    )
             if music_asset is not None:
                 target_duration = (
                     music_asset.duration_seconds
@@ -294,11 +390,13 @@ class GenerationSettingsPanel(QWidget):
                 thread.analysis_succeeded.connect(self._on_audio_analysis_succeeded)
                 thread.analysis_failed.connect(self._on_audio_analysis_failed)
                 thread.finished.connect(self._on_audio_analysis_finished)
-                self._pending_generation = (target_duration, soundtrack)
+                self._pending_generation = (target_duration, soundtrack, lyric_document)
                 thread.start()
                 return
 
-            self._complete_generation(target_duration, soundtrack, None)
+            self._complete_generation(
+                target_duration, soundtrack, None, lyric_document
+            )
         except (
             MediaLibraryError,
             AudioAnalysisDependencyError,
@@ -307,6 +405,7 @@ class GenerationSettingsPanel(QWidget):
             SequenceGenerationError,
             TimelineFileError,
             TimelineValidationError,
+            LyricImportError,
             OSError,
             ValueError,
         ) as exc:
@@ -317,8 +416,16 @@ class GenerationSettingsPanel(QWidget):
 
     @Slot(object)
     def _on_audio_analysis_succeeded(self, analysis: AudioAnalysis) -> None:
-        target_duration, soundtrack = self._pending_generation
-        self._complete_generation(target_duration, soundtrack, analysis)
+        target_duration, soundtrack, lyric_document = self._pending_generation
+        try:
+            if lyric_document is not None:
+                analysis = lyric_document.add_to_analysis(analysis)
+        except ValueError as exc:
+            self._report_generation_error(str(exc))
+            return
+        self._complete_generation(
+            target_duration, soundtrack, analysis, lyric_document
+        )
 
     @Slot(str)
     def _on_audio_analysis_failed(self, message: str) -> None:
@@ -338,6 +445,7 @@ class GenerationSettingsPanel(QWidget):
         target_duration: float,
         soundtrack,
         audio_analysis: AudioAnalysis | None,
+        lyric_document: LyricDocument | None = None,
     ) -> None:
         """Generate, persist and publish the timeline after optional analysis."""
         try:
@@ -356,12 +464,14 @@ class GenerationSettingsPanel(QWidget):
                 sync_interval_seconds=self.sync_interval.value(),
                 sync_tolerance_seconds=self.sync_tolerance.value(),
                 sync_min_gap_seconds=self.sync_min_gap.value(),
+                sync_event_types=self._selected_sync_event_types(),
                 project_name=self.project_name.text().strip(),
             )
             timeline = generate_sequence(
                 library.assets.values(), target_duration, settings,
                 audio_analysis=audio_analysis,
             )
+            timeline.lyrics = lyric_document
             timeline.items = [
                 replace(
                     item,
@@ -401,6 +511,7 @@ class GenerationSettingsPanel(QWidget):
             SequenceGenerationError,
             TimelineFileError,
             TimelineValidationError,
+            LyricImportError,
             OSError,
             ValueError,
         ) as exc:

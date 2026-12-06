@@ -181,8 +181,11 @@ def test_generation_panel_creates_and_saves_timeline(
     library.add_assets([_asset("source-image", image_path, MediaKind.IMAGE)])
     library.save(library_path)
 
+    lyrics_path = tmp_path / "generated-lyrics.txt"
+    lyrics_path.write_text("A simple lyric line\n", encoding="utf-8")
     output_path = tmp_path / "generated.json"
     panel = GenerationSettingsPanel(library_path)
+    panel.lyric_path.setText(str(lyrics_path))
     panel.duration.setValue(3)
     panel.video_ratio.setValue(0)
     panel.image_min.setValue(2)
@@ -199,6 +202,8 @@ def test_generation_panel_creates_and_saves_timeline(
     assert all(item.fade_in_seconds == 0.2 for item in generated.items)
     assert all(item.fade_out_seconds == 0.3 for item in generated.items)
     assert generated.audio_tracks == []
+    assert generated.lyrics is not None
+    assert generated.lyrics.lines[0].text == "A simple lyric line"
     assert "Generated 2 visual item(s)" in panel.status_label.text()
 
     panel.close()
@@ -333,9 +338,13 @@ def test_generation_panel_audio_sync_controls_are_disabled_by_default(
     assert not panel.sync_interval.isEnabled()
     assert not panel.sync_tolerance.isEnabled()
     assert not panel.sync_min_gap.isEnabled()
+    assert not panel.sync_event_mode.isEnabled()
+    assert not panel.lyric_path.isEnabled()
 
     panel.sync_to_audio.setChecked(True)
 
+    assert panel.sync_event_mode.isEnabled()
+    assert panel.lyric_path.isEnabled()
     assert panel.sync_interval.isEnabled()
     assert panel.sync_tolerance.isEnabled()
     assert panel.sync_min_gap.isEnabled()
@@ -345,6 +354,8 @@ def test_generation_panel_audio_sync_controls_are_disabled_by_default(
     assert not panel.sync_interval.isEnabled()
     assert not panel.sync_tolerance.isEnabled()
     assert not panel.sync_min_gap.isEnabled()
+    assert not panel.sync_event_mode.isEnabled()
+    assert not panel.lyric_path.isEnabled()
     panel.close()
 
 
@@ -399,10 +410,17 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
         "aesthetic_studio.gui.generation_panel.analyze_audio_file", fake_analyze
     )
 
+    lyric_path = tmp_path / "sync-lyrics.lrc"
+    lyric_path.write_text(
+        "[00:02.10]First phrase\n[00:04.20]Second phrase\n",
+        encoding="utf-8",
+    )
     output_path = tmp_path / "gui-synced.json"
     panel = GenerationSettingsPanel(library_path)
     panel.music_path.setText(str(music_path))
+    panel.lyric_path.setText(str(lyric_path))
     panel.sync_to_audio.setChecked(True)
+    panel.sync_event_mode.setCurrentIndex(2)
     panel.sync_interval.setValue(2)
     panel.sync_tolerance.setValue(0.2)
     panel.sync_min_gap.setValue(0.5)
@@ -424,10 +442,14 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
     assert len(analysis_thread_ids) == 1
     assert analysis_thread_ids[0] != threading.get_ident()
     assert [item.duration_seconds for item in generated.items] == pytest.approx(
-        [1.9, 2.2, 1.9]
+        [2.1, 2.1, 1.8]
     )
     assert len(generated.audio_tracks) == 1
-    assert "Audio sync: 120.0 BPM; 2 event(s)" in panel.status_label.text()
+    assert generated.lyrics is not None
+    assert [line.start_seconds for line in generated.lyrics.lines] == pytest.approx(
+        [2.1, 4.2]
+    )
+    assert "Audio sync: 120.0 BPM; 4 event(s)" in panel.status_label.text()
     assert panel.generate_button.isEnabled()
     assert panel._analysis_thread is None
     panel.close()
