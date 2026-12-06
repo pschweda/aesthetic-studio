@@ -167,6 +167,15 @@ class TextOverlay:
     opacity: float = 1.0
     alignment: str = "center"
     overlay_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    outline_width: int = 0
+    outline_color: str = "#000000"
+    shadow_x: int = 0
+    shadow_y: int = 0
+    shadow_color: str = "#000000"
+    box_enabled: bool = False
+    box_color: str = "#000000"
+    box_opacity: float = 0.65
+    box_padding: int = 12
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -188,6 +197,26 @@ class TextOverlay:
             _validate_non_empty_string(self.font_family, "font_family")
         if not isinstance(self.alignment, str) or self.alignment not in {"left", "center", "right"}:
             raise TimelineValidationError("alignment must be 'left', 'center' or 'right'.")
+        for field_name, value, maximum in (
+            ("outline_width", self.outline_width, 20),
+            ("shadow_x", self.shadow_x, 50),
+            ("shadow_y", self.shadow_y, 50),
+            ("box_padding", self.box_padding, 100),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+                raise TimelineValidationError(
+                    f"{field_name} must be an integer between 0 and {maximum}."
+                )
+        for field_name, value in (
+            ("outline_color", self.outline_color),
+            ("shadow_color", self.shadow_color),
+            ("box_color", self.box_color),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise TimelineValidationError(f"{field_name} must be a non-empty string.")
+        if not isinstance(self.box_enabled, bool):
+            raise TimelineValidationError("box_enabled must be a boolean.")
+        _validate_number(self.box_opacity, "box_opacity", minimum=0, maximum=1)
 
     @property
     def end_seconds(self) -> float:
