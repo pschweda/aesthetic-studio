@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import (
     QColor,
@@ -15,6 +17,25 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from aesthetic_studio.project.models import TextOverlay
+
+
+def visible_text_at_time(overlay: TextOverlay, timestamp_seconds: float) -> str:
+    """Return the portion of a typewriter overlay visible at a given timestamp."""
+    if overlay.animation_in != "typewriter" or not overlay.text:
+        return overlay.text
+    elapsed = timestamp_seconds - overlay.start_seconds
+    if elapsed < 0:
+        return ""
+    if elapsed >= overlay.animation_in_seconds:
+        return overlay.text
+    visible_count = max(
+        1,
+        min(
+            len(overlay.text),
+            math.ceil(len(overlay.text) * elapsed / overlay.animation_in_seconds),
+        ),
+    )
+    return overlay.text[:visible_count]
 
 
 class TextOverlayPreview(QWidget):
@@ -148,7 +169,8 @@ class TextOverlayPreview(QWidget):
             font.setPixelSize(max(1, round(overlay.font_size * scale)))
             painter.setFont(font)
             metrics = QFontMetricsF(font)
-            lines = overlay.text.splitlines() or [""]
+            display_text = visible_text_at_time(overlay, timestamp)
+            lines = display_text.splitlines() or [""]
             text_width = max(
                 (metrics.horizontalAdvance(line) for line in lines), default=0.0
             )
