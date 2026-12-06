@@ -1,4 +1,4 @@
-"""Timeline overview and non-destructive clip duration editing."""
+"""Timeline overview, clip duration editing and lock controls."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineVali
 
 
 class TimelineEditorPanel(QWidget):
-    """Show ordered timeline items and allow ripple duration adjustments."""
+    """Show ordered timeline items and allow non-destructive clip adjustments."""
 
     timeline_changed = Signal(object)
 
@@ -67,6 +67,10 @@ class TimelineEditorPanel(QWidget):
         self.apply_button.clicked.connect(self.apply_duration)
         self.apply_button.setEnabled(False)
         buttons.addWidget(self.apply_button)
+        self.lock_button = QPushButton("Lock clip", self)
+        self.lock_button.clicked.connect(self.toggle_lock)
+        self.lock_button.setEnabled(False)
+        buttons.addWidget(self.lock_button)
         buttons.addStretch(1)
         inspector.addRow(buttons)
         root.addLayout(inspector)
@@ -86,6 +90,7 @@ class TimelineEditorPanel(QWidget):
         self._populate()
         self.selected_label.setText("Select a clip to inspect it.")
         self.apply_button.setEnabled(False)
+        self.lock_button.setEnabled(False)
 
     def _populate(self) -> None:
         self.table.blockSignals(True)
@@ -128,6 +133,7 @@ class TimelineEditorPanel(QWidget):
             self._selected_item_id = None
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
+            self.lock_button.setEnabled(False)
             return
         row = rows[0].row()
         item_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
@@ -142,6 +148,39 @@ class TimelineEditorPanel(QWidget):
         )
         self.duration.setValue(clip.duration_seconds)
         self.apply_button.setEnabled(True)
+        self.lock_button.setEnabled(True)
+        self.lock_button.setText("Unlock clip" if clip.locked else "Lock clip")
+
+    def toggle_lock(self) -> None:
+        """Toggle the selected clip lock without changing its timing or source."""
+        if self.timeline is None or self._selected_item_id is None:
+            return
+        updated_items = [
+            replace(clip, locked=not clip.locked)
+            if clip.item_id == self._selected_item_id
+            else clip
+            for clip in self.timeline.items
+        ]
+        updated = Timeline(
+            name=self.timeline.name,
+            width=self.timeline.width,
+            height=self.timeline.height,
+            frame_rate=self.timeline.frame_rate,
+            items=updated_items,
+            audio_tracks=list(self.timeline.audio_tracks),
+            text_overlays=list(self.timeline.text_overlays),
+            project_id=self.timeline.project_id,
+            schema_version=self.timeline.schema_version,
+        )
+        selected_item_id = self._selected_item_id
+        selected = next(item for item in updated.items if item.item_id == selected_item_id)
+        self.timeline = updated
+        self._populate()
+        self._selected_item_id = selected_item_id
+        self._select_item(selected_item_id)
+        state = "locked" if selected.locked else "unlocked"
+        self.status.setText(f"Clip {state}. Its timing and source are unchanged.")
+        self.timeline_changed.emit(updated)
 
     def apply_duration(self) -> None:
         """Change one clip duration and ripple the timing of all later clips."""

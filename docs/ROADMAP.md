@@ -202,3 +202,8 @@ Implemented on `feat/gui-render-controls`: adds a Render tab for the active time
 ### M5.5 — Timeline overview and duration editing
 
 Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering, direct start-time editing, playback preview and waveform display remain future work.
+
+
+### M5.6 — GUI clip lock controls
+
+Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock/Unlock control to the Timeline tab. Lock state is reflected in the clip table, emitted as an updated project, and persisted through the existing timeline format. The existing selected-range regeneration engine already treats locked clips as fixed anchors.
