@@ -104,3 +104,24 @@ use the detected events as the only emphasis source.
 The event component uses the event's supplied `strength`. In particular,
 a lyric-word event is a timing cue, not a measurement of vocal amplitude.
 RMS energy is a relative within-track signal, not LUFS or calibrated loudness.
+
+
+## Combined visual-response analysis
+
+For audio-reactive rendering, `analyze_audio_visuals` computes the RMS envelope
+and beat/onset events from one decoded mono waveform rather than decoding the
+same soundtrack separately for each analysis:
+
+```python
+from aesthetic_studio.audio import analyze_audio_visuals
+
+result = analyze_audio_visuals(r"E:\\Aesthetic\\music\\YOUR_TRACK.mp3")
+envelope = result.energy
+events = result.sync.events
+```
+
+The returned `AudioVisualAnalysis` keeps the two outputs in their existing
+independent data models. The standalone `analyze_audio_energy` and
+`analyze_audio_file` APIs remain available when only one type of analysis is
+needed. The combined operation remains optional and uses the existing
+`audio-analysis` dependency extra.

@@ -26,6 +26,11 @@ from aesthetic_studio.audio.music import (
     load_music_asset,
 )
 from aesthetic_studio.audio.sync import SyncCut, SyncPlanningError, plan_sync_cuts
+from aesthetic_studio.audio.visual import (
+    AudioVisualAnalysis,
+    AudioVisualAnalysisError,
+    analyze_audio_visuals,
+)
 
 __all__ = [
     "AUDIO_ANALYSIS_SCHEMA_VERSION",
@@ -37,6 +42,8 @@ __all__ = [
     "AudioEnergyEnvelope",
     "AudioEnergyError",
     "AudioEnergyPoint",
+    "AudioVisualAnalysis",
+    "AudioVisualAnalysisError",
     "MusicIntegrationError",
     "SyncCut",
     "SyncEvent",
@@ -45,6 +52,7 @@ __all__ = [
     "SyncPlanningError",
     "analyze_audio_energy",
     "analyze_audio_file",
+    "analyze_audio_visuals",
     "create_soundtrack_track",
     "load_music_asset",
     "plan_sync_cuts",

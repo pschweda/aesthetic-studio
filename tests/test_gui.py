@@ -703,6 +703,7 @@ def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
 ) -> None:
     from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEvent, SyncEventType
     from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
+    from aesthetic_studio.audio.visual import AudioVisualAnalysis
     from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
 
     soundtrack = tmp_path / "events.wav"
@@ -750,13 +751,10 @@ def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
             ),
         ],
     )
+    visual_analysis = AudioVisualAnalysis(energy=envelope, sync=analysis)
     monkeypatch.setattr(
-        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
-        lambda path: envelope,
-    )
-    monkeypatch.setattr(
-        "aesthetic_studio.gui.render_panel.analyze_audio_file",
-        lambda path: analysis,
+        "aesthetic_studio.gui.render_panel.analyze_audio_visuals",
+        lambda path: visual_analysis,
     )
 
     combined = build_audio_reactive_curves(timeline, sync_mode="combined")
@@ -773,7 +771,6 @@ def test_audio_reactive_event_modes_combine_detected_beats_and_onsets(
 def test_audio_reactive_event_modes_propagate_detector_errors(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from aesthetic_studio.audio.energy import AudioEnergyEnvelope, AudioEnergyPoint
     from aesthetic_studio.gui.render_panel import build_audio_reactive_curves
 
     soundtrack = tmp_path / "events.wav"
@@ -796,22 +793,12 @@ def test_audio_reactive_event_modes_propagate_detector_errors(
             )
         ],
     )
-    envelope = AudioEnergyEnvelope(
-        source_path=str(soundtrack),
-        duration_seconds=2,
-        points=(AudioEnergyPoint(0, 0), AudioEnergyPoint(2, 0)),
-        hop_length=512,
-    )
-    monkeypatch.setattr(
-        "aesthetic_studio.gui.render_panel.analyze_audio_energy",
-        lambda path: envelope,
-    )
 
     def unavailable(path):
-        raise RuntimeError("Optional beat detector unavailable.")
+        raise RuntimeError("Optional combined audio analysis unavailable.")
 
     monkeypatch.setattr(
-        "aesthetic_studio.gui.render_panel.analyze_audio_file", unavailable
+        "aesthetic_studio.gui.render_panel.analyze_audio_visuals", unavailable
     )
-    with pytest.raises(RuntimeError, match="Optional beat detector unavailable"):
+    with pytest.raises(RuntimeError, match="Optional combined audio analysis unavailable"):
         build_audio_reactive_curves(timeline, sync_mode="combined")
