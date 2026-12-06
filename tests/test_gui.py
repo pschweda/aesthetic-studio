@@ -181,8 +181,11 @@ def test_generation_panel_creates_and_saves_timeline(
     library.add_assets([_asset("source-image", image_path, MediaKind.IMAGE)])
     library.save(library_path)
 
+    lyrics_path = tmp_path / "generated-lyrics.txt"
+    lyrics_path.write_text("A simple lyric line\\n", encoding="utf-8")
     output_path = tmp_path / "generated.json"
     panel = GenerationSettingsPanel(library_path)
+    panel.lyric_path.setText(str(lyrics_path))
     panel.duration.setValue(3)
     panel.video_ratio.setValue(0)
     panel.image_min.setValue(2)
@@ -199,6 +202,8 @@ def test_generation_panel_creates_and_saves_timeline(
     assert all(item.fade_in_seconds == 0.2 for item in generated.items)
     assert all(item.fade_out_seconds == 0.3 for item in generated.items)
     assert generated.audio_tracks == []
+    assert generated.lyrics is not None
+    assert generated.lyrics.lines[0].text == "A simple lyric line"
     assert "Generated 2 visual item(s)" in panel.status_label.text()
 
     panel.close()
