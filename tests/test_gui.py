@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,16 @@ GenerationSettingsPanel = panel_module.GenerationSettingsPanel
 def application():
     """Provide one QApplication instance for the GUI test module."""
     return QApplication.instance() or QApplication([])
+
+
+def _wait_for_signal(application, spy, timeout_ms: int = 5000) -> bool:
+    from PySide6.QtTest import QTest
+
+    deadline = time.monotonic() + timeout_ms / 1000
+    while spy.count() == 0 and time.monotonic() < deadline:
+        QTest.qWait(10)
+    application.processEvents()
+    return spy.count() > 0
 
 
 def test_main_window_starts_with_an_empty_project(application) -> None:
@@ -194,3 +205,119 @@ def test_generation_panel_creates_and_saves_timeline(
 
 def test_generation_panel_uses_requested_music_folder_as_default() -> None:
     assert str(panel_module.DEFAULT_MUSIC_DIRECTORY) == r"E:\Aesthetic\music"
+
+
+def test_main_window_updates_render_panel_when_project_is_loaded(
+    application, tmp_path: Path
+) -> None:
+    project_path = tmp_path / "music-video.json"
+    project = Timeline(name="Music video")
+    project.save(project_path)
+
+    window = MainWindow()
+    window.load_project(project_path)
+
+    assert window.render_panel.timeline is window.project
+    assert window.render_panel.project_path == project_path.resolve()
+    assert window.render_panel.output_path.text() == ".local/renders/music-video.mp4"
+
+    window.close()
+
+
+def test_render_panel_runs_renderer_in_background_and_reports_success(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    source = tmp_path / "source.png"
+    source.touch()
+    timeline = Timeline(
+        name="Render test",
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+            )
+        ],
+    )
+    output = tmp_path / "result.mp4"
+    panel = RenderSettingsPanel()
+    panel.set_project(timeline, tmp_path / "project.json")
+    panel.output_path.setText(str(output))
+    panel.overwrite.setChecked(True)
+
+    render_calls = []
+
+    def fake_render(received_timeline, output_path, *, overwrite, timeout_seconds):
+        render_calls.append(
+            (received_timeline, output_path, overwrite, timeout_seconds)
+        )
+        return FFmpegRenderResult(
+            output_path=str(output),
+            duration_seconds=2,
+            file_size_bytes=1024 * 1024,
+            width=1920,
+            height=1080,
+            has_audio=False,
+            command=("ffmpeg",),
+        )
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.render_timeline", fake_render
+    )
+    completed = QSignalSpy(panel.render_completed)
+    failed = QSignalSpy(panel.render_failed)
+
+    panel.start_render()
+
+    if not _wait_for_signal(application, completed):
+        _wait_for_signal(application, failed, 1000)
+        pytest.fail(
+            f"Render did not complete successfully: "
+            f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
+        )
+    assert completed.count() == 1
+    assert render_calls == [(timeline, str(output), True, None)]
+    application.processEvents()
+    assert "Render complete" in panel.status_label.text()
+    assert panel.progress.isHidden()
+
+    panel.close()
+
+
+def test_render_panel_reports_renderer_errors_without_crashing(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+    from aesthetic_studio.rendering import FFmpegRenderError
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="Broken project"), None)
+
+    def fail_render(*args, **kwargs):
+        raise FFmpegRenderError("FFmpeg was not found.")
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.render_timeline", fail_render
+    )
+    failed = QSignalSpy(panel.render_failed)
+
+    panel.start_render()
+
+    assert _wait_for_signal(application, failed)
+    assert failed.count() == 1
+    thread = panel._thread
+    if thread is not None:
+        thread.wait(5000)
+    application.processEvents()
+    assert "FFmpeg was not found" in panel.status_label.text()
+    assert panel.render_button.isEnabled()
+
+    panel.close()

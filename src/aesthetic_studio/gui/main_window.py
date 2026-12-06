@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
@@ -92,12 +93,14 @@ class MainWindow(QMainWindow):
             library_path=self.media_browser.library_path,
             parent=self.tabs,
         )
+        self.render_panel = RenderSettingsPanel(parent=self.tabs)
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
+        self.tabs.addTab(self.render_panel, "Render")
         layout.addWidget(self.tabs, 1)
 
         self.setCentralWidget(container)
@@ -114,6 +117,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Generated and saved {path}", 8000)
 
     def _refresh_project_summary(self) -> None:
+        self.render_panel.set_project(self.project, self.project_path)
         self.project_heading.setText(self.project.name)
         self.project_summary.setText(
             f"{self.project.width} × {self.project.height} at "
@@ -223,6 +227,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
+            self.render_panel.wait_for_render()
             event.accept()
         else:
             event.ignore()
