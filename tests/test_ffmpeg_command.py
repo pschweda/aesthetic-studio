@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve, VisualEffectPoint
 from aesthetic_studio.project.models import (
     AudioTrack,
     TextOverlay,
@@ -13,7 +14,6 @@ from aesthetic_studio.project.models import (
     TimelineItem,
     TimelineItemKind,
 )
-from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve, VisualEffectPoint
 from aesthetic_studio.rendering import (
     FFmpegRenderError,
     build_ffmpeg_command,
