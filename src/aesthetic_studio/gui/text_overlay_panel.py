@@ -1,0 +1,311 @@
+"""GUI editor for timed text overlays on the active timeline."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from aesthetic_studio.project.models import (
+    TextOverlay,
+    Timeline,
+    TimelineValidationError,
+)
+
+
+class TextOverlayEditorPanel(QWidget):
+    """Create, edit and remove timed text layers without changing source media."""
+
+    timeline_changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.timeline: Timeline | None = None
+        self._selected_overlay_id: str | None = None
+        self._build_layout()
+
+    def _build_layout(self) -> None:
+        root = QVBoxLayout(self)
+        self.summary = QLabel("No active timeline", self)
+        self.summary.setWordWrap(True)
+        root.addWidget(self.summary)
+
+        self.table = QTableWidget(0, 4, self)
+        self.table.setHorizontalHeaderLabels(
+            ["Text", "Start (s)", "Duration (s)", "End (s)"]
+        )
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.itemSelectionChanged.connect(self._selection_changed)
+        root.addWidget(self.table, 1)
+
+        form = QFormLayout()
+        self.text = QLineEdit(self)
+        self.text.setPlaceholderText("Artist name, track title or quote")
+        form.addRow("Text", self.text)
+
+        self.start = self._time_spin()
+        form.addRow("Start", self.start)
+
+        self.duration = self._time_spin()
+        self.duration.setMinimum(0.001)
+        form.addRow("Duration", self.duration)
+
+        self.x = self._normalized_spin()
+        form.addRow("Horizontal position (0–1)", self.x)
+
+        self.y = self._normalized_spin()
+        form.addRow("Vertical position (0–1)", self.y)
+
+        self.font_family = QLineEdit(self)
+        self.font_family.setPlaceholderText("Default font")
+        form.addRow("Font family", self.font_family)
+
+        self.font_size = QSpinBox(self)
+        self.font_size.setRange(1, 500)
+        self.font_size.setValue(48)
+        form.addRow("Font size", self.font_size)
+
+        self.color = QLineEdit("#FFFFFF", self)
+        form.addRow("Color", self.color)
+
+        self.opacity = self._normalized_spin()
+        self.opacity.setValue(1.0)
+        form.addRow("Opacity", self.opacity)
+
+        self.alignment = QComboBox(self)
+        self.alignment.addItems(["left", "center", "right"])
+        self.alignment.setCurrentText("center")
+        form.addRow("Alignment", self.alignment)
+        root.addLayout(form)
+
+        buttons = QHBoxLayout()
+        self.add_button = QPushButton("Add text layer", self)
+        self.add_button.clicked.connect(self.add_overlay)
+        buttons.addWidget(self.add_button)
+        self.update_button = QPushButton("Update selected", self)
+        self.update_button.clicked.connect(self.update_overlay)
+        self.update_button.setEnabled(False)
+        buttons.addWidget(self.update_button)
+        self.remove_button = QPushButton("Remove selected", self)
+        self.remove_button.clicked.connect(self.remove_overlay)
+        self.remove_button.setEnabled(False)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch(1)
+        root.addLayout(buttons)
+
+        self.status = QLabel(
+            "Text timing must stay within the visual clip duration. "
+            "Positions are normalized: 0 is the left/top edge and 1 is right/bottom.",
+            self,
+        )
+        self.status.setWordWrap(True)
+        root.addWidget(self.status)
+
+    @staticmethod
+    def _time_spin() -> QDoubleSpinBox:
+        spin = QDoubleSpinBox()
+        spin.setRange(0, 86400)
+        spin.setDecimals(3)
+        spin.setSingleStep(0.25)
+        spin.setSuffix(" s")
+        return spin
+
+    @staticmethod
+    def _normalized_spin() -> QDoubleSpinBox:
+        spin = QDoubleSpinBox()
+        spin.setRange(0, 1)
+        spin.setDecimals(3)
+        spin.setSingleStep(0.05)
+        return spin
+
+    def set_timeline(self, timeline: Timeline) -> None:
+        """Attach a project and refresh the list of text layers."""
+        self.timeline = timeline
+        self._selected_overlay_id = None
+        self._populate()
+        self._selection_changed()
+        has_visuals = bool(timeline.items)
+        self.add_button.setEnabled(has_visuals)
+        if has_visuals:
+            self.duration.setValue(min(3.0, self._visual_duration()))
+        else:
+            self.status.setText("Generate or open a project with visual clips to add text.")
+
+    def _visual_duration(self) -> float:
+        if self.timeline is None:
+            return 0.0
+        return max((item.end_seconds for item in self.timeline.items), default=0.0)
+
+    def _populate(self) -> None:
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        if self.timeline is None:
+            self.summary.setText("No active timeline")
+        else:
+            self.summary.setText(
+                f"{self.timeline.name} · {len(self.timeline.text_overlays)} text layer(s) · "
+                f"{self._visual_duration():.2f} s visual duration"
+            )
+            for overlay in self.timeline.text_overlays:
+                row = self.table.rowCount()
+                self.table.insertRow(row)
+                values = (
+                    overlay.text.replace("\n", " ↵ "),
+                    f"{overlay.start_seconds:.3f}",
+                    f"{overlay.duration_seconds:.3f}",
+                    f"{overlay.end_seconds:.3f}",
+                )
+                for column, value in enumerate(values):
+                    cell = QTableWidgetItem(value)
+                    if column == 0:
+                        cell.setData(Qt.ItemDataRole.UserRole, overlay.overlay_id)
+                    self.table.setItem(row, column, cell)
+        self.table.resizeColumnsToContents()
+        self.table.blockSignals(False)
+
+    def _selection_changed(self) -> None:
+        rows = self.table.selectionModel().selectedRows()
+        if not rows or self.timeline is None:
+            self._selected_overlay_id = None
+            self.update_button.setEnabled(False)
+            self.remove_button.setEnabled(False)
+            return
+        row = rows[0].row()
+        overlay_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        overlay = next(
+            (
+                item
+                for item in self.timeline.text_overlays
+                if item.overlay_id == overlay_id
+            ),
+            None,
+        )
+        if overlay is None:
+            return
+        self._selected_overlay_id = overlay_id
+        self.text.setText(overlay.text)
+        self.start.setValue(overlay.start_seconds)
+        self.duration.setValue(overlay.duration_seconds)
+        self.x.setValue(overlay.x)
+        self.y.setValue(overlay.y)
+        self.font_family.setText(overlay.font_family or "")
+        self.font_size.setValue(overlay.font_size)
+        self.color.setText(overlay.color)
+        self.opacity.setValue(overlay.opacity)
+        self.alignment.setCurrentText(overlay.alignment)
+        self.update_button.setEnabled(True)
+        self.remove_button.setEnabled(True)
+
+    def _read_overlay(self, *, overlay_id: str | None = None) -> TextOverlay:
+        text = self.text.text()
+        if not text.strip():
+            raise TimelineValidationError("Text content cannot be empty.")
+        overlay = TextOverlay(
+            text=text,
+            start_seconds=self.start.value(),
+            duration_seconds=self.duration.value(),
+            x=self.x.value(),
+            y=self.y.value(),
+            font_family=self.font_family.text().strip() or None,
+            font_size=self.font_size.value(),
+            color=self.color.text().strip(),
+            opacity=self.opacity.value(),
+            alignment=self.alignment.currentText(),
+            **({"overlay_id": overlay_id} if overlay_id else {}),
+        )
+        if overlay.end_seconds > self._visual_duration() + 1e-6:
+            raise TimelineValidationError(
+                "Text layer must end within the visual clip duration."
+            )
+        return overlay
+
+    def _with_overlays(self, overlays: list[TextOverlay]) -> Timeline:
+        if self.timeline is None:
+            raise TimelineValidationError("No active timeline is loaded.")
+        return Timeline(
+            name=self.timeline.name,
+            width=self.timeline.width,
+            height=self.timeline.height,
+            frame_rate=self.timeline.frame_rate,
+            items=list(self.timeline.items),
+            audio_tracks=list(self.timeline.audio_tracks),
+            text_overlays=overlays,
+            project_id=self.timeline.project_id,
+            schema_version=self.timeline.schema_version,
+        )
+
+    def add_overlay(self) -> None:
+        """Append a new text layer from the current form values."""
+        if self.timeline is None or not self.timeline.items:
+            return
+        try:
+            overlay = self._read_overlay()
+            updated = self._with_overlays([*self.timeline.text_overlays, overlay])
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not add text layer: {exc}")
+            return
+        self.timeline = updated
+        self._populate()
+        self._select_overlay(overlay.overlay_id)
+        self.status.setText("Text layer added. Save the project to keep this change.")
+        self.timeline_changed.emit(updated)
+
+    def update_overlay(self) -> None:
+        """Update the selected layer while preserving its stable identifier."""
+        if self.timeline is None or self._selected_overlay_id is None:
+            return
+        try:
+            overlay = self._read_overlay(overlay_id=self._selected_overlay_id)
+            updated_overlays = [
+                overlay if item.overlay_id == self._selected_overlay_id else item
+                for item in self.timeline.text_overlays
+            ]
+            updated = self._with_overlays(updated_overlays)
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not update text layer: {exc}")
+            return
+        self.timeline = updated
+        self._populate()
+        self._select_overlay(overlay.overlay_id)
+        self.status.setText("Text layer updated. Save the project to keep this change.")
+        self.timeline_changed.emit(updated)
+
+    def remove_overlay(self) -> None:
+        """Remove the selected text layer from the project."""
+        if self.timeline is None or self._selected_overlay_id is None:
+            return
+        updated_overlays = [
+            item
+            for item in self.timeline.text_overlays
+            if item.overlay_id != self._selected_overlay_id
+        ]
+        updated = self._with_overlays(updated_overlays)
+        self.timeline = updated
+        self._selected_overlay_id = None
+        self._populate()
+        self._selection_changed()
+        self.status.setText("Text layer removed. Save the project to keep this change.")
+        self.timeline_changed.emit(updated)
+
+    def _select_overlay(self, overlay_id: str) -> None:
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == overlay_id:
+                self.table.selectRow(row)
+                return
