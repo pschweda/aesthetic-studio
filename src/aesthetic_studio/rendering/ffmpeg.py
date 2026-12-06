@@ -29,15 +29,56 @@ def _number(value: float) -> str:
     return f"{value:.12g}"
 
 
+def _escape_drawtext(value: str) -> str:
+    """Escape text and font values for FFmpeg's drawtext filter syntax."""
+    replacements = {
+        "\\": "\\\\",
+        "'": "\\'",
+        ":": "\\:",
+        "%": "\\%",
+        ",": "\\,",
+        ";": "\\;",
+        "[": "\\[",
+        "]": "\\]",
+        "\n": "\\n",
+        "\r": "",
+    }
+    return "".join(replacements.get(character, character) for character in value)
+
+
+def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: str) -> str:
+    """Append one timed drawtext layer to the current video stream."""
+    x = overlay.x * timeline.width
+    if overlay.alignment == "center":
+        x_expression = f"{_number(x)}-text_w/2"
+    elif overlay.alignment == "right":
+        x_expression = f"{_number(x)}-text_w"
+    else:
+        x_expression = _number(x)
+    options = [
+        f"text='{_escape_drawtext(overlay.text)}'",
+        "expansion=none",
+        f"fontsize={overlay.font_size}",
+        f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
+        f"x={x_expression}",
+        f"y={_number(overlay.y * timeline.height)}",
+        (
+            "enable='between(t,"
+            f"{_number(overlay.start_seconds)},"
+            f"{_number(overlay.end_seconds)})'"
+        ),
+    ]
+    if overlay.font_family:
+        options.append(f"font='{_escape_drawtext(overlay.font_family)}'")
+    output_label = f"vtext{index}"
+    return f"[{input_label}]drawtext={':'.join(options)}[{output_label}]"
+
+
 def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     if not isinstance(timeline, Timeline):
         raise FFmpegRenderError("timeline must be a Timeline instance.")
     if not timeline.items:
         raise FFmpegRenderError("Cannot render a timeline without visual items.")
-    if timeline.text_overlays:
-        raise FFmpegRenderError(
-            "Text overlays are not supported by this rendering stage."
-        )
     if len(timeline.audio_tracks) > 1:
         raise FFmpegRenderError(
             "Only one soundtrack is supported by this rendering stage."
@@ -52,6 +93,12 @@ def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
         if not Path(item.source_path).expanduser().is_file():
             raise FFmpegRenderError(f"Visual source file does not exist: {item.source_path}")
         cursor = item.end_seconds
+
+    for overlay in timeline.text_overlays:
+        if overlay.end_seconds > cursor + 1e-6:
+            raise FFmpegRenderError(
+                "Text overlays must end within the visual timeline duration."
+            )
 
     soundtrack = timeline.audio_tracks[0] if timeline.audio_tracks else None
     if soundtrack is not None:
@@ -215,6 +262,14 @@ def build_ffmpeg_command(
     filters.append(
         f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
     )
+    video_label = "vout"
+    for index, overlay in enumerate(timeline.text_overlays):
+        if not overlay.text:
+            continue
+        filters.append(
+            _text_overlay_filter(overlay, index, timeline, video_label)
+        )
+        video_label = f"vtext{index}"
 
     if soundtrack is not None:
         audio_filters = [
@@ -235,7 +290,7 @@ def build_ffmpeg_command(
         filters.append(",".join(audio_filters) + "[aout]")
 
     filter_complex = ";".join(filters)
-    arguments.extend(["-filter_complex", filter_complex, "-map", "[vout]"])
+    arguments.extend(["-filter_complex", filter_complex, "-map", f"[{video_label}]"])
     if soundtrack is not None:
         arguments.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
     else:
