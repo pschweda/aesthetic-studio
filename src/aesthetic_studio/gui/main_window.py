@@ -19,6 +19,7 @@ from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 
 
@@ -95,15 +96,18 @@ class MainWindow(QMainWindow):
             parent=self.tabs,
         )
         self.timeline_panel = TimelineEditorPanel(parent=self.tabs)
+        self.text_panel = TextOverlayEditorPanel(parent=self.tabs)
         self.render_panel = RenderSettingsPanel(parent=self.tabs)
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
+        self.text_panel.timeline_changed.connect(self._on_timeline_changed)
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
         self.tabs.addTab(self.timeline_panel, "Timeline")
+        self.tabs.addTab(self.text_panel, "Text")
         self.tabs.addTab(self.render_panel, "Render")
         layout.addWidget(self.tabs, 1)
 
@@ -124,6 +128,11 @@ class MainWindow(QMainWindow):
         self.project = timeline
         self._dirty = True
         self.render_panel.set_project(self.project, self.project_path)
+        sender = self.sender()
+        if sender is not self.timeline_panel:
+            self.timeline_panel.set_timeline(self.project)
+        if sender is not self.text_panel:
+            self.text_panel.set_timeline(self.project)
         self._update_project_labels()
         self._update_window_title()
         self.statusBar().showMessage("Timeline changed; save the project to keep these edits.")
@@ -142,6 +151,7 @@ class MainWindow(QMainWindow):
     def _refresh_project_summary(self) -> None:
         self.render_panel.set_project(self.project, self.project_path)
         self.timeline_panel.set_timeline(self.project)
+        self.text_panel.set_timeline(self.project)
         self._update_project_labels()
         location = str(self.project_path) if self.project_path else "Not saved"
         self.statusBar().showMessage(f"Project: {location}")
