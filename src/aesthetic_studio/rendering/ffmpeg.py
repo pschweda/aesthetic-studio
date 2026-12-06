@@ -85,10 +85,14 @@ def _visual_filter(item: TimelineItem, index: int, timeline: Timeline) -> str:
     else:
         fit = f"scale={width}:{height}"
     if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static":
+        # Interpolate across this image's actual output frame count so the
+        # motion reaches its full scale regardless of segment duration.
+        frame_count = max(1, round(item.duration_seconds * timeline.frame_rate) - 1)
+        progress = f"min(on/{frame_count},1)"
         if item.image_motion == "zoom-in":
-            zoom = "min(zoom+0.0015,1.08)"
+            zoom = f"1+0.22*{progress}"
         else:
-            zoom = "if(eq(on,0),1.08,max(zoom-0.0015,1))"
+            zoom = f"1.22-0.22*{progress}"
         motion = (
             f"zoompan=z='{zoom}':"
             "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
