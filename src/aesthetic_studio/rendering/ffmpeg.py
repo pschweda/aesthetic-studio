@@ -46,7 +46,16 @@ def _escape_drawtext(value: str) -> str:
     return "".join(replacements.get(character, character) for character in value)
 
 
-def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: str) -> str:
+def _text_overlay_filter(
+    overlay,
+    index: int,
+    timeline: Timeline,
+    input_label: str,
+    *,
+    text: str | None = None,
+    enable_expression: str | None = None,
+    output_label: str | None = None,
+) -> str:
     """Append one timed drawtext layer to the current video stream."""
     x = overlay.x * timeline.width
     if overlay.alignment == "center":
@@ -111,16 +120,20 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
     y_option = f"'{y_animation}'" if y_animation != y_expression else y_animation
 
     options = [
-        f"text='{_escape_drawtext(overlay.text)}'",
+        f"text='{_escape_drawtext(overlay.text if text is None else text)}'",
         "expansion=none",
         f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
         f"x={x_option}",
         f"y={y_option}",
         (
-            "enable='between(t,"
-            f"{_number(overlay.start_seconds)},"
-            f"{_number(overlay.end_seconds)})'"
+            f"enable='{enable_expression}'"
+            if enable_expression is not None
+            else (
+                "enable='between(t,"
+                f"{_number(overlay.start_seconds)},"
+                f"{_number(overlay.end_seconds)})'"
+            )
         ),
     ]
     if overlay.fade_in_seconds or overlay.fade_out_seconds:
@@ -171,7 +184,7 @@ def _text_overlay_filter(overlay, index: int, timeline: Timeline, input_label: s
                 f"boxborderw={overlay.box_padding}",
             ]
         )
-    output_label = f"vtext{index}"
+    output_label = output_label or f"vtext{index}"
     return f"[{input_label}]drawtext={':'.join(options)}[{output_label}]"
 
 
@@ -367,10 +380,59 @@ def build_ffmpeg_command(
     for index, overlay in enumerate(timeline.text_overlays):
         if not overlay.text:
             continue
-        filters.append(
-            _text_overlay_filter(overlay, index, timeline, video_label)
-        )
-        video_label = f"vtext{index}"
+        if overlay.animation_in != "typewriter":
+            filters.append(
+                _text_overlay_filter(overlay, index, timeline, video_label)
+            )
+            video_label = f"vtext{index}"
+            continue
+
+        character_count = len(overlay.text)
+        reveal_duration = overlay.animation_in_seconds
+        for character_index in range(character_count):
+            step_start = (
+                overlay.start_seconds
+                + reveal_duration * character_index / character_count
+            )
+            step_end = (
+                overlay.start_seconds
+                + reveal_duration * (character_index + 1) / character_count
+                if character_index < character_count - 1
+                else overlay.end_seconds
+            )
+            base_label = f"twbase{index}_{character_index}"
+            text_label = f"twtext{index}_{character_index}"
+            filters.append(
+                f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
+                f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                f"format=rgba[{base_label}]"
+            )
+            enable = (
+                f"gte(t,{_number(step_start)})*"
+                f"lt(t,{_number(step_end)})"
+                if character_index < character_count - 1
+                else (
+                    f"gte(t,{_number(step_start)})*"
+                    f"lte(t,{_number(overlay.end_seconds)})"
+                )
+            )
+            filters.append(
+                _text_overlay_filter(
+                    overlay,
+                    index,
+                    timeline,
+                    base_label,
+                    text=overlay.text[: character_index + 1],
+                    enable_expression=enable,
+                    output_label=text_label,
+                )
+            )
+            next_label = f"vtype{index}_{character_index}"
+            filters.append(
+                f"[{video_label}][{text_label}]"
+                f"overlay=eof_action=pass:shortest=1[{next_label}]"
+            )
+            video_label = next_label
 
     if soundtrack is not None:
         audio_filters = [
