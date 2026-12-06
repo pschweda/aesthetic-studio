@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from aesthetic_studio.audio import (
@@ -71,6 +71,14 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--audio-volume", type=float, default=1.0)
     generate_parser.add_argument("--audio-fade-in", type=float, default=0.0)
     generate_parser.add_argument("--audio-fade-out", type=float, default=0.0)
+    generate_parser.add_argument(
+        "--visual-fade-in", type=float, default=0.0,
+        help="Fade each visual item in from black, in seconds.",
+    )
+    generate_parser.add_argument(
+        "--visual-fade-out", type=float, default=0.0,
+        help="Fade each visual item out to black, in seconds.",
+    )
     generate_parser.add_argument("--library", default=".local/media-library.json")
     generate_parser.add_argument("--output", default=".local/generated-sequence.json")
     generate_parser.add_argument(
@@ -280,6 +288,15 @@ def _run_generate(args: argparse.Namespace) -> int:
             project_name=args.name,
         )
         timeline = generate_sequence(library.assets.values(), target_duration, settings)
+        if args.visual_fade_in or args.visual_fade_out:
+            timeline.items = [
+                replace(
+                    item,
+                    fade_in_seconds=args.visual_fade_in,
+                    fade_out_seconds=args.visual_fade_out,
+                )
+                for item in timeline.items
+            ]
         if soundtrack is not None:
             timeline.audio_tracks.append(soundtrack)
         timeline.save(args.output)
@@ -309,6 +326,8 @@ def _run_generate(args: argparse.Namespace) -> int:
         "project_id": timeline.project_id,
         "soundtrack": soundtrack.source_path if soundtrack else None,
         "soundtrack_duration_seconds": soundtrack.duration_seconds if soundtrack else None,
+        "visual_fade_in_seconds": args.visual_fade_in,
+        "visual_fade_out_seconds": args.visual_fade_out,
     }
     if args.json:
         print(json.dumps(summary, indent=2))
