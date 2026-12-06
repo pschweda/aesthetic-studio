@@ -215,7 +215,7 @@ Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock
 
 ### M6.1 — FFmpeg text overlay rendering
 
-Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls are implemented in M6.2. Title-card presets, outline/shadow/background styling, animation and lyric alignment remain future slices.
+Implemented on `feat/ffmpeg-text-overlay-rendering`: renders existing timed `TextOverlay` layers after visual sequence concatenation using FFmpeg `drawtext`. Supports multiple ordered layers, start/end timing, normalized position, left/center/right alignment, font family, size, color and opacity. Text is escaped for filter syntax and empty overlays are ignored. Overlays must fit within the visual timeline duration. GUI authoring controls are implemented in M6.2. Title-card presets and color selection are implemented in M6.3; outline/shadow/background styling is implemented in M6.4. Text animation and lyric alignment remain future slices.
 
 
 
