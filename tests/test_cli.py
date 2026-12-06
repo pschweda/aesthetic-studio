@@ -436,6 +436,120 @@ def test_replace_command_rejects_existing_output_without_overwrite(
     assert "pass --overwrite" in capsys.readouterr().out
 
 
+def test_lock_command_sets_locked_flag_and_preserves_original(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(source),
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=2,
+            duration_seconds=3,
+        )
+    ]).save(project)
+    output = tmp_path / "locked.json"
+
+    exit_code = main(
+        ["lock", str(project), "--item", "1", "--output", str(output), "--json"]
+    )
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["locked"] is True
+    assert Timeline.load(output).items[0].locked is True
+    assert Timeline.load(project).items[0].locked is False
+
+
+def test_unlock_command_clears_locked_flag(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(source),
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=2,
+            locked=True,
+        )
+    ]).save(project)
+    output = tmp_path / "unlocked.json"
+
+    exit_code = main(["unlock", str(project), "--item", "1", "--output", str(output)])
+
+    assert exit_code == 0
+    assert Timeline.load(output).items[0].locked is False
+    assert Timeline.load(project).items[0].locked is True
+    assert "now unlocked" in capsys.readouterr().out
+
+
+def test_lock_command_rejects_out_of_range_item(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline
+
+    project = tmp_path / "empty.json"
+    Timeline().save(project)
+
+    exit_code = main(["lock", str(project), "--item", "1"])
+
+    assert exit_code == 1
+    assert "does not exist" in capsys.readouterr().out
+
+
+def test_lock_command_protects_existing_output(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(source),
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=1,
+        )
+    ]).save(project)
+    output = tmp_path / "existing.json"
+    output.write_text("keep me", encoding="utf-8")
+
+    exit_code = main([
+        "lock", str(project), "--item", "1", "--output", str(output)
+    ])
+
+    assert exit_code == 1
+    assert output.read_text(encoding="utf-8") == "keep me"
+    assert "pass --overwrite" in capsys.readouterr().out
+
+
+def test_lock_command_rejects_redundant_state_change(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    source = tmp_path / "source.jpg"
+    source.touch()
+    project = tmp_path / "project.json"
+    Timeline(items=[
+        TimelineItem(
+            source_path=str(source),
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=1,
+            locked=True,
+        )
+    ]).save(project)
+
+    exit_code = main(["lock", str(project), "--item", "1"])
+
+    assert exit_code == 1
+    assert "already locked" in capsys.readouterr().out
+
+
 def test_inspect_command_reports_timeline_as_json(tmp_path: Path, capsys) -> None:
     from aesthetic_studio.project.models import (
         AudioTrack,

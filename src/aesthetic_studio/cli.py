@@ -145,6 +145,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     replace_parser.add_argument("--json", action="store_true")
 
+    for command_name, action in (("lock", "Lock"), ("unlock", "Unlock")):
+        lock_parser = commands.add_parser(
+            command_name,
+            help=f"{action} one visual item in the saved timeline project.",
+        )
+        lock_parser.add_argument("project", help="Timeline project JSON file.")
+        lock_parser.add_argument(
+            "--item", type=int, required=True, help="One-based timeline item number."
+        )
+        lock_parser.add_argument(
+            "--output",
+            help="Destination project JSON; defaults to a separate -lock-updated file.",
+        )
+        lock_parser.add_argument(
+            "--overwrite",
+            action="store_true",
+            help="Allow replacing an existing destination file.",
+        )
+        lock_parser.add_argument("--json", action="store_true")
+
     inspect_parser = commands.add_parser(
         "inspect", help="Inspect the contents and timing of a saved timeline project."
     )
@@ -583,6 +603,58 @@ def _run_replace(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_set_lock(args: argparse.Namespace, *, locked: bool) -> int:
+    try:
+        if args.item < 1:
+            raise TimelineValidationError("--item must be a one-based positive item number.")
+        timeline = Timeline.load(args.project)
+        if args.item > len(timeline.items):
+            raise TimelineValidationError(
+                f"Timeline item {args.item} does not exist; project contains "
+                f"{len(timeline.items)} item(s)."
+            )
+
+        item = timeline.items[args.item - 1]
+        if item.locked == locked:
+            state = "already locked" if locked else "already unlocked"
+            raise TimelineValidationError(f"Timeline item {args.item} is {state}.")
+
+        item.locked = locked
+        output_path = Path(args.output) if args.output else (
+            Path(".local") / "projects" / f"{Path(args.project).stem}-lock-updated.json"
+        )
+        output_resolved = output_path.expanduser().resolve()
+        project_resolved = Path(args.project).expanduser().resolve()
+        if output_resolved.exists() and not args.overwrite:
+            raise TimelineFileError(
+                f"Output already exists: {output_resolved}. Choose another --output "
+                "or pass --overwrite."
+            )
+        if output_resolved == project_resolved and not args.overwrite:
+            raise TimelineFileError(
+                "Writing over the original project requires the --overwrite option."
+            )
+        timeline.save(output_path)
+    except (TimelineFileError, TimelineValidationError, OSError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    state = "locked" if locked else "unlocked"
+    result = {
+        "project": args.project,
+        "output": str(output_path),
+        "item": args.item,
+        "item_id": item.item_id,
+        "locked": locked,
+    }
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Timeline item {args.item} is now {state}.")
+        print(f"Saved project: {output_path}")
+    return 0
+
+
 def _run_inspect(args: argparse.Namespace) -> int:
     try:
         timeline = Timeline.load(args.project)
@@ -693,6 +765,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_generate(args)
     if args.command == "replace":
         return _run_replace(args)
+    if args.command == "lock":
+        return _run_set_lock(args, locked=True)
+    if args.command == "unlock":
+        return _run_set_lock(args, locked=False)
     if args.command == "inspect":
         return _run_inspect(args)
     if args.command == "render":
