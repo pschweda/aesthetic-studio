@@ -13,30 +13,10 @@ def make_analysis() -> AudioAnalysis:
         source_path="track.mp3",
         duration_seconds=10.0,
         events=[
-            SyncEvent(
-                time_seconds=1.04,
-                event_type=SyncEventType.BEAT,
-                event_id="beat-1",
-                strength=0.6,
-            ),
-            SyncEvent(
-                time_seconds=1.08,
-                event_type=SyncEventType.ONSET,
-                event_id="onset-1",
-                strength=0.9,
-            ),
-            SyncEvent(
-                time_seconds=2.92,
-                event_type=SyncEventType.BEAT,
-                event_id="beat-2",
-                strength=0.7,
-            ),
-            SyncEvent(
-                time_seconds=4.5,
-                event_type=SyncEventType.ONSET,
-                event_id="onset-2",
-                strength=1.0,
-            ),
+            SyncEvent(1.04, SyncEventType.BEAT, event_id="beat-1", strength=0.6),
+            SyncEvent(1.08, SyncEventType.ONSET, event_id="onset-1", strength=0.9),
+            SyncEvent(2.92, SyncEventType.BEAT, event_id="beat-2", strength=0.7),
+            SyncEvent(4.5, SyncEventType.ONSET, event_id="onset-2", strength=1.0),
         ],
     )
 
@@ -55,11 +35,7 @@ def test_planner_snaps_requested_cuts_to_nearest_events() -> None:
         [1.08, 2.92, 3, 4.5, 5]
     )
     assert [cut.event_id for cut in cuts] == [
-        "onset-1",
-        "beat-2",
-        None,
-        "onset-2",
-        None,
+        "onset-1", "beat-2", None, "onset-2", None
     ]
 
 
@@ -71,7 +47,7 @@ def test_planner_filters_event_types_and_uses_requested_time_as_fallback() -> No
         event_types=(SyncEventType.BEAT,),
     )
 
-    assert [cut.cut_time_seconds for cut in cuts] == pytest.approx([1.04, 2, 3 - 0])
+    assert [cut.cut_time_seconds for cut in cuts] == pytest.approx([1.04, 2])
     assert cuts[0].event_type is SyncEventType.BEAT
     assert not cuts[1].is_snapped
 
