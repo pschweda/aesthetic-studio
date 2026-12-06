@@ -9,10 +9,16 @@ from aesthetic_studio.audio.analysis import (
     SyncEventSource,
     SyncEventType,
 )
-from aesthetic_studio.audio.energy import (\n    AudioEnergyEnvelope,\n    AudioEnergyError,\n    AudioEnergyPoint,\n    analyze_audio_energy,\n)\nfrom aesthetic_studio.audio.detection import (
+from aesthetic_studio.audio.detection import (
     AudioAnalysisDependencyError,
     AudioDetectionError,
     analyze_audio_file,
+)
+from aesthetic_studio.audio.energy import (
+    AudioEnergyEnvelope,
+    AudioEnergyError,
+    AudioEnergyPoint,
+    analyze_audio_energy,
 )
 from aesthetic_studio.audio.music import (
     MusicIntegrationError,
@@ -27,14 +33,18 @@ __all__ = [
     "AudioAnalysisDependencyError",
     "AudioAnalysisFileError",
     "AudioAnalysisValidationError",
-    "AudioDetectionError",\n    "AudioEnergyEnvelope",\n    "AudioEnergyError",\n    "AudioEnergyPoint",
+    "AudioDetectionError",
+    "AudioEnergyEnvelope",
+    "AudioEnergyError",
+    "AudioEnergyPoint",
     "MusicIntegrationError",
     "SyncCut",
     "SyncEvent",
     "SyncEventSource",
     "SyncEventType",
     "SyncPlanningError",
-    "analyze_audio_energy",\n    "analyze_audio_file",
+    "analyze_audio_energy",
+    "analyze_audio_file",
     "create_soundtrack_track",
     "load_music_asset",
     "plan_sync_cuts",
