@@ -170,6 +170,7 @@ Planned capabilities:
 - **Synchronization policies:** optionally align clip boundaries, still-image changes, zoom/pan emphasis, transitions and selected effects to beats, downbeats, transients or lyric events.
 - **Manual correction:** provide a way to move, add or remove detected events and adjust lyric timing before rendering.
 - **Intensity controls:** let users choose how strongly visual changes follow detected events, including softer modes that avoid cutting on every beat.
+- **Relative audio-energy envelope:** implemented on `feat/audio-energy-envelope`. Adds optional short-time RMS sampling normalized within the source track, separate from beat/onset and lyric event timestamps. This is analysis data only; visual motion and emphasis integration remains planned.
 
 A likely implementation path is to begin with optional beat/onset analysis (for example through librosa or a focused beat-tracking library), then add lyric alignment as a separate optional capability. Word timestamps should be stored in a common timing representation so user-supplied lyrics and automatically aligned lyrics use the same downstream workflow. No analysis package should become mandatory for basic media generation or rendering.
 
