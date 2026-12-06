@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-pytest.importorskip("PySide6")
-
-from PySide6.QtWidgets import QApplication
-
-from aesthetic_studio.gui.main_window import MainWindow
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+QApplication = qt_widgets.QApplication
+gui_module = pytest.importorskip("aesthetic_studio.gui.main_window")
+MainWindow = gui_module.MainWindow
 
 
 @pytest.fixture
