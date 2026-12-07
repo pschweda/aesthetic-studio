@@ -348,6 +348,23 @@ class TimelineEditorPanel(QWidget):
             self.status.setText("Locked clips are fixed boundaries and cannot be crossed.")
             return
 
+        original_segments = {}
+        segment_index = 0
+        for item in self.timeline.items:
+            if item.locked:
+                segment_index += 1
+            else:
+                original_segments[item.item_id] = segment_index
+        proposed_segment = 0
+        for item_id in item_ids:
+            item = current_items[item_id]
+            if item.locked:
+                proposed_segment += 1
+            elif original_segments[item_id] != proposed_segment:
+                self._populate()
+                self.status.setText("Clips cannot be reordered across locked boundaries.")
+                return
+
         cursor = 0.0
         reordered = []
         for item_id in item_ids:
