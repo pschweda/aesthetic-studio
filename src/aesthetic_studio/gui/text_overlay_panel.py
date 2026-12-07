@@ -641,6 +641,15 @@ class TextOverlayEditorPanel(QWidget):
         self.status.setText("Text layer removed. Save the project to keep this change.")
         self.timeline_changed.emit(updated)
 
+    def select_overlay(self, overlay_id: str) -> bool:
+        """Select an overlay by its stable ID, returning whether it was found."""
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == overlay_id:
+                self.table.selectRow(row)
+                self.table.scrollToItem(self.table.item(row, 0))
+                return True
+        return False
+
     def _select_overlay(self, overlay_id: str) -> None:
         for row in range(self.table.rowCount()):
             if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == overlay_id:
