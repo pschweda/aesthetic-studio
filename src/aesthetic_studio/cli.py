@@ -27,8 +27,8 @@ from aesthetic_studio.generation import (
     generate_sequence,
     regenerate_selected_range,
 )
-from aesthetic_studio.generation.visual_evaluation import VisualCoherenceEvaluationError
 from aesthetic_studio.generation.source_filter import filter_source_assets
+from aesthetic_studio.generation.visual_evaluation import VisualCoherenceEvaluationError
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
@@ -157,7 +157,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--collection", help="Restrict sources to a collection name or ID."
     )
     generate_parser.add_argument(
-        "--tag", action="append", default=[], help="Require a source tag; repeat to select multiple tags."
+        "--tag", action="append", default=[],
+        help="Require a source tag; repeat to select multiple tags.",
     )
     generate_parser.add_argument(
         "--tag-mode", choices=("all", "any"), default="all",
