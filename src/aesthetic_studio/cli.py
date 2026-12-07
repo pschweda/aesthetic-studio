@@ -360,8 +360,12 @@ def _parse_visual_coherence_weights(value: str) -> list[float]:
         raise VisualCoherenceEvaluationError(
             "--weights must be a comma-separated list of numbers."
         ) from exc
-    if not weights or any(not math.isfinite(weight) or not 0 <= weight <= 1 for weight in weights):
-        raise VisualCoherenceEvaluationError("Every visual-coherence weight must be between 0 and 1.")
+    if not weights or any(
+        not math.isfinite(weight) or not 0 <= weight <= 1 for weight in weights
+    ):
+        raise VisualCoherenceEvaluationError(
+            "Every visual-coherence weight must be between 0 and 1."
+        )
     if len(weights) != len(set(weights)):
         raise VisualCoherenceEvaluationError("--weights cannot contain duplicate values.")
     if 0.0 not in weights:
