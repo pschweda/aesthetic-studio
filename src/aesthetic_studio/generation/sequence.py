@@ -56,6 +56,7 @@ class SequenceSettings:
         SyncEventType.ONSET,
     )
     project_name: str = "Generated sequence"
+    transition_duration_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         for name in (
@@ -72,6 +73,15 @@ class SequenceSettings:
                 raise SequenceGenerationError(f"{name} must be a number.")
             if not math.isfinite(value) or value <= 0:
                 raise SequenceGenerationError(f"{name} must be finite and greater than zero.")
+        if (
+            isinstance(self.transition_duration_seconds, bool)
+            or not isinstance(self.transition_duration_seconds, (int, float))
+            or not math.isfinite(self.transition_duration_seconds)
+            or self.transition_duration_seconds < 0
+        ):
+            raise SequenceGenerationError(
+                "transition_duration_seconds must be finite and non-negative."
+            )
         if (
             isinstance(self.visual_coherence_weight, bool)
             or not isinstance(self.visual_coherence_weight, (int, float))
@@ -549,6 +559,7 @@ def generate_sequence(
         width=settings.width,
         height=settings.height,
         frame_rate=settings.frame_rate,
+        transition_duration_seconds=settings.transition_duration_seconds,
         items=items,
         project_id=project_id,
     )

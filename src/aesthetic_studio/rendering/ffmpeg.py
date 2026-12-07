@@ -326,6 +326,16 @@ def _text_overlay_filter(
 def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     if not isinstance(timeline, Timeline):
         raise FFmpegRenderError("timeline must be a Timeline instance.")
+    transition = timeline.transition_duration_seconds
+    if (
+        isinstance(transition, bool)
+        or not isinstance(transition, (int, float))
+        or not math.isfinite(transition)
+        or transition < 0
+    ):
+        raise FFmpegRenderError(
+            "transition_duration_seconds must be finite and non-negative."
+        )
     if not timeline.items:
         raise FFmpegRenderError("Cannot render a timeline without visual items.")
     if len(timeline.audio_tracks) > 1:
@@ -372,9 +382,15 @@ def _visual_filter(
     effect_curve: VisualEffectCurve | None = None,
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
+    render_duration_seconds: float | None = None,
 ) -> str:
     width = timeline.width
     height = timeline.height
+    render_duration = (
+        item.duration_seconds
+        if render_duration_seconds is None
+        else render_duration_seconds
+    )
     frame_rate = _number(timeline.frame_rate)
     if item.fit_mode == "cover":
         fit = (
@@ -391,7 +407,7 @@ def _visual_filter(
     if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static":
         # Interpolate across this image's actual output frame count so the
         # motion reaches its full scale regardless of segment duration.
-        frame_count = max(1, round(item.duration_seconds * timeline.frame_rate) - 1)
+        frame_count = max(1, round(render_duration * timeline.frame_rate) - 1)
         progress = f"min(on/{frame_count},1)"
         intensity = (
             f"({_motion_intensity_expression(motion_curve, timeline.frame_rate, frame_count)})"
@@ -442,7 +458,7 @@ def _visual_filter(
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
     if effect_curve is not None:
-        frame_count = max(1, round(item.duration_seconds * timeline.frame_rate) - 1)
+        frame_count = max(1, round(render_duration * timeline.frame_rate) - 1)
         intensity = _motion_intensity_expression(
             effect_curve,
             timeline.frame_rate,
@@ -466,12 +482,12 @@ def _visual_filter(
     if item.fade_in_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")
     if item.fade_out_seconds > 0:
-        fade_start = item.duration_seconds - item.fade_out_seconds
+        fade_start = render_duration - item.fade_out_seconds
         filters.append(
             f"fade=t=out:st={_number(fade_start)}:"
             f"d={_number(item.fade_out_seconds)}"
         )
-    return ",".join(filters) + f"[v{index}]"
+    return ",".join(filters) + ",settb=AVTB" + f"[v{index}]"
 
 
 def build_ffmpeg_command(
@@ -486,8 +502,9 @@ def build_ffmpeg_command(
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
-    Visual items may fade from/to black without changing timeline duration.
-    Source-video audio is never mapped; an optional AudioTrack is the sole output audio stream.
+    Visual items may fade from/to black or crossfade without changing timeline duration.
+    Incoming items receive a transition-length source handle; project duration and
+    soundtrack timing remain unchanged. Source-video audio is never mapped.
     """
     duration, soundtrack = _validate_timeline(timeline)
     for name, value, maximum in (
@@ -520,7 +537,20 @@ def build_ffmpeg_command(
         raise FFmpegRenderError("The output file must use the .mp4 extension.")
 
     arguments = [str(executable), "-hide_banner", "-y"]
-    for item in timeline.items:
+    transition_durations = [0.0]
+    for index in range(1, len(timeline.items)):
+        transition_durations.append(
+            min(
+                timeline.transition_duration_seconds,
+                timeline.items[index - 1].duration_seconds / 2,
+                timeline.items[index].duration_seconds / 2,
+            )
+        )
+    render_durations = [
+        item.duration_seconds + transition_durations[index]
+        for index, item in enumerate(timeline.items)
+    ]
+    for item, render_duration in zip(timeline.items, render_durations, strict=True):
         source = str(Path(item.source_path).expanduser().resolve())
         if item.kind is TimelineItemKind.IMAGE:
             arguments.extend(
@@ -530,7 +560,7 @@ def build_ffmpeg_command(
                     "-framerate",
                     _number(timeline.frame_rate),
                     "-t",
-                    _number(item.duration_seconds),
+                    _number(render_duration),
                     "-i",
                     source,
                 ]
@@ -541,7 +571,7 @@ def build_ffmpeg_command(
                     "-ss",
                     _number(item.source_in_seconds),
                     "-t",
-                    _number(item.duration_seconds),
+                    _number(render_duration),
                     "-i",
                     source,
                 ]
@@ -569,14 +599,30 @@ def build_ffmpeg_command(
             effect_curves.get(item.item_id),
             brightness_amount,
             saturation_amount,
+            render_durations[index],
         )
         for index, item in enumerate(timeline.items)
     ]
-    video_inputs = "".join(f"[v{index}]" for index in range(len(timeline.items)))
-    filters.append(
-        f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
-    )
-    video_label = "vout"
+    if timeline.transition_duration_seconds > 0 and len(timeline.items) > 1:
+        video_label = "v0"
+        elapsed = 0.0
+        for index in range(1, len(timeline.items)):
+            elapsed += timeline.items[index - 1].duration_seconds
+            transition = transition_durations[index]
+            next_label = f"vx{index}"
+            offset = elapsed - transition
+            filters.append(
+                f"[{video_label}][v{index}]"
+                f"xfade=transition=fade:duration={_number(transition)}:"
+                f"offset={_number(offset)}[{next_label}]"
+            )
+            video_label = next_label
+    else:
+        video_inputs = "".join(f"[v{index}]" for index in range(len(timeline.items)))
+        filters.append(
+            f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
+        )
+        video_label = "vout"
     for index, overlay in enumerate(timeline.text_overlays):
         if not overlay.text:
             continue

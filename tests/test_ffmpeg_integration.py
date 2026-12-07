@@ -79,6 +79,7 @@ def test_renders_mixed_video_image_and_soundtrack(tmp_path: Path) -> None:
         width=320,
         height=180,
         frame_rate=10,
+        transition_duration_seconds=0.2,
         items=[
             TimelineItem(
                 source_path=str(video_path),

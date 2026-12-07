@@ -299,6 +299,7 @@ class Timeline:
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = TIMELINE_SCHEMA_VERSION
     lyrics: LyricDocument | None = None
+    transition_duration_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -307,6 +308,11 @@ class Timeline:
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise TimelineValidationError(f"{field_name} must be a positive integer.")
         _validate_number(self.frame_rate, "frame_rate", minimum=0, strict_minimum=True)
+        _validate_number(
+            self.transition_duration_seconds,
+            "transition_duration_seconds",
+            minimum=0,
+        )
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
@@ -353,6 +359,7 @@ class Timeline:
                 "width": self.width,
                 "height": self.height,
                 "frame_rate": self.frame_rate,
+                "transition_duration_seconds": self.transition_duration_seconds,
             },
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
@@ -430,6 +437,7 @@ class Timeline:
                 width=settings.get("width", 1920),
                 height=settings.get("height", 1080),
                 frame_rate=settings.get("frame_rate", 30.0),
+                transition_duration_seconds=settings.get("transition_duration_seconds", 0.0),
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,

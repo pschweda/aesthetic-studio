@@ -65,7 +65,7 @@ Reusable generation profiles can be saved, applied and deleted from the generati
 - Apply per-item fades through black without changing project duration.
 - Validate rendered output with FFprobe and protect existing output files unless overwrite is explicit.
 - Run rendering and preview playback in background workers and support cancellation.
-True overlapping crossfades are not implemented. The existing visual fades are fades to/from black and should not be described as crossfades.
+True overlapping crossfades are supported through an optional project-level duration. Incoming clips use an additional source handle for the overlap, per-boundary transitions are shortened when a segment is too brief, and the final visual duration and soundtrack alignment remain unchanged.
 
 ### Image motion and audio-reactive visuals
 - Apply opt-in Ken Burns zoom and directional pan to still images.
@@ -118,7 +118,7 @@ The following order is a proposed development sequence. Individual items should 
 - Make any automated visual scoring explainable and optional; retain deterministic generation through explicit seeds.
 
 ### Priority 4 - Expand transitions and visual treatments
-- Implement true overlapping crossfades while preserving exact project duration and soundtrack alignment.
+- Implement true overlapping crossfades while preserving exact project duration and soundtrack alignment. (Implemented: optional project-level crossfades with adaptive boundary durations.)
 - Add configurable color adjustments, blur and grain.
 - Evaluate light-leak overlays and additional restrained effects.
 - Introduce reusable effect/style profiles.

@@ -49,7 +49,8 @@ The root document contains a schema version, stable project ID, name, output set
   "settings": {
     "width": 1920,
     "height": 1080,
-    "frame_rate": 30.0
+    "frame_rate": 30.0,
+    "transition_duration_seconds": 0.0
   },
   "items": [
     {
@@ -96,6 +97,7 @@ The root document contains a schema version, stable project ID, name, output set
 - Text entrance and exit animations accept `none`, `slide-left`, `slide-right`, `slide-up`, `slide-down` or `scale`; entrance animations also accept `typewriter`. Animation durations default to 0.5 seconds and cannot exceed the overlay duration when enabled. Slide distance defaults to 120 pixels and is constrained to 1–1000 pixels. Typewriter progressively reveals characters over the entrance duration and is limited to 200 characters per layer. Missing fields in older project files use neutral `none` modes.
 - Text outline width is an integer from 0 to 20 pixels; zero disables the outline. Shadow offsets are integers from 0 to 50 pixels; both zero disables the shadow. A background box is controlled by `box_enabled`, with opacity from 0.0 to 1.0 and padding from 0 to 100 pixels. Missing styling fields in older project files use neutral defaults.
 - Image fit mode is `cover`, `contain` or `stretch`.
+- `transition_duration_seconds` is an optional project-level maximum crossfade duration between adjacent visual items. It defaults to zero for older projects. Each boundary is capped at half the duration of its adjacent items, so short segments do not collapse and total project duration remains unchanged.
 - Still-image motion is `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `pan-up` or `pan-down`; it defaults to `static` for older project files and is not valid for video items. The generation CLI also accepts `random`, which resolves to a concrete per-image motion mode using the generation seed.
 - Element IDs must be unique within a timeline.
 - The derived timeline duration is the latest end time of any visual, audio or text element.

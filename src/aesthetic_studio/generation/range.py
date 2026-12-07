@@ -139,6 +139,7 @@ def regenerate_selected_range(
             width=timeline.width,
             height=timeline.height,
             frame_rate=timeline.frame_rate,
+            transition_duration_seconds=timeline.transition_duration_seconds,
             items=updated_items,
             audio_tracks=list(timeline.audio_tracks),
             text_overlays=list(timeline.text_overlays),

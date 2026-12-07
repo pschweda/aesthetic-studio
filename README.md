@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts and fades through black, but not overlapping crossfades or text overlays. The initial PySide6 desktop shell now supports project creation and opening/saving timeline JSON files. Media browsing, generation controls, visual preview, lyric rendering and audio-driven synchronization remain planned.
+**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts, fades through black, optional duration-preserving overlapping crossfades and text overlays. The initial PySide6 desktop shell now supports project creation and opening/saving timeline JSON files. Media browsing, generation controls, visual preview, lyric rendering and audio-driven synchronization remain planned.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
@@ -88,10 +88,10 @@ To use a music file as the soundtrack, its probed duration becomes the default s
 aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --video-ratio 0.5 --seed 42
 ```
 
-You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades can be configured independently:
+You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades and optional overlapping crossfades can be configured independently:
 
 ```powershell
-aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25 --transition-duration 0.35
 ```
 
 To align visual cuts with detected beats and percussive onsets in that same soundtrack, install the optional analysis dependency and enable synchronization:
@@ -126,6 +126,7 @@ Useful options:
 | `--sync-tolerance` | 0.15 | Maximum distance from a requested cut to a detected event for snapping, in seconds |
 | `--sync-min-gap` | 0.25 | Minimum spacing between synchronized cuts, in seconds |
 | `--visual-fade-in / --visual-fade-out` | 0 / 0 | Fade each image/video segment from/to black, in seconds; combined duration cannot exceed the segment |
+| `--transition-duration` | 0 | Overlap adjacent visuals with a fade transition, in seconds; zero preserves hard cuts |
 | `--video-ratio` | 0.5 | Target video share by duration, from 0 to 1 |
 | `--video-min / --video-max` | 0.5 / 2.0 | Video segment duration range in seconds |
 | `--image-min / --image-max` | 2.0 / 5.0 | Still-image display range in seconds |
