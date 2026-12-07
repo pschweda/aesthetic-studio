@@ -44,8 +44,10 @@ A normalized record describing a source asset, including:
 - Media kind (video, still image, animated image, audio).
 - Duration when applicable.
 - Width, height, frame rate and other relevant metadata when applicable.
-- Optional tags, collection membership and enabled/disabled state.
+- One primary visual category, optional descriptive tags, collection membership and enabled/disabled state.
 - Optional thumbnail/proxy locations.
+
+The media-library JSON schema is version 3. Older schema versions 1 and 2 are migrated on load; assets without an explicit category are assigned `Uncategorized`. Categories are user-editable single-value classifications (for example `Nature`, `Abstract` or `Anime`); tags remain multi-value descriptive labels. Rescanning preserves user-assigned categories, tags, enabled state and selection weights.
 
 ### TimelineItem
 
