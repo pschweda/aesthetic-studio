@@ -140,3 +140,10 @@ The **Timeline** tab includes a horizontally scrollable graphical overview with 
 - Edits update the active project and mark it as unsaved. Use **File → Save** to persist them.
 
 Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. Graphical dragging respects the same lock boundaries as table-based reordering and ripple edits; an edit that would move or ripple a locked clip is rejected. This is an initial sequence editor, not a full nonlinear timeline. Playback preview is available in the Render tab; timeline seeking is enabled after a preview has been generated.
+
+
+## Audio synchronization event editing
+
+The **Audio sync** tab analyzes a soundtrack in the background or opens an existing audio-analysis JSON document. Review the event table, select an event to edit its timestamp, type, strength, confidence or label, and use **Apply correction** to update it. Corrections retain the event ID and original provenance. **Add manual event** creates an event marked with manual provenance; **Delete selected** removes an event. Save the corrected analysis as a standalone JSON file.
+
+In the **Generate** tab, enable audio synchronization and select that corrected analysis under **Corrected sync analysis**. Generation verifies that the analysis belongs to the selected soundtrack and covers the requested duration, then uses its edited events instead of running analysis again. If no corrected analysis is selected, the existing automatic analysis workflow is unchanged. Imported lyric timestamps are still added from the selected lyric document.
