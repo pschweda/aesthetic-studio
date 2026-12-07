@@ -121,6 +121,7 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         layout.addWidget(self.asset_list, 1)
         self.asset_list.currentItemChanged.connect(self._selection_changed)
+        self.asset_list.itemSelectionChanged.connect(self._update_weight_selection_controls)
 
         tag_layout = QHBoxLayout()
         self.tag_input = QLineEdit(self)
@@ -412,8 +413,13 @@ class MediaLibraryBrowser(QWidget):
         self.selection_weight_spin.setEnabled(asset is not None)
         self.save_weight_button.setEnabled(asset is not None)
         self.selection_weight_spin.setValue(asset.selection_weight if asset else 1.0)
-        self.apply_weight_button.setEnabled(bool(self.asset_list.selectedItems()))
+        self._update_weight_selection_controls()
         self._update_collection_controls()
+
+    def _update_weight_selection_controls(self) -> None:
+        """Enable batch weight editing whenever at least one asset is selected."""
+        if hasattr(self, "apply_weight_button"):
+            self.apply_weight_button.setEnabled(bool(self.asset_list.selectedItems()))
 
     def _save_selected_weight(self) -> None:
         """Persist the current asset's relative generation selection weight."""
