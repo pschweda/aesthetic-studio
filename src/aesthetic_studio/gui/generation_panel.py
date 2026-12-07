@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
-    QLabel,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -328,7 +328,8 @@ class GenerationSettingsPanel(QWidget):
         """Persist the current generation controls as a named profile."""
         if self._profile_load_error is not None:
             self._report_profile_error(
-                "The existing profile file could not be loaded. Resolve that file before saving profiles."
+                "The existing profile file could not be loaded. "
+                "Resolve that file before saving profiles."
             )
             return False
         profile: GenerationProfile | None = None
@@ -404,7 +405,8 @@ class GenerationSettingsPanel(QWidget):
         tag_index = self.source_tag.findData(profile.source_tag)
         self.source_tag.setCurrentIndex(tag_index if tag_index >= 0 else 0)
         self.status_label.setText(
-            f"Applied profile '{profile.name}'. Soundtrack, lyrics, duration and output path were left unchanged."
+            f"Applied profile '{profile.name}'. Soundtrack, lyrics, duration "
+            "and output path were left unchanged."
         )
         return True
 
