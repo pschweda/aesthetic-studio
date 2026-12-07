@@ -27,6 +27,12 @@ def make_profile(**overrides) -> GenerationProfile:
             visual_coherence_weight=0.65,
             image_motion="zoom-in",
             sync_event_types=(SyncEventType.BEAT, SyncEventType.LYRIC_PHRASE),
+            color_brightness=0.1,
+            color_contrast=1.2,
+            color_saturation=0.8,
+            color_gamma=1.1,
+            blur_sigma=2.5,
+            grain_strength=24,
         ),
         "source_collection_id": "collection-1",
         "source_tag": "night",
@@ -44,18 +50,7 @@ def make_profile(**overrides) -> GenerationProfile:
 
 
 def test_profile_round_trip_preserves_generation_settings() -> None:
-    profile = make_profile(
-        settings=SequenceSettings(
-            seed=42,
-            visual_coherence_weight=0.65,
-            color_brightness=0.1,
-            color_contrast=1.2,
-            color_saturation=0.8,
-            color_gamma=1.1,
-            blur_sigma=2.5,
-            grain_strength=24,
-        )
-    )
+    profile = make_profile()
 
     restored = GenerationProfile.from_dict(profile.to_dict())
 
