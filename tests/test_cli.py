@@ -1061,8 +1061,8 @@ def test_generate_command_supports_any_tag_matching_and_rejects_empty_filter(
 
 
 def test_generate_command_accepts_category_mix_weights(tmp_path: Path, capsys) -> None:
-    from aesthetic_studio.project.models import Timeline
     from aesthetic_studio.media.probe import probe_media
+    from aesthetic_studio.project.models import Timeline
 
     assets = []
     for category, count in (("Nature", 7), ("Abstract", 3)):
