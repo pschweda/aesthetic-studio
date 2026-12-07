@@ -412,6 +412,14 @@ class RenderSettingsPanel(QWidget):
         self.preview_button.clicked.connect(self.start_preview)
         self.preview_button.setEnabled(False)
         root.addWidget(self.preview_button)
+        self.preview_note = QLabel(
+            "Preview generation renders a temporary video at the project resolution. "
+            "It may take as long as a final render and is deleted when the project changes "
+            "or the application closes.",
+            self,
+        )
+        self.preview_note.setWordWrap(True)
+        root.addWidget(self.preview_note)
 
         self.render_button = QPushButton("Render MP4", self)
         self.render_button.clicked.connect(self.start_render)
