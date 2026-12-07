@@ -161,3 +161,13 @@ def test_profile_rejects_duplicate_tags_and_unknown_match_mode() -> None:
         make_profile(source_tags=("Night", "night"))
     with pytest.raises(GenerationProfileError, match="source_tag_mode"):
         make_profile(source_tag_mode="xor")
+
+
+def test_profile_round_trip_preserves_category_mix_settings() -> None:
+    profile = make_profile(
+        settings=SequenceSettings(category_weights=(("Nature", 70), ("Abstract", 30)))
+    )
+
+    restored = GenerationProfile.from_dict(profile.to_dict())
+
+    assert restored.settings.category_weights == (("Nature", 0.7), ("Abstract", 0.3))

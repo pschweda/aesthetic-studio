@@ -1058,3 +1058,55 @@ def test_generate_command_supports_any_tag_matching_and_rejects_empty_filter(
     ])
     assert empty_exit == 1
     assert "contains no media assets" in capsys.readouterr().out
+
+
+def test_generate_command_accepts_category_mix_weights(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.media.probe import probe_media
+    from aesthetic_studio.project.models import Timeline
+
+    assets = []
+    for category, count in (("Nature", 7), ("Abstract", 3)):
+        for index in range(count):
+            path = tmp_path / f"{category}-{index}.png"
+            Image.new("RGB", (64, 36)).save(path)
+            asset = probe_media(path)
+            asset.category = category
+            assets.append(asset)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({asset.asset_id: asset for asset in assets}).save(library_path)
+    output_path = tmp_path / "category-mix.json"
+
+    exit_code = main([
+        "generate", "--duration", "100", "--image-min", "1", "--image-max", "1",
+        "--video-ratio", "0", "--no-repeat-window", "0", "--seed", "31",
+        "--library", str(library_path), "--output", str(output_path), "--json",
+        "--category-weight", "Nature=70", "--category-weight", "Abstract=30",
+    ])
+
+    report = json.loads(capsys.readouterr().out)
+    timeline = Timeline.load(output_path)
+    assert exit_code == 0
+    assert report["category_weights"] == {"Nature": 0.7, "Abstract": 0.3}
+    nature_count = sum(
+        next(asset.category for asset in assets if asset.asset_id == item.asset_id) == "Nature"
+        for item in timeline.items
+    )
+    assert nature_count / len(timeline.items) == pytest.approx(0.7, abs=0.12)
+
+
+def test_generate_command_rejects_malformed_category_weight(tmp_path: Path, capsys) -> None:
+    from aesthetic_studio.media.probe import probe_media
+
+    path = tmp_path / "image.png"
+    Image.new("RGB", (64, 36)).save(path)
+    asset = probe_media(path)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({asset.asset_id: asset}).save(library_path)
+
+    exit_code = main([
+        "generate", "--duration", "2", "--library", str(library_path),
+        "--category-weight", "Nature", "--output", str(tmp_path / "out.json"),
+    ])
+
+    assert exit_code == 1
+    assert "CATEGORY=WEIGHT" in capsys.readouterr().out
