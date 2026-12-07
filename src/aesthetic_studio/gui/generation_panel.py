@@ -38,7 +38,6 @@ from aesthetic_studio.audio import (
     create_soundtrack_track,
     load_music_asset,
 )
-from aesthetic_studio.generation.source_filter import filter_source_assets
 from aesthetic_studio.generation import (
     GenerationProfile,
     GenerationProfileError,
@@ -47,6 +46,7 @@ from aesthetic_studio.generation import (
     SequenceSettings,
     generate_sequence,
 )
+from aesthetic_studio.generation.source_filter import filter_source_assets
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaAsset
 from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
