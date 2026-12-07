@@ -460,7 +460,7 @@ def test_applies_audio_reactive_visual_effect_to_image_and_video(
     )
 
     assert command.filter_complex.count("eq=brightness=") == 2
-    assert "saturation='1+0.20*" in command.filter_complex
+    assert "saturation='1+0.2*" in command.filter_complex
     assert "eval=frame" in command.filter_complex
     assert "zoompan" not in command.filter_complex
 
