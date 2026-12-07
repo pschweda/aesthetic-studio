@@ -63,6 +63,14 @@ class TimelineEditorPanel(QWidget):
         inspector.addRow("Duration", self.duration)
 
         buttons = QHBoxLayout()
+        self.move_up_button = QPushButton("Move up", self)
+        self.move_up_button.clicked.connect(self.move_up)
+        self.move_up_button.setEnabled(False)
+        buttons.addWidget(self.move_up_button)
+        self.move_down_button = QPushButton("Move down", self)
+        self.move_down_button.clicked.connect(self.move_down)
+        self.move_down_button.setEnabled(False)
+        buttons.addWidget(self.move_down_button)
         self.apply_button = QPushButton("Apply duration (ripple)", self)
         self.apply_button.clicked.connect(self.apply_duration)
         self.apply_button.setEnabled(False)
@@ -76,8 +84,8 @@ class TimelineEditorPanel(QWidget):
         root.addLayout(inspector)
 
         self.status = QLabel(
-            "Duration changes move subsequent clips by the same amount. "
-            "Source files are never modified.",
+            "Duration changes ripple subsequent clips. Reordering moves unlocked clips "
+            "within unlocked neighbors; locked clips are fixed boundaries. Source files are never modified.",
             self,
         )
         self.status.setWordWrap(True)
@@ -91,6 +99,8 @@ class TimelineEditorPanel(QWidget):
         self.selected_label.setText("Select a clip to inspect it.")
         self.apply_button.setEnabled(False)
         self.lock_button.setEnabled(False)
+        self.move_up_button.setEnabled(False)
+        self.move_down_button.setEnabled(False)
 
     def _populate(self) -> None:
         self.table.blockSignals(True)
@@ -134,6 +144,8 @@ class TimelineEditorPanel(QWidget):
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
             self.lock_button.setEnabled(False)
+            self.move_up_button.setEnabled(False)
+            self.move_down_button.setEnabled(False)
             return
         row = rows[0].row()
         item_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
@@ -150,6 +162,87 @@ class TimelineEditorPanel(QWidget):
         self.apply_button.setEnabled(True)
         self.lock_button.setEnabled(True)
         self.lock_button.setText("Unlock clip" if clip.locked else "Lock clip")
+        self._update_move_buttons()
+
+    def _update_move_buttons(self) -> None:
+        """Enable reordering only within the selected clip's unlocked neighbors."""
+        if self.timeline is None or self._selected_item_id is None:
+            self.move_up_button.setEnabled(False)
+            self.move_down_button.setEnabled(False)
+            return
+        index = next(
+            (i for i, item in enumerate(self.timeline.items) if item.item_id == self._selected_item_id),
+            None,
+        )
+        if index is None:
+            self.move_up_button.setEnabled(False)
+            self.move_down_button.setEnabled(False)
+            return
+        selected = self.timeline.items[index]
+        self.move_up_button.setEnabled(
+            not selected.locked and index > 0 and not self.timeline.items[index - 1].locked
+        )
+        self.move_down_button.setEnabled(
+            not selected.locked
+            and index < len(self.timeline.items) - 1
+            and not self.timeline.items[index + 1].locked
+        )
+
+    def move_up(self) -> None:
+        """Move the selected unlocked clip one position earlier."""
+        self._move_selected(-1)
+
+    def move_down(self) -> None:
+        """Move the selected unlocked clip one position later."""
+        self._move_selected(1)
+
+    def _move_selected(self, direction: int) -> None:
+        if self.timeline is None or self._selected_item_id is None:
+            return
+        items = list(self.timeline.items)
+        index = next(
+            (i for i, item in enumerate(items) if item.item_id == self._selected_item_id),
+            None,
+        )
+        if index is None:
+            return
+        target = index + direction
+        if (
+            target < 0
+            or target >= len(items)
+            or items[index].locked
+            or items[target].locked
+        ):
+            return
+        items[index], items[target] = items[target], items[index]
+        cursor = 0.0
+        reordered = []
+        for item in items:
+            reordered.append(replace(item, start_seconds=cursor))
+            cursor += item.duration_seconds
+        try:
+            updated = Timeline(
+                name=self.timeline.name,
+                width=self.timeline.width,
+                height=self.timeline.height,
+                frame_rate=self.timeline.frame_rate,
+                items=reordered,
+                audio_tracks=list(self.timeline.audio_tracks),
+                text_overlays=list(self.timeline.text_overlays),
+                lyrics=self.timeline.lyrics,
+                project_id=self.timeline.project_id,
+                schema_version=self.timeline.schema_version,
+            )
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not reorder clips: {exc}")
+            return
+        selected_item_id = self._selected_item_id
+        self.timeline = updated
+        self._populate()
+        self._selected_item_id = selected_item_id
+        self._select_item(selected_item_id)
+        self.status.setText("Reordered clip; all visual clips were retimed in sequence.")
+        self.timeline_changed.emit(updated)
 
     def toggle_lock(self) -> None:
         """Toggle the selected clip lock without changing its timing or source."""
