@@ -259,9 +259,8 @@ def test_generation_panel_filters_sources_by_collection_and_tag(
 def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     application, tmp_path: Path, monkeypatch
 ) -> None:
-    from PySide6.QtWidgets import QMessageBox
-
     from PIL import Image
+    from PySide6.QtWidgets import QMessageBox
 
     image_path = tmp_path / "only-day.png"
     Image.new("RGB", (320, 180), "gold").save(image_path)
