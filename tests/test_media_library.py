@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.probe import probe_media
 
 
-def test_library_saves_and_loads_assets(tmp_path: Path) -> None:
-    image_path = tmp_path / "cover.png"
+def _make_asset(tmp_path: Path, filename: str = "cover.png"):
+    image_path = tmp_path / filename
     Image.new("RGB", (80, 45)).save(image_path)
-    asset = probe_media(image_path)
+    return probe_media(image_path)
+
+
+def test_library_saves_and_loads_assets(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
     library = MediaLibrary()
     assert library.add_assets([asset]) == 1
 
@@ -22,13 +28,12 @@ def test_library_saves_and_loads_assets(tmp_path: Path) -> None:
     restored = MediaLibrary.load(library_path)
 
     assert restored.assets == {asset.asset_id: asset}
+    assert restored.collections == {}
     assert library_path.exists()
 
 
 def test_library_upserts_existing_asset(tmp_path: Path) -> None:
-    image_path = tmp_path / "cover.png"
-    Image.new("RGB", (80, 45)).save(image_path)
-    asset = probe_media(image_path)
+    asset = _make_asset(tmp_path)
     library = MediaLibrary()
 
     assert library.add_assets([asset]) == 1
@@ -40,31 +45,120 @@ def test_missing_library_loads_as_empty(tmp_path: Path) -> None:
     library = MediaLibrary.load(tmp_path / "not-created.json")
 
     assert library.assets == {}
+    assert library.collections == {}
 
 
 def test_library_rejects_unknown_schema_version(tmp_path: Path) -> None:
     path = tmp_path / "library.json"
     path.write_text('{"schema_version": 99, "assets": []}', encoding="utf-8")
 
-    try:
+    with pytest.raises(MediaLibraryError, match="Unsupported media library schema version"):
         MediaLibrary.load(path)
-    except MediaLibraryError as exc:
-        assert "Unsupported media library schema version" in str(exc)
-    else:
-        raise AssertionError("Expected unsupported schema version to fail.")
 
+
+def test_schema_v1_library_migrates_without_losing_assets(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
+    path = tmp_path / "legacy-library.json"
+    path.write_text(
+        json.dumps({"schema_version": 1, "assets": [asset.to_dict()]}),
+        encoding="utf-8",
+    )
+
+    library = MediaLibrary.load(path)
+
+    assert library.assets == {asset.asset_id: asset}
+    assert library.collections == {}
+    library.save(path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["schema_version"] == 2
+    assert saved["collections"] == []
+
+
+def test_create_rename_and_delete_collection(tmp_path: Path) -> None:
+    library = MediaLibrary()
+    collection = library.create_collection("  Night scenes  ", collection_id="night")
+
+    assert collection.name == "Night scenes"
+    assert library.rename_collection("night", "Ambient scenes").name == "Ambient scenes"
+    assert library.delete_collection("night") is True
+    assert library.delete_collection("night") is False
+
+
+@pytest.mark.parametrize("name", ["", " ", "\\t"])
+def test_collection_rejects_empty_name(name: str) -> None:
+    with pytest.raises(MediaLibraryError, match="must not be empty"):
+        MediaLibrary().create_collection(name)
+
+
+def test_collection_names_are_unique_case_insensitively() -> None:
+    library = MediaLibrary()
+    library.create_collection("Night")
+
+    with pytest.raises(MediaLibraryError, match="already exists"):
+        library.create_collection("night")
+
+
+def test_rename_rejects_duplicate_name_and_preserves_original() -> None:
+    library = MediaLibrary()
+    first = library.create_collection("Night", collection_id="first")
+    library.create_collection("Day", collection_id="second")
+
+    with pytest.raises(MediaLibraryError, match="already exists"):
+        library.rename_collection("first", "DAY")
+
+    assert first.name == "Night"
+
+
+def test_collection_membership_is_deduplicated_and_validated(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
+    library = MediaLibrary()
+    library.add_assets([asset])
+    collection = library.create_collection("Night", collection_id="night")
+
+    assert library.add_assets_to_collection("night", [asset.asset_id, asset.asset_id]) == 1
+    assert collection.asset_ids == [asset.asset_id]
+    assert library.remove_assets_from_collection("night", [asset.asset_id]) == 1
+    assert collection.asset_ids == []
+
+    with pytest.raises(MediaLibraryError, match="unknown media asset"):
+        library.add_assets_to_collection("night", ["missing"])
+
+
+def test_removing_asset_cleans_up_collection_membership(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
+    library = MediaLibrary()
+    library.add_assets([asset])
+    collection = library.create_collection("Night", collection_id="night")
+    library.add_assets_to_collection("night", [asset.asset_id])
+
+    assert library.remove_asset(asset.asset_id) is True
+    assert collection.asset_ids == []
+
+
+def test_collections_persist_with_stable_membership(tmp_path: Path) -> None:
+    first = _make_asset(tmp_path, "first.png")
+    second = _make_asset(tmp_path, "second.png")
+    library = MediaLibrary()
+    library.add_assets([first, second])
+    library.create_collection("Night", collection_id="night")
+    library.add_assets_to_collection("night", [second.asset_id, first.asset_id])
+    path = tmp_path / "library.json"
+
+    library.save(path)
+    restored = MediaLibrary.load(path)
+
+    assert restored.collections["night"].name == "Night"
+    assert restored.collections["night"].asset_ids == [second.asset_id, first.asset_id]
 
 
 def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
-    image_path = tmp_path / "cover.png"
-    Image.new("RGB", (80, 45)).save(image_path)
-    scanned = probe_media(image_path)
+    scanned = _make_asset(tmp_path)
     library = MediaLibrary()
     library.add_assets([scanned])
     library.assets[scanned.asset_id].tags = ["night", "ambient"]
     library.assets[scanned.asset_id].enabled = False
 
-    refreshed = probe_media(image_path)
+    refreshed = _make_asset(tmp_path)
     assert library.add_assets([refreshed]) == 0
 
     preserved = library.assets[scanned.asset_id]
@@ -73,14 +167,12 @@ def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
 
 
 def test_rescan_merges_new_tags_without_duplicates(tmp_path: Path) -> None:
-    image_path = tmp_path / "cover.png"
-    Image.new("RGB", (80, 45)).save(image_path)
-    scanned = probe_media(image_path)
+    scanned = _make_asset(tmp_path)
     library = MediaLibrary()
     library.add_assets([scanned])
     library.assets[scanned.asset_id].tags = ["night", "ambient"]
 
-    refreshed = probe_media(image_path)
+    refreshed = _make_asset(tmp_path)
     refreshed.tags = ["ambient", "dreamy"]
     library.add_assets([refreshed])
 
