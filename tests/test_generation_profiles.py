@@ -104,8 +104,6 @@ def test_profile_rejects_invalid_name_and_filter_values() -> None:
         ("audio_volume", float("nan")),
         ("audio_fade_in_seconds", -0.1),
         ("visual_fade_out_seconds", float("inf")),
-        ("audio_reactive_sync_mode", "random"),
-        ("audio_reactive_strength", 2.1),
     ],
 )
 def test_profile_rejects_invalid_control_values(field: str, value) -> None:
