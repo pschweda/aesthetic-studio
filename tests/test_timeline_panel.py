@@ -140,3 +140,52 @@ def test_timeline_panel_toggles_selected_clip_lock_without_changing_other_data(
     assert panel.lock_button.text() == "Lock clip"
 
     panel.close()
+
+
+def test_timeline_panel_reorders_unlocked_clips_and_retimes_sequence(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel.table.selectRow(1)
+    assert panel.move_up_button.isEnabled()
+    panel.move_up_button.click()
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert [item.item_id for item in updated.items] == ["second", "first", "third"]
+    assert [item.start_seconds for item in updated.items] == [0, 3, 5]
+    assert [item.duration_seconds for item in updated.items] == [3, 2, 4]
+    assert updated.items[0].source_in_seconds == 1
+    assert panel.table.currentRow() == 0
+    assert panel.table.item(0, 2).text() == "second.mp4"
+    assert panel.move_up_button.isEnabled() is False
+    assert panel.move_down_button.isEnabled()
+
+    panel.close()
+
+
+def test_timeline_panel_does_not_reorder_across_locked_clips(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    timeline.items[1].locked = True
+    panel.set_timeline(timeline)
+
+    panel.table.selectRow(0)
+    assert panel.move_down_button.isEnabled() is False
+    panel.table.selectRow(1)
+    assert panel.move_up_button.isEnabled() is False
+    assert panel.move_down_button.isEnabled() is False
+
+    panel.close()
