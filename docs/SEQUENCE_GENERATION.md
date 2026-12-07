@@ -77,7 +77,7 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 
 ## Evaluating visual continuity
 
-Compare a baseline project with a candidate generated using visual-coherence weighting:
+Compare a baseline project with a candidate generated using visual-coherence weighting. For a useful comparison, use the same media library, duration, media filters, sequence settings and seed; change only `visual_coherence_weight`. The two selection paths may diverge after a different asset is chosen, which is expected.
 
 ```powershell
 aesthetic-studio evaluate-visual-coherence .local/baseline.json .local/coherent.json --library .local/media-library.json --json
