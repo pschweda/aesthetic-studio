@@ -732,10 +732,13 @@ class TimelineCanvas(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self._drag_mode == "scrub":
+            release_x = event.position().x()
+            moved_since_last_seek = abs(release_x - self._drag_current_x) > 0.5
             self._drag_mode = None
-            self._drag_current_x = event.position().x()
+            self._drag_current_x = release_x
             self.setCursor(Qt.CursorShape.ArrowCursor)
-            self.timeline_seek_requested.emit(self._x_to_time(self._drag_current_x))
+            if moved_since_last_seek:
+                self.timeline_seek_requested.emit(self._x_to_time(release_x))
             event.accept()
             return
         if (
