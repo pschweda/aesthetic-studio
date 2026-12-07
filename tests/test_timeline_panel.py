@@ -241,4 +241,10 @@ def test_timeline_panel_disables_start_edit_at_locked_boundary(
     panel.table.selectRow(1)
     assert panel.apply_start_button.isEnabled() is False
 
+    timeline.items[1].locked = False
+    timeline.items[2].locked = True
+    panel.set_timeline(timeline)
+    panel.table.selectRow(1)
+    assert panel.apply_start_button.isEnabled() is False
+
     panel.close()
