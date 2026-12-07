@@ -53,6 +53,9 @@ Generation can also be restricted to a named collection and one or more asset ta
 
 ```powershell
 aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --collection "Dreamy Nature" --tag nature --tag atmospheric --tag-mode all --seed 42
+
+# Category mix (targets are normalized automatically)
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --category-weight Nature=50 --category-weight Abstract=30 --category-weight Anime=20 --seed 42
 ```
 
 The desktop generation panel and CLI share the same source-filtering implementation. These filters select the eligible asset pool; they do not automatically classify media. An optional category mix targets category shares by item count, independent of how many source files each category contains. In the desktop panel, enter comma-separated values such as `Nature=50, Abstract=30, Anime=20`. In the CLI, repeat `--category-weight CATEGORY=WEIGHT`. Values are normalized automatically, so they do not need to sum to 100. Only listed categories are selected when a mix is active. Without a category mix, the existing unrestricted weighted selection is unchanged.
