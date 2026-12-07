@@ -41,6 +41,7 @@ The **Generate** tab exposes the existing deterministic sequence generator:
 - Select an optional soundtrack. The file picker starts in `E:\\Aesthetic\\music`; when a track is selected, its full duration is used unless a target duration is entered.
 - Set the target video share, separate video/image duration ranges, image motion and fit mode.
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
+- Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
 - Configure music volume and audio fades, plus visual fades applied to generated items.
 - Optionally enable **Align visual cuts to selected audio events**. This requires a soundtrack and the optional `audio-analysis` dependency (`python -m pip install -e ".[audio-analysis]"`). Configure the requested cut interval, event snap tolerance and minimum cut spacing.
 - Select the event source: beats and onsets (default), downbeats, lyric phrases, lyric words, beat-plus-lyric combinations or all event types. Cuts still follow the requested regular interval and snap only to nearby selected events within the configured tolerance; the application does not create a cut for every detected word.
