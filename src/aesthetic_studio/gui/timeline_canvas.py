@@ -25,6 +25,7 @@ class TimelineCanvas(QWidget):
     drag_position_changed = Signal(float)
     drag_finished = Signal()
     zoom_requested = Signal(float, float)
+    horizontal_scroll_requested = Signal(int)
 
     LEFT_GUTTER = 92
     RIGHT_GUTTER = 24
@@ -323,17 +324,31 @@ class TimelineCanvas(QWidget):
 
 
     def wheelEvent(self, event) -> None:
-        """Zoom around the pointer when Ctrl is held; preserve normal wheel behavior otherwise."""
-        if not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            super().wheelEvent(event)
+        """Use Shift to scroll horizontally and Ctrl to zoom around the pointer."""
+        modifiers = event.modifiers()
+        if modifiers & Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y()
+            if not delta:
+                super().wheelEvent(event)
+                return
+            multiplier = 1.15 ** (delta / 120)
+            self.zoom_requested.emit(multiplier, event.position().x())
+            event.accept()
             return
-        delta = event.angleDelta().y()
-        if not delta:
-            super().wheelEvent(event)
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
+            pixel_delta = event.pixelDelta().y()
+            angle_delta = event.angleDelta().y()
+            if pixel_delta:
+                scroll_delta = -pixel_delta
+            elif angle_delta:
+                scroll_delta = -round(angle_delta / 120 * 60)
+            else:
+                super().wheelEvent(event)
+                return
+            self.horizontal_scroll_requested.emit(scroll_delta)
+            event.accept()
             return
-        multiplier = 1.15 ** (delta / 120)
-        self.zoom_requested.emit(multiplier, event.position().x())
-        event.accept()
+        super().wheelEvent(event)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
