@@ -13,7 +13,7 @@ The goal is to automate repetitive visual editing while preserving control over 
 
 ## Project status
 
-**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts, fades through black and optional duration-preserving overlapping crossfades; text overlays are not yet included in MP4 exports. The initial PySide6 desktop shell now supports project creation and opening/saving timeline JSON files. Media browsing, generation controls, visual preview, lyric rendering and audio-driven synchronization remain planned.
+**Current state:** The CLI supports media scanning, validation and thumbnails; versioned timeline projects; deterministic mixed image/video generation with reuse limits; soundtrack integration; FFmpeg MP4 rendering; per-image zoom and pan motion; timeline inspection; clip replacement and locking; and selected-range regeneration that preserves locked clips. The current renderer supports hard cuts, fades through black, optional duration-preserving overlapping crossfades and text overlays. The initial PySide6 desktop shell now supports project creation and opening/saving timeline JSON files. Media browsing, generation controls, visual preview, lyric rendering and audio-driven synchronization remain planned.
 
 Start here:
 - [Product roadmap](docs/ROADMAP.md)
