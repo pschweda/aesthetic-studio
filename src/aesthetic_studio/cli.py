@@ -540,6 +540,7 @@ def _run_benchmark_visual_coherence(args: argparse.Namespace) -> int:
             )
     return 0
 
+
 def _run_scan(args: argparse.Namespace) -> int:
     result = scan_media(args.path, recursive=not args.no_recursive)
     try:
