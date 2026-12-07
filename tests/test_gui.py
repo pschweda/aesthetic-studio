@@ -236,11 +236,10 @@ def test_generation_panel_filters_sources_by_collection_and_tag(
     output_path = tmp_path / "filtered-generation.json"
     panel = GenerationSettingsPanel(library_path)
     assert panel.source_collection.findData(collection.collection_id) >= 0
-    assert panel.source_tag.findData("night") >= 0
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
-    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel._set_selected_source_tags(("night",))
     panel.duration.setValue(2)
     panel.video_ratio.setValue(0)
     panel.image_min.setValue(2)
@@ -286,7 +285,7 @@ def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
-    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel._set_selected_source_tags(("night",))
     panel.duration.setValue(2)
     panel.generate()
 
