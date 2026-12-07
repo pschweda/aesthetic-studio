@@ -1,0 +1,44 @@
+name: Targeted tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_path:
+        description: Pytest file or directory to run (for example tests/test_sequence_generation.py)
+        required: true
+        default: tests
+        type: string
+      python_version:
+        description: Python version for the targeted run
+        required: true
+        default: "3.11"
+        type: choice
+        options:
+          - "3.11"
+          - "3.12"
+          - "3.13"
+
+jobs:
+  targeted-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Install Qt and FFmpeg runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libva-drm2 libpulse0 ffmpeg
+      - name: Install package and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,gui]"
+      - name: Run selected tests
+        env:
+          TEST_PATH: ${{ inputs.test_path }}
+        run: python -m pytest "$TEST_PATH"
+      - name: Run Ruff
+        run: ruff check .
