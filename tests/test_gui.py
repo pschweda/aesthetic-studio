@@ -1857,12 +1857,19 @@ def test_focusing_text_overlay_synchronizes_selection_and_reveals_minimally(
     application.processEvents()
     assert panel.timeline_canvas.selected_item_id is None
     assert panel.timeline_canvas.selected_text_overlay_id == first.overlay_id
-    assert scrollbar.value() == scroll_before_focus
+    first_scroll = scrollbar.value()
+    assert first_scroll < scroll_before_focus
+    first_geometry = panel.timeline_canvas.text_overlay_geometry(first.overlay_id)
+    assert first_geometry is not None
+    assert first_geometry[0] - first_scroll >= 0
+    assert first_geometry[0] + first_geometry[2] - first_scroll <= (
+        panel.timeline_scroll.viewport().width()
+    )
 
     assert panel.focus_text_overlay(last.overlay_id)
     application.processEvents()
     assert panel.timeline_canvas.selected_text_overlay_id == last.overlay_id
-    assert scrollbar.value() > 0
+    assert scrollbar.value() > first_scroll
 
     panel.close()
 
