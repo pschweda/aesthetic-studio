@@ -85,6 +85,18 @@ aesthetic-studio evaluate-visual-coherence .local/baseline.json .local/coherent.
 
 The report measures adjacent, contiguous clip boundaries using the same versioned brightness and nine-bucket color descriptors used by selection. It reports mean, median, 95th-percentile and maximum distance, plus descriptor coverage for each project. Lower mean distance indicates smaller descriptor changes between neighboring clips. The percentage improvement is relative to the baseline mean; it is unavailable when either project has no measurable transitions or the baseline mean is zero. Coverage is the share of contiguous clip boundaries for which both descriptors are valid. Boundaries with missing, stale or invalid descriptors are excluded and reduce coverage. This is a lightweight proxy for visual continuity, not a perceptual-quality score; it does not inspect rendered frames, motion, composition or semantic scene content.
 
+## Benchmarking coherence weights
+
+Run a reproducible sweep against the current media library without manually saving multiple project files:
+
+```powershell
+aesthetic-studio benchmark-visual-coherence --duration 180 --library .local/media-library.json --weights 0,0.25,0.5,0.75,1 --seed 42 --json
+```
+
+The command generates an in-memory sequence for each weight, keeping the seed, duration, library and other generation settings fixed. Weight 0 is mandatory and serves as the baseline. The report includes each sequence's descriptor coverage and adjacent-distance statistics, plus mean-distance change and percentage improvement relative to weight 0. No project files are written. Use the same options when repeating a sweep; this isolates the effect of the coherence weight, although later selections can diverge because earlier choices change the candidate context. The result is a descriptor-based experiment, not a perceptual-quality judgment. Ensure the library has current visual descriptors first by running `aesthetic-studio analyze-visuals`.
+
+Useful controls include `--video-ratio`, `--video-min`, `--video-max`, `--image-min`, `--image-max`, `--no-repeat-window` and `--max-asset-reuses`.
+
 ## Output
 
 The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is available through the Python API and the `generate --sync-to-audio` CLI option. The CLI analyzes the soundtrack supplied with `--audio`; install the optional `audio-analysis` extra first. The desktop controls will be connected in a subsequent step.
