@@ -355,6 +355,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     library.add_assets([tagged_asset])
     collection = library.create_collection("Night visuals")
     library.add_assets_to_collection(collection.collection_id, ["night-visual"])
+    extra_collection = library.create_collection("Dreamy visuals")
+    library.add_assets_to_collection(extra_collection.collection_id, ["night-visual"])
     library.save(library_path)
     profile_path = tmp_path / "generation-profiles.json"
     panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
@@ -378,6 +380,10 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
+    panel._set_selected_additional_collections((extra_collection.collection_id,))
+    panel.source_collection_mode.setCurrentIndex(
+        panel.source_collection_mode.findData("all")
+    )
     panel._set_selected_source_tags(("dreamy", "night"))
     panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
     panel.music_path.setText("current-song.wav")
@@ -399,6 +405,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
         panel_module.SyncEventType.LYRIC_PHRASE,
     )
     assert profile.source_collection_id == collection.collection_id
+    assert profile.source_collection_ids == (extra_collection.collection_id,)
+    assert profile.source_collection_mode == "all"
     assert profile.source_tags == ("dreamy", "night")
     assert profile.source_tag_mode == "any"
     assert profile.sync_to_audio
@@ -411,6 +419,10 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.seed.setValue(999)
     panel.sync_to_audio.setChecked(False)
     panel.source_collection.setCurrentIndex(0)
+    panel._set_selected_additional_collections(())
+    panel.source_collection_mode.setCurrentIndex(
+        panel.source_collection_mode.findData("any")
+    )
     panel._set_selected_source_tags(())
     panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("all"))
     assert panel.apply_selected_profile()
@@ -421,6 +433,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert panel.seed.value() == 1234
     assert panel.sync_to_audio.isChecked()
     assert panel.source_collection.currentData() == collection.collection_id
+    assert panel._selected_additional_collections() == (extra_collection.collection_id,)
+    assert panel.source_collection_mode.currentData() == "all"
     assert panel._selected_source_tags() == ("dreamy", "night")
     assert panel.source_tag_mode.currentData() == "any"
     assert panel.music_path.text() == "current-song.wav"
