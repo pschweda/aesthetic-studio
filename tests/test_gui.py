@@ -209,6 +209,90 @@ def test_generation_panel_creates_and_saves_timeline(
     panel.close()
 
 
+
+def test_generation_panel_filters_sources_by_collection_and_tag(
+    application, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    night_path = tmp_path / "night.png"
+    day_path = tmp_path / "day.png"
+    Image.new("RGB", (320, 180), "navy").save(night_path)
+    Image.new("RGB", (320, 180), "gold").save(day_path)
+
+    library_path = tmp_path / "filtered-library.json"
+    library = MediaLibrary()
+    night = _asset("night-image", night_path, MediaKind.IMAGE)
+    night.tags = ["Night", "Dreamy"]
+    day = _asset("day-image", day_path, MediaKind.IMAGE)
+    day.tags = ["Day"]
+    library.add_assets([night, day])
+    collection = library.create_collection("Moodboard")
+    library.add_assets_to_collection(
+        collection.collection_id, ["night-image", "day-image"]
+    )
+    library.save(library_path)
+
+    output_path = tmp_path / "filtered-generation.json"
+    panel = GenerationSettingsPanel(library_path)
+    assert panel.source_collection.findData(collection.collection_id) >= 0
+    assert panel.source_tag.findData("night") >= 0
+    panel.source_collection.setCurrentIndex(
+        panel.source_collection.findData(collection.collection_id)
+    )
+    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel.duration.setValue(2)
+    panel.video_ratio.setValue(0)
+    panel.image_min.setValue(2)
+    panel.image_max.setValue(2)
+    panel.output_path.setText(str(output_path))
+
+    panel.generate()
+
+    generated = Timeline.load(output_path)
+    assert generated.items
+    assert {item.asset_id for item in generated.items} == {"night-image"}
+    assert "Generated" in panel.status_label.text()
+    panel.close()
+
+
+def test_generation_panel_rejects_empty_collection_and_tag_intersection(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from PIL import Image
+
+    image_path = tmp_path / "only-day.png"
+    Image.new("RGB", (320, 180), "gold").save(image_path)
+    library_path = tmp_path / "empty-filter-library.json"
+    library = MediaLibrary()
+    asset = _asset("day-only", image_path, MediaKind.IMAGE)
+    asset.tags = ["Day"]
+    library.add_assets([asset])
+    collection = library.create_collection("Day collection")
+    library.add_assets_to_collection(collection.collection_id, ["day-only"])
+    library.save(library_path)
+
+    messages = []
+    monkeypatch.setattr(
+        QMessageBox, "critical",
+        lambda parent, title, message: messages.append((title, message)),
+    )
+    panel = GenerationSettingsPanel(library_path)
+    panel.source_collection.setCurrentIndex(
+        panel.source_collection.findData(collection.collection_id)
+    )
+    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel.duration.setValue(2)
+    panel.generate()
+
+    assert messages
+    assert "contains no media assets" in messages[0][1]
+    assert not (tmp_path / "generated-sequence.json").exists()
+    panel.close()
+
+
 def test_generation_panel_uses_requested_music_folder_as_default() -> None:
     assert str(panel_module.DEFAULT_MUSIC_DIRECTORY) == r"E:\Aesthetic\music"
 
