@@ -25,7 +25,6 @@ from aesthetic_studio.audio import (
     AudioAnalysis,
     AudioAnalysisFileError,
     AudioAnalysisValidationError,
-    AudioDetectionError,
     SyncEvent,
     SyncEventSource,
     SyncEventType,
@@ -282,7 +281,9 @@ class AudioSyncEventEditorPanel(QWidget):
             None,
         )
 
-    def _select_event(self, row: int, _column: int, _previous_row: int, _previous_column: int) -> None:
+    def _select_event(
+        self, row: int, _column: int, _previous_row: int, _previous_column: int
+    ) -> None:
         event = self._selected_event() if row >= 0 else None
         enabled = event is not None
         self.apply_button.setEnabled(enabled and self._analysis_thread is None)
