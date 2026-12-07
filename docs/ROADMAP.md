@@ -119,7 +119,7 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 4 - Expand transitions and visual treatments
 - Implement true overlapping crossfades while preserving exact project duration and soundtrack alignment. (Implemented: optional project-level crossfades with adaptive boundary durations.)
-- Add configurable color adjustments, blur and grain.
+- Add configurable color adjustments, blur and grain. (Implemented: project-level brightness, contrast, saturation, gamma, Gaussian blur and temporal grain controls.)
 - Evaluate light-leak overlays and additional restrained effects.
 - Introduce reusable effect/style profiles.
 - Consider parallax only after a practical layered-image workflow exists.
