@@ -123,6 +123,42 @@ def test_media_browser_edits_and_persists_selection_weight(
     browser.close()
 
 
+def test_media_browser_applies_weight_to_multiple_selected_assets(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    library = MediaLibrary.load(library_path)
+    third_path = tmp_path / "media" / "sunset.png"
+    Image.new("RGB", (80, 45)).save(third_path)
+    third_asset = probe_media(third_path)
+    library.add_assets([third_asset])
+    library.save(library_path)
+
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    items = {
+        browser.asset_list.item(row).text().splitlines()[0]: browser.asset_list.item(row)
+        for row in range(browser.asset_list.count())
+    }
+    first = items["night-sky.png"]
+    second = items["daylight.png"]
+    browser.asset_list.setCurrentItem(first)
+    second.setSelected(True)
+
+    assert browser.apply_weight_button.isEnabled()
+    browser.selection_weight_spin.setValue(4.5)
+    browser.apply_weight_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    weights = {asset.filename: asset.selection_weight for asset in restored.assets.values()}
+    assert weights["night-sky.png"] == pytest.approx(4.5)
+    assert weights["daylight.png"] == pytest.approx(4.5)
+    assert weights["sunset.png"] == pytest.approx(1.0)
+    assert "2 selected asset(s)" in browser.status_label.text()
+    browser.close()
+
+
 def test_collection_filter_and_membership_actions(application, tmp_path: Path, monkeypatch) -> None:
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 

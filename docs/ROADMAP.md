@@ -42,6 +42,7 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Keep source media and generated output outside version control.
 - User-managed tags and filename/tag search are available in the desktop browser.
 - Persist named collections with stable IDs and asset membership; schema version 1 libraries migrate automatically when loaded.
+- Set relative generation-selection weights per asset or apply one weight to multiple selected assets in the desktop browser; weights persist across rescans and influence seeded generation.
 - Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
 Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and one tag simultaneously, with both filters applied as an intersection. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.

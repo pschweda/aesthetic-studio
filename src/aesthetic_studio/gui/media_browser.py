@@ -121,6 +121,7 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         layout.addWidget(self.asset_list, 1)
         self.asset_list.currentItemChanged.connect(self._selection_changed)
+        self.asset_list.itemSelectionChanged.connect(self._update_weight_selection_controls)
 
         tag_layout = QHBoxLayout()
         self.tag_input = QLineEdit(self)
@@ -150,6 +151,13 @@ class MediaLibraryBrowser(QWidget):
         self.save_weight_button.setEnabled(False)
         self.save_weight_button.clicked.connect(self._save_selected_weight)
         weight_layout.addWidget(self.save_weight_button)
+        self.apply_weight_button = QPushButton("Apply to selected", self)
+        self.apply_weight_button.setEnabled(False)
+        self.apply_weight_button.setToolTip(
+            "Apply the weight above to every selected media asset."
+        )
+        self.apply_weight_button.clicked.connect(self._apply_weight_to_selected)
+        weight_layout.addWidget(self.apply_weight_button)
         weight_layout.addStretch(1)
         layout.addLayout(weight_layout)
 
@@ -405,7 +413,13 @@ class MediaLibraryBrowser(QWidget):
         self.selection_weight_spin.setEnabled(asset is not None)
         self.save_weight_button.setEnabled(asset is not None)
         self.selection_weight_spin.setValue(asset.selection_weight if asset else 1.0)
+        self._update_weight_selection_controls()
         self._update_collection_controls()
+
+    def _update_weight_selection_controls(self) -> None:
+        """Enable batch weight editing whenever at least one asset is selected."""
+        if hasattr(self, "apply_weight_button"):
+            self.apply_weight_button.setEnabled(bool(self.asset_list.selectedItems()))
 
     def _save_selected_weight(self) -> None:
         """Persist the current asset's relative generation selection weight."""
@@ -429,6 +443,25 @@ class MediaLibraryBrowser(QWidget):
                 break
         self.status_label.setText(
             f"Saved selection weight {asset.selection_weight:g} for {asset.filename}."
+        )
+
+    def _apply_weight_to_selected(self) -> None:
+        """Apply the editor's weight to every selected media asset."""
+        asset_ids = self._selected_asset_ids()
+        if not asset_ids:
+            return
+        weight = self.selection_weight_spin.value()
+        try:
+            library = MediaLibrary.load(self.library_path)
+            for asset_id in asset_ids:
+                library.assets[asset_id].selection_weight = weight
+            library.save(self.library_path)
+        except (MediaLibraryError, KeyError) as exc:
+            self.status_label.setText(f"Could not apply selection weight: {exc}")
+            return
+        self.reload_library()
+        self.status_label.setText(
+            f"Applied selection weight {weight:g} to {len(asset_ids)} selected asset(s)."
         )
 
     def _save_selected_tags(self) -> None:
