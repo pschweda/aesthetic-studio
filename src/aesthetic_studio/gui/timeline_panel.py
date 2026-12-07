@@ -222,6 +222,30 @@ class TimelineEditorPanel(QWidget):
     def set_playhead_seconds(self, seconds: float) -> None:
         self.timeline_canvas.set_playhead_seconds(seconds)
 
+    def focus_text_overlay(self, overlay_id: str) -> bool:
+        """Select an overlay, move the playhead to it and reveal it horizontally."""
+        if self.timeline is None:
+            return False
+        overlay = next(
+            (
+                item for item in self.timeline.text_overlays
+                if item.overlay_id == overlay_id
+            ),
+            None,
+        )
+        if overlay is None:
+            return False
+        self.timeline_canvas.set_selected_text_overlay(overlay_id)
+        self.set_playhead_seconds(overlay.start_seconds)
+        canvas = self.timeline_canvas
+        viewport_width = self.timeline_scroll.viewport().width()
+        target_x = canvas._time_x(overlay.start_seconds)
+        self.timeline_scroll.horizontalScrollBar().setValue(
+            max(0, target_x - viewport_width // 2)
+        )
+        self.preview_seek_requested.emit(overlay.start_seconds)
+        return True
+
     def _change_zoom(self, multiplier: float) -> None:
         canvas = self.timeline_canvas
         scrollbar = self.timeline_scroll.horizontalScrollBar()
@@ -257,6 +281,7 @@ class TimelineEditorPanel(QWidget):
         self.timeline = timeline
         self._selected_item_id = None
         self.timeline_canvas.set_selected_item(None)
+        self.timeline_canvas.set_selected_text_overlay(None)
         self.timeline_canvas.set_timeline(timeline)
         self.timeline_canvas.set_playhead_seconds(0.0)
         self._update_zoom_label()
