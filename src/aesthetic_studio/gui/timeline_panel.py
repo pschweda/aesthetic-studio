@@ -202,7 +202,8 @@ class TimelineEditorPanel(QWidget):
         self.fit_mode.setObjectName("timelineClipFitMode")
         self.fit_mode.addItems(["cover", "contain", "stretch"])
         self.fit_mode.setToolTip(
-            "How this clip is fitted to the project frame: crop to fill, fit inside, or distort to fill."
+            "How this clip is fitted to the project frame: crop to fill, "
+            "fit inside, or distort to fill."
         )
         inspector.addRow("Asset sizing", self.fit_mode)
         self.apply_fit_button = QPushButton("Apply sizing", self)
