@@ -130,7 +130,7 @@ Forced alignment estimates where the supplied words occur; it does not transcrib
 
 ## Timeline overview and editing
 
-The **Timeline** tab lists visual clips in sequence order, including source filename, media type, start, duration, end and lock state. When a soundtrack is assigned, it also displays a waveform aligned to the project timeline. The first soundtrack track is shown; its timeline start, source in-point and duration are respected.
+The **Timeline** tab includes a horizontally scrollable graphical overview with a shared time ruler, time-scaled visual clip blocks and the soundtrack waveform on aligned tracks. Click a visual block to select the corresponding clip in the inspector. The first soundtrack track is shown; its timeline start, source in-point and duration are respected. The clip table remains available for exact timing and lock-state inspection.
 
 - Change the selected clip's duration and choose **Apply duration (ripple)**.
 - Choose **Lock clip** or **Unlock clip** to protect or release the selected item during selected-range regeneration.
@@ -139,4 +139,4 @@ The **Timeline** tab lists visual clips in sequence order, including source file
 - The soundtrack, text overlays, source in-points and other clip properties are preserved.
 - Edits update the active project and mark it as unsaved. Use **File → Save** to persist them.
 
-Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging and reordering are supported. Playback preview is available in the Render tab.
+Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. This is an initial sequence editor, not a full nonlinear timeline. Direct clip dragging and reordering are supported in the clip table; the graphical overview currently supports clip selection and time navigation rather than drag-based editing. Playback preview is available in the Render tab.
