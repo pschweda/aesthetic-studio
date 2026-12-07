@@ -118,8 +118,9 @@ def _describe_image(
     )
 
     distribution = [0] * (_HUE_BINS + 1)
-    hsv_pixels = sample.convert("HSV").getdata()
-    for hue, saturation, _value in hsv_pixels:
+    hsv_pixels = sample.convert("HSV").tobytes()
+    for offset in range(0, len(hsv_pixels), 3):
+        hue, saturation = hsv_pixels[offset], hsv_pixels[offset + 1]
         if saturation < _NEUTRAL_SATURATION_THRESHOLD:
             distribution[-1] += 1
         else:
