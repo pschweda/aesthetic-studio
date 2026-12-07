@@ -59,8 +59,10 @@ def test_library_rejects_unknown_schema_version(tmp_path: Path) -> None:
 def test_schema_v1_library_migrates_without_losing_assets(tmp_path: Path) -> None:
     asset = _make_asset(tmp_path)
     path = tmp_path / "legacy-library.json"
+    legacy_record = asset.to_dict()
+    legacy_record.pop("category")
     path.write_text(
-        json.dumps({"schema_version": 1, "assets": [asset.to_dict()]}),
+        json.dumps({"schema_version": 1, "assets": [legacy_record]}),
         encoding="utf-8",
     )
 
@@ -70,8 +72,9 @@ def test_schema_v1_library_migrates_without_losing_assets(tmp_path: Path) -> Non
     assert library.collections == {}
     library.save(path)
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["schema_version"] == 2
+    assert saved["schema_version"] == 3
     assert saved["collections"] == []
+    assert library.assets[asset.asset_id].category == "Uncategorized"
 
 
 def test_create_rename_and_delete_collection(tmp_path: Path) -> None:
@@ -207,3 +210,67 @@ def test_rescan_merges_new_tags_without_duplicates(tmp_path: Path) -> None:
     library.add_assets([refreshed])
 
     assert library.assets[scanned.asset_id].tags == ["night", "ambient", "dreamy"]
+
+
+def test_schema_v2_library_migrates_category_and_preserves_collections(
+    tmp_path: Path,
+) -> None:
+    asset = _make_asset(tmp_path)
+    path = tmp_path / "schema-v2-library.json"
+    collection = {
+        "collection_id": "night",
+        "name": "Night scenes",
+        "asset_ids": [asset.asset_id],
+    }
+    legacy_record = asset.to_dict()
+    legacy_record.pop("category")
+    path.write_text(
+        json.dumps({
+            "schema_version": 2,
+            "assets": [legacy_record],
+            "collections": [collection],
+        }),
+        encoding="utf-8",
+    )
+
+    library = MediaLibrary.load(path)
+
+    assert library.assets[asset.asset_id].category == "Uncategorized"
+    assert library.collections["night"].asset_ids == [asset.asset_id]
+    library.save(path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["schema_version"] == 3
+    assert saved["collections"] == [collection]
+
+
+def test_asset_category_round_trips_and_is_normalized(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
+    asset.category = "  Nature  "
+    restored = type(asset).from_dict(asset.to_dict())
+
+    assert restored.category == "Nature"
+
+
+@pytest.mark.parametrize("category", ["", " ", None, 42])
+def test_media_asset_rejects_empty_or_invalid_category(tmp_path: Path, category) -> None:
+    asset = _make_asset(tmp_path)
+    with pytest.raises(ValueError, match="category"):
+        type(asset)(
+            asset_id=asset.asset_id,
+            path=asset.path,
+            kind=asset.kind,
+            file_size_bytes=asset.file_size_bytes,
+            category=category,
+        )
+
+
+def test_rescan_preserves_user_category(tmp_path: Path) -> None:
+    scanned = _make_asset(tmp_path)
+    library = MediaLibrary()
+    library.add_assets([scanned])
+    library.assets[scanned.asset_id].category = "Nature"
+
+    refreshed = _make_asset(tmp_path)
+    library.add_assets([refreshed])
+
+    assert library.assets[scanned.asset_id].category == "Nature"

@@ -30,6 +30,7 @@ def _make_library(tmp_path: Path) -> tuple[Path, Path]:
         Image.new("RGB", (80, 45)).save(path)
         assets.append(probe_media(path))
     assets[0].tags = ["night", "ambient"]
+    assets[0].category = "Nature"
     library_path = tmp_path / "library.json"
     library = MediaLibrary()
     library.add_assets(assets)
@@ -52,6 +53,8 @@ def test_media_browser_filters_by_filename_and_tag(application, tmp_path: Path) 
 
     browser.search_input.clear()
     browser.search_input.setText("ambient")
+    assert browser.asset_list.count() == 1
+    browser.search_input.setText("nature")
     assert browser.asset_list.count() == 1
     browser.close()
 
@@ -222,4 +225,56 @@ def test_collection_management_actions_persist(application, tmp_path: Path, monk
     browser.rename_collection_button.click()
     restored = MediaLibrary.load(library_path)
     assert restored.collections["night"].name == "Nocturnal"
+    browser.close()
+
+
+def test_media_browser_edits_and_persists_asset_category(application, tmp_path: Path) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    selected = next(
+        browser.asset_list.item(row)
+        for row in range(browser.asset_list.count())
+        if "night-sky.png" in browser.asset_list.item(row).text()
+    )
+    browser.asset_list.setCurrentItem(selected)
+
+    assert browser.category_input.isEnabled()
+    assert browser.category_input.text() == "Nature"
+    browser.category_input.setText("  Dreamy Nature  ")
+    browser.save_category_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    asset = next(item for item in restored.assets.values() if item.filename == "night-sky.png")
+    assert asset.category == "Dreamy Nature"
+    assert "Category: Dreamy Nature" in next(
+        browser.asset_list.item(row).text()
+        for row in range(browser.asset_list.count())
+        if "night-sky.png" in browser.asset_list.item(row).text()
+    )
+    browser.close()
+
+
+def test_media_browser_applies_category_to_multiple_selected_assets(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    items = {
+        browser.asset_list.item(row).text().splitlines()[0]: browser.asset_list.item(row)
+        for row in range(browser.asset_list.count())
+    }
+    browser.asset_list.setCurrentItem(items["night-sky.png"])
+    items["daylight.png"].setSelected(True)
+
+    assert browser.apply_category_button.isEnabled()
+    browser.category_input.setText("Atmospheric")
+    browser.apply_category_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    assert {asset.category for asset in restored.assets.values()} == {"Atmospheric"}
+    assert "2 selected asset(s)" in browser.status_label.text()
     browser.close()

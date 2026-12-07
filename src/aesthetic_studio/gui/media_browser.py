@@ -67,7 +67,7 @@ class MediaLibraryBrowser(QWidget):
         toolbar.addWidget(self.collection_combo)
 
         self.search_input = QLineEdit(self)
-        self.search_input.setPlaceholderText("Search filenames and tags…")
+        self.search_input.setPlaceholderText("Search filenames, categories and tags…")
         self.search_input.textChanged.connect(self._populate_assets)
         toolbar.addWidget(self.search_input, 1)
 
@@ -122,6 +122,25 @@ class MediaLibraryBrowser(QWidget):
         layout.addWidget(self.asset_list, 1)
         self.asset_list.currentItemChanged.connect(self._selection_changed)
         self.asset_list.itemSelectionChanged.connect(self._update_weight_selection_controls)
+        self.asset_list.itemSelectionChanged.connect(self._update_category_selection_controls)
+
+        category_layout = QHBoxLayout()
+        self.category_input = QLineEdit(self)
+        self.category_input.setPlaceholderText("Category (e.g. Nature, Abstract, Anime)")
+        self.category_input.setEnabled(False)
+        category_layout.addWidget(self.category_input, 1)
+        self.save_category_button = QPushButton("Save category", self)
+        self.save_category_button.setEnabled(False)
+        self.save_category_button.clicked.connect(self._save_selected_category)
+        category_layout.addWidget(self.save_category_button)
+        self.apply_category_button = QPushButton("Apply to selected", self)
+        self.apply_category_button.setEnabled(False)
+        self.apply_category_button.setToolTip(
+            "Assign this category to every selected media asset."
+        )
+        self.apply_category_button.clicked.connect(self._apply_category_to_selected)
+        category_layout.addWidget(self.apply_category_button)
+        layout.addLayout(category_layout)
 
         tag_layout = QHBoxLayout()
         self.tag_input = QLineEdit(self)
@@ -233,6 +252,7 @@ class MediaLibraryBrowser(QWidget):
             and (
                 not query
                 or query in asset.filename.casefold()
+                or query in asset.category.casefold()
                 or any(query in tag.casefold() for tag in asset.tags)
             )
         ]
@@ -271,6 +291,7 @@ class MediaLibraryBrowser(QWidget):
             f"{asset.filename}\n"
             f"{asset.kind.value.title()} · {dimensions}\n"
             f"{duration} · {size_mb:.1f} MB · {enabled} · Weight {asset.selection_weight:g}"
+            + f"\nCategory: {asset.category}"
             + (f"\nTags: {', '.join(asset.tags)}" if asset.tags else "")
         )
 
@@ -407,14 +428,64 @@ class MediaLibraryBrowser(QWidget):
         """Load the current asset's tags into the editor."""
         asset_id = current.data(Qt.ItemDataRole.UserRole) if current else None
         asset = next((item for item in self._assets if item.asset_id == asset_id), None)
+        self.category_input.setEnabled(asset is not None)
+        self.save_category_button.setEnabled(asset is not None)
+        self.category_input.setText(asset.category if asset else "Uncategorized")
         self.tag_input.setEnabled(asset is not None)
         self.save_tags_button.setEnabled(asset is not None)
         self.tag_input.setText(", ".join(asset.tags) if asset else "")
         self.selection_weight_spin.setEnabled(asset is not None)
         self.save_weight_button.setEnabled(asset is not None)
         self.selection_weight_spin.setValue(asset.selection_weight if asset else 1.0)
+        self._update_category_selection_controls()
         self._update_weight_selection_controls()
         self._update_collection_controls()
+
+    def _update_category_selection_controls(self) -> None:
+        """Enable batch category editing whenever at least one asset is selected."""
+        if hasattr(self, "apply_category_button"):
+            self.apply_category_button.setEnabled(bool(self.asset_list.selectedItems()))
+
+    def _save_selected_category(self) -> None:
+        """Persist the current asset's primary visual category."""
+        current = self.asset_list.currentItem()
+        if current is None:
+            return
+        asset_id = current.data(Qt.ItemDataRole.UserRole)
+        category = self.category_input.text().strip() or "Uncategorized"
+        try:
+            library = MediaLibrary.load(self.library_path)
+            library.assets[asset_id].category = category
+            library.save(self.library_path)
+        except (MediaLibraryError, KeyError, ValueError) as exc:
+            self.status_label.setText(f"Could not save category: {exc}")
+            return
+        self.reload_library()
+        for row in range(self.asset_list.count()):
+            item = self.asset_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                self.asset_list.setCurrentItem(item)
+                break
+        self.status_label.setText(f"Saved category '{category}'.")
+
+    def _apply_category_to_selected(self) -> None:
+        """Apply the current category to every selected asset."""
+        asset_ids = self._selected_asset_ids()
+        if not asset_ids:
+            return
+        category = self.category_input.text().strip() or "Uncategorized"
+        try:
+            library = MediaLibrary.load(self.library_path)
+            for asset_id in asset_ids:
+                library.assets[asset_id].category = category
+            library.save(self.library_path)
+        except (MediaLibraryError, KeyError, ValueError) as exc:
+            self.status_label.setText(f"Could not apply category: {exc}")
+            return
+        self.reload_library()
+        self.status_label.setText(
+            f"Applied category '{category}' to {len(asset_ids)} selected asset(s)."
+        )
 
     def _update_weight_selection_controls(self) -> None:
         """Enable batch weight editing whenever at least one asset is selected."""
