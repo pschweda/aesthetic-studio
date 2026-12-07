@@ -1224,3 +1224,24 @@ def test_dragging_timeline_ruler_scrubs_playhead_continuously(
     assert canvas._drag_mode is None
 
     panel.close()
+
+def test_selected_clip_asset_sizing_can_be_changed_independently(application, tmp_path: Path) -> None:
+    from PySide6.QtTest import QSignalSpy
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    timeline = _timeline(tmp_path)
+    panel = TimelineEditorPanel()
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel.table.selectRow(0)
+    panel.fit_mode.setCurrentText("contain")
+    panel.apply_fit_mode()
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert updated.items[0].fit_mode == "contain"
+    assert updated.items[1].fit_mode == "cover"
+    assert updated.width == timeline.width
+    assert updated.height == timeline.height
+    panel.close()
