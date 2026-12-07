@@ -712,3 +712,109 @@ def test_visual_coherence_falls_back_when_descriptors_are_missing(
     assert [item.asset_id for item in enabled_without_analysis.items] == [
         item.asset_id for item in disabled.items
     ]
+
+
+def test_category_mix_targets_category_share_independent_of_asset_count(
+    tmp_path: Path,
+) -> None:
+    assets = [
+        make_asset(
+            tmp_path / f"nature-{index}.jpg",
+            kind=MediaKind.IMAGE,
+            asset_id=f"nature-{index}",
+        )
+        for index in range(8)
+    ] + [
+        make_asset(
+            tmp_path / f"abstract-{index}.jpg",
+            kind=MediaKind.IMAGE,
+            asset_id=f"abstract-{index}",
+        )
+        for index in range(2)
+    ]
+    for asset in assets[:8]:
+        asset.category = "Nature"
+    for asset in assets[8:]:
+        asset.category = "Abstract"
+
+    settings = SequenceSettings(
+        image_min_seconds=1,
+        image_max_seconds=1,
+        video_ratio=0,
+        no_repeat_window=0,
+        seed=1402,
+        category_weights=(("Nature", 0.7), ("Abstract", 0.3)),
+    )
+    timeline = generate_sequence(assets, 1000, settings)
+    nature_count = sum(item.asset_id.startswith("nature-") for item in timeline.items)
+
+    assert nature_count / len(timeline.items) == pytest.approx(0.7, abs=0.06)
+    assert timeline.to_dict() == generate_sequence(assets, 1000, settings).to_dict()
+
+
+def test_category_mix_is_not_skewed_by_category_asset_count(tmp_path: Path) -> None:
+    assets = [
+        make_asset(
+            tmp_path / f"nature-{index}.jpg",
+            kind=MediaKind.IMAGE,
+            asset_id=f"nature-{index}",
+        )
+        for index in range(20)
+    ] + [
+        make_asset(tmp_path / "abstract.jpg", kind=MediaKind.IMAGE, asset_id="abstract")
+    ]
+    for asset in assets[:-1]:
+        asset.category = "Nature"
+    assets[-1].category = "Abstract"
+
+    timeline = generate_sequence(
+        assets,
+        1000,
+        SequenceSettings(
+            image_min_seconds=1,
+            image_max_seconds=1,
+            video_ratio=0,
+            no_repeat_window=0,
+            seed=91,
+            category_weights=(("Nature", 0.5), ("Abstract", 0.5)),
+        ),
+    )
+    nature_count = sum(item.asset_id.startswith("nature-") for item in timeline.items)
+
+    assert nature_count / len(timeline.items) == pytest.approx(0.5, abs=0.06)
+
+
+@pytest.mark.parametrize(
+    "category_weights",
+    [
+        (("", 1),),
+        (("Nature", 0),),
+        (("Nature", -1),),
+        (("Nature", float("nan")),),
+        (("Nature", 1), ("nature", 2)),
+        (("Nature", True),),
+    ],
+)
+def test_settings_reject_invalid_category_weights(category_weights) -> None:
+    with pytest.raises(SequenceGenerationError, match="category"):
+        SequenceSettings(category_weights=category_weights)
+
+
+def test_settings_normalize_category_weights_and_accept_json_lists() -> None:
+    settings = SequenceSettings(category_weights=[["Nature", 70], ["Abstract", 30]])
+
+    assert settings.category_weights == (("Nature", 0.7), ("Abstract", 0.3))
+
+
+def test_category_mix_rejects_categories_missing_from_eligible_library(
+    tmp_path: Path,
+) -> None:
+    image = make_asset(tmp_path / "nature.jpg", kind=MediaKind.IMAGE, asset_id="nature")
+    image.category = "Nature"
+
+    with pytest.raises(SequenceGenerationError, match="no eligible assets"):
+        generate_sequence(
+            [image],
+            5,
+            SequenceSettings(category_weights=(("Abstract", 1),)),
+        )
