@@ -983,3 +983,46 @@ def test_timeline_drag_auto_scrolls_at_left_viewport_edge(
 
     panel._on_canvas_drag_finished()
     panel.close()
+
+
+
+def test_timeline_follow_playhead_keeps_playhead_visible_and_can_be_disabled(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.resize(700, 600)
+    panel.set_timeline(_timeline(tmp_path))
+    panel.timeline_canvas.set_zoom(2.0)
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    viewport_width = panel.timeline_scroll.viewport().width()
+    assert scrollbar.maximum() > 0
+    assert panel.follow_playhead.isChecked()
+
+    panel.set_playhead_seconds(8.5)
+    playhead_viewport_x = (
+        panel.timeline_canvas.LEFT_GUTTER
+        + panel.timeline_canvas.playhead_seconds * panel.timeline_canvas._scale
+        - scrollbar.value()
+    )
+    assert 0 <= playhead_viewport_x <= viewport_width
+    assert scrollbar.value() > 0
+
+    panel.follow_playhead.setChecked(False)
+    scrollbar.setValue(0)
+    panel.set_playhead_seconds(8.5)
+    assert scrollbar.value() == 0
+
+    panel.follow_playhead.setChecked(True)
+    panel.set_playhead_seconds(0.0)
+    playhead_viewport_x = (
+        panel.timeline_canvas.LEFT_GUTTER
+        - scrollbar.value()
+    )
+    assert 0 <= playhead_viewport_x <= viewport_width
+
+    panel.close()
