@@ -28,6 +28,7 @@ from aesthetic_studio.generation import (
     regenerate_selected_range,
 )
 from aesthetic_studio.generation.visual_evaluation import VisualCoherenceEvaluationError
+from aesthetic_studio.generation.source_filter import filter_source_assets
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
@@ -152,6 +153,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Fade each visual item out to black, in seconds.",
     )
     generate_parser.add_argument("--library", default=".local/media-library.json")
+    generate_parser.add_argument(
+        "--collection", help="Restrict sources to a collection name or ID."
+    )
+    generate_parser.add_argument(
+        "--tag", action="append", default=[], help="Require a source tag; repeat to select multiple tags."
+    )
+    generate_parser.add_argument(
+        "--tag-mode", choices=("all", "any"), default="all",
+        help="Match all selected tags (default) or any selected tag."
+    )
     generate_parser.add_argument("--output", default=".local/generated-sequence.json")
     generate_parser.add_argument(
         "--video-ratio",
@@ -757,6 +768,17 @@ def _run_generate(args: argparse.Namespace) -> int:
             audio_analysis = analyze_audio_file(args.audio)
 
         library = _load_library(args.library)
+        source_assets = filter_source_assets(
+            library,
+            collection=args.collection,
+            tags=args.tag,
+            tag_mode=args.tag_mode,
+        )
+        if not source_assets:
+            raise SequenceGenerationError(
+                "The selected collection and tag combination contains no media assets. "
+                "Check the collection name/ID and selected tags."
+            )
         settings = SequenceSettings(
             video_min_seconds=args.video_min,
             video_max_seconds=args.video_max,
@@ -778,7 +800,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             project_name=args.name,
         )
         timeline = generate_sequence(
-            library.assets.values(), target_duration, settings, audio_analysis=audio_analysis
+            source_assets, target_duration, settings, audio_analysis=audio_analysis
         )
         if args.visual_fade_in or args.visual_fade_out:
             timeline.items = [
@@ -826,6 +848,10 @@ def _run_generate(args: argparse.Namespace) -> int:
         "image_motion": args.image_motion,
         "max_asset_reuses": settings.max_asset_reuses,
         "visual_coherence_weight": settings.visual_coherence_weight,
+        "source_collection": args.collection,
+        "source_tags": args.tag,
+        "source_tag_mode": args.tag_mode,
+        "eligible_source_asset_count": len(source_assets),
         "audio_sync_enabled": audio_analysis is not None,
         "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
         "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
