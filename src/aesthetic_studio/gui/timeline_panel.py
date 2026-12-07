@@ -304,6 +304,23 @@ class TimelineEditorPanel(QWidget):
         elif right > viewport_right - margin:
             scrollbar.setValue(round(right - viewport_width + margin))
 
+    def _ensure_overlay_visible(self, overlay_id: str) -> None:
+        """Reveal a selected text overlay without recentering an already visible one."""
+        geometry = self.timeline_canvas.text_overlay_geometry(overlay_id)
+        viewport_width = self.timeline_scroll.viewport().width()
+        if geometry is None or viewport_width <= 0:
+            return
+        left, _top, width, _height = geometry
+        right = left + width
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_left = scrollbar.value()
+        viewport_right = viewport_left + viewport_width
+        margin = min(48, viewport_width // 4)
+        if left < viewport_left + margin:
+            scrollbar.setValue(round(left - margin))
+        elif right > viewport_right - margin:
+            scrollbar.setValue(round(right - viewport_width + margin))
+
     def _ensure_playhead_visible(self) -> None:
         """Scroll only when the playhead approaches a horizontal viewport edge."""
         canvas = self.timeline_canvas
@@ -332,14 +349,11 @@ class TimelineEditorPanel(QWidget):
         )
         if overlay is None:
             return False
+        self.table.clearSelection()
+        self.timeline_canvas.set_selected_item(None)
         self.timeline_canvas.set_selected_text_overlay(overlay_id)
         self.set_playhead_seconds(overlay.start_seconds)
-        canvas = self.timeline_canvas
-        viewport_width = self.timeline_scroll.viewport().width()
-        target_x = canvas._time_x(overlay.start_seconds)
-        self.timeline_scroll.horizontalScrollBar().setValue(
-            max(0, target_x - viewport_width // 2)
-        )
+        self._ensure_overlay_visible(overlay_id)
         self.preview_seek_requested.emit(overlay.start_seconds)
         return True
 
@@ -545,6 +559,7 @@ class TimelineEditorPanel(QWidget):
             return
         self._selected_item_id = item_id
         self.timeline_canvas.set_selected_item(item_id)
+        self.timeline_canvas.set_selected_text_overlay(None)
         self._ensure_clip_visible(item_id)
         self.selected_label.setText(
             f"{clip.kind.value.title()} · {Path(clip.source_path).name}\n"
@@ -928,4 +943,7 @@ class TimelineEditorPanel(QWidget):
         for row in range(self.table.rowCount()):
             if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == item_id:
                 self.table.selectRow(row)
+                item = self.table.item(row, 0)
+                if item is not None:
+                    self.table.scrollToItem(item)
                 return
