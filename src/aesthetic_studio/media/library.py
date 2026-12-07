@@ -12,7 +12,7 @@ from typing import Any
 
 from aesthetic_studio.media.models import MediaAsset
 
-LIBRARY_SCHEMA_VERSION = 2
+LIBRARY_SCHEMA_VERSION = 3
 
 
 class MediaLibraryError(RuntimeError):
@@ -76,6 +76,7 @@ class MediaLibrary:
                     tags=list(dict.fromkeys([*existing.tags, *asset.tags])),
                     enabled=existing.enabled,
                     selection_weight=existing.selection_weight,
+                    category=existing.category,
                 )
             self.assets[asset.asset_id] = asset
         return added
@@ -223,7 +224,7 @@ class MediaLibrary:
             if (
                 not isinstance(version, int)
                 or isinstance(version, bool)
-                or version not in (1, LIBRARY_SCHEMA_VERSION)
+                or version not in (1, 2, LIBRARY_SCHEMA_VERSION)
             ):
                 raise MediaLibraryError(
                     f"Unsupported media library schema version: {version!r}."
