@@ -55,7 +55,7 @@ Generation can also be restricted to a named collection and one or more asset ta
 aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --collection "Dreamy Nature" --tag nature --tag atmospheric --tag-mode all --seed 42
 ```
 
-The desktop generation panel and CLI share the same source-filtering implementation. These filters select the eligible asset pool; they do not automatically classify media or balance category proportions.
+The desktop generation panel and CLI share the same source-filtering implementation. These filters select the eligible asset pool; they do not automatically classify media. An optional category mix targets category shares by item count, independent of how many source files each category contains. In the desktop panel, enter comma-separated values such as `Nature=50, Abstract=30, Anime=20`. In the CLI, repeat `--category-weight CATEGORY=WEIGHT`. Values are normalized automatically, so they do not need to sum to 100. Only listed categories are selected when a mix is active. Without a category mix, the existing unrestricted weighted selection is unchanged.
 
 
 ## CLI synchronization options
@@ -75,6 +75,7 @@ The desktop generation panel and CLI share the same source-filtering implementat
 - Video source in-points are sampled so the selected segment remains within the source duration. Sources shorter than the configured minimum can still be used at their full available duration.
 - The no-repeat window excludes recently used assets when alternatives exist. If the eligible pool is smaller than the window, reuse is allowed rather than failing generation.
 - The last item is shortened to end exactly at the requested target duration.
+- With a category mix configured, category selection follows the requested normalized shares by item count. Asset count within a category does not increase that category's probability. The realized mix varies stochastically; image/video duration differences can make duration-weighted shares differ from item-count shares. If a category is absent from the currently selected media-type pool, that media type falls back to its available categories.
 - The seed determines the random choices and stable generated identifiers. The same ordered library, seed and settings produce the same serialized timeline.
 - `visual_coherence_weight` (0-1, default 0) adjusts candidate probabilities to prefer brightness and hue distributions similar to the previously selected asset. The distance combines normalized luminance difference and the square root of Jensen-Shannon divergence between the nine-bucket color distributions; the selection multiplier is `exp(-4 × weight × distance)`. Existing per-asset selection weights are multiplied by this factor.
 - Visual coherence only affects a candidate when both the previously selected asset and candidate have valid descriptors for the current descriptor version. Missing, stale or malformed descriptors leave the original selection probabilities unchanged. Dominant-color labels are retained as metadata but are not yet used in this first scoring model.
