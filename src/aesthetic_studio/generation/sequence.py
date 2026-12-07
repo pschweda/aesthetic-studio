@@ -82,25 +82,41 @@ class SequenceSettings:
                 "visual_coherence_weight must be between 0 and 1."
             )
         if not isinstance(self.category_weights, (tuple, list)):
-            raise SequenceGenerationError("category_weights must be a sequence of (category, weight) pairs.")
+            raise SequenceGenerationError(
+                "category_weights must be a sequence of (category, weight) pairs."
+            )
         normalized_category_weights: list[tuple[str, float]] = []
         seen_categories: set[str] = set()
         for entry in self.category_weights:
             if not isinstance(entry, (tuple, list)) or len(entry) != 2:
-                raise SequenceGenerationError("Each category_weights entry must contain a category and weight.")
+                raise SequenceGenerationError(
+                    "Each category_weights entry must contain a category and weight."
+                )
             category, weight = entry
             if not isinstance(category, str) or not category.strip():
                 raise SequenceGenerationError("Category names must be non-empty strings.")
-            if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight) or weight <= 0:
-                raise SequenceGenerationError(f"Category weight for '{category}' must be finite and greater than zero.")
+            if (
+                isinstance(weight, bool)
+                or not isinstance(weight, (int, float))
+                or not math.isfinite(weight)
+                or weight <= 0
+            ):
+                raise SequenceGenerationError(
+                    f"Category weight for '{category}' must be finite and greater than zero."
+                )
             key = category.strip().casefold()
             if key in seen_categories:
-                raise SequenceGenerationError("category_weights cannot contain duplicate categories.")
+                raise SequenceGenerationError(
+                    "category_weights cannot contain duplicate categories."
+                )
             seen_categories.add(key)
             normalized_category_weights.append((category.strip(), float(weight)))
         if normalized_category_weights:
             total_weight = sum(weight for _, weight in normalized_category_weights)
-            normalized_category_weights = [(category, weight / total_weight) for category, weight in normalized_category_weights]
+            normalized_category_weights = [
+                (category, weight / total_weight)
+                for category, weight in normalized_category_weights
+            ]
         object.__setattr__(self, "category_weights", tuple(normalized_category_weights))
         if (
             isinstance(self.sync_tolerance_seconds, bool)
