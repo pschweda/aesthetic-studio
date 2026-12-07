@@ -1025,6 +1025,8 @@ class GenerationSettingsPanel(QWidget):
                 no_repeat_window=self.no_repeat.value(),
                 max_asset_reuses=self.max_reuses.value() or None,
                 seed=self.seed.value(),
+                width=self.output_width.value(),
+                height=self.output_height.value(),
                 fit_mode=self.fit_mode.currentText(),
                 image_motion=self.motion.currentText(),
                 transition_duration_seconds=self.transition_duration.value(),
