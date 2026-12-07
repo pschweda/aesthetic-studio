@@ -311,15 +311,15 @@ class AudioSyncEventEditorPanel(QWidget):
     def add_manual_event(self) -> None:
         if self.analysis is None:
             return
-        event = SyncEvent(
-            time_seconds=self.event_time.value(),
-            event_type=self.event_type.currentData(),
-            source=SyncEventSource.MANUAL,
-            strength=self.event_strength.value(),
-            confidence=self.event_confidence.value(),
-            label=self.event_label.text().strip() or None,
-        )
         try:
+            event = SyncEvent(
+                time_seconds=self.event_time.value(),
+                event_type=self.event_type.currentData(),
+                source=SyncEventSource.MANUAL,
+                strength=self.event_strength.value(),
+                confidence=self.event_confidence.value(),
+                label=self.event_label.text().strip() or None,
+            )
             self._replace_analysis_events([*self.analysis.events, event])
         except AudioAnalysisValidationError as exc:
             QMessageBox.warning(self, "Invalid event", str(exc))
@@ -331,20 +331,20 @@ class AudioSyncEventEditorPanel(QWidget):
         selected = self._selected_event()
         if selected is None or self.analysis is None:
             return
-        updated = SyncEvent(
-            time_seconds=self.event_time.value(),
-            event_type=self.event_type.currentData(),
-            event_id=selected.event_id,
-            source=selected.source,
-            strength=self.event_strength.value(),
-            confidence=self.event_confidence.value(),
-            label=self.event_label.text().strip() or None,
-        )
-        events = [
-            updated if event.event_id == selected.event_id else event
-            for event in self.analysis.events
-        ]
         try:
+            updated = SyncEvent(
+                time_seconds=self.event_time.value(),
+                event_type=self.event_type.currentData(),
+                event_id=selected.event_id,
+                source=selected.source,
+                strength=self.event_strength.value(),
+                confidence=self.event_confidence.value(),
+                label=self.event_label.text().strip() or None,
+            )
+            events = [
+                updated if event.event_id == selected.event_id else event
+                for event in self.analysis.events
+            ]
             self._replace_analysis_events(events)
         except AudioAnalysisValidationError as exc:
             QMessageBox.warning(self, "Invalid correction", str(exc))
