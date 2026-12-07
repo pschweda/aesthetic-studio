@@ -188,7 +188,7 @@ class MediaLibrary:
             with tempfile.NamedTemporaryFile(
                 mode="w",
                 encoding="utf-8",
-                newline="\\n",
+                newline="\n",
                 dir=destination.parent,
                 prefix=f".{destination.name}.",
                 suffix=".tmp",
@@ -196,7 +196,7 @@ class MediaLibrary:
             ) as temporary_file:
                 temporary_path = temporary_file.name
                 json.dump(self.to_dict(), temporary_file, indent=2, ensure_ascii=False)
-                temporary_file.write("\\n")
+                temporary_file.write("\n")
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
             os.replace(temporary_path, destination)
