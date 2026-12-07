@@ -1225,8 +1225,11 @@ def test_dragging_timeline_ruler_scrubs_playhead_continuously(
 
     panel.close()
 
-def test_selected_clip_asset_sizing_can_be_changed_independently(application, tmp_path: Path) -> None:
+def test_selected_clip_asset_sizing_can_be_changed_independently(
+    application, tmp_path: Path
+) -> None:
     from PySide6.QtTest import QSignalSpy
+
     from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 
     timeline = _timeline(tmp_path)
