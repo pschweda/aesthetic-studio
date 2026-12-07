@@ -21,6 +21,8 @@ class TimelineCanvas(QWidget):
     clip_duration_requested = Signal(str, float)
     clip_start_requested = Signal(str, float)
     timeline_seek_requested = Signal(float)
+    drag_position_changed = Signal(float)
+    drag_finished = Signal()
 
     LEFT_GUTTER = 92
     RIGHT_GUTTER = 24
@@ -125,6 +127,13 @@ class TimelineCanvas(QWidget):
 
     def set_playhead_seconds(self, seconds: float) -> None:
         self.playhead_seconds = min(self._timeline_duration, max(0.0, float(seconds)))
+        self.update()
+
+    def shift_drag_pointer(self, delta_x: int) -> None:
+        """Keep the drag pointer aligned when its scrollable canvas moves."""
+        if self._drag_mode is None:
+            return
+        self._drag_current_x += delta_x
         self.update()
 
     def _x_to_time(self, x: float) -> float:
@@ -641,6 +650,7 @@ class TimelineCanvas(QWidget):
         x = event.position().x()
         if self._drag_mode is not None:
             self._drag_current_x = x
+            self.drag_position_changed.emit(x)
             reorder_preview = self._drag_reorder_preview()
             if reorder_preview is not None and not reorder_preview[1]:
                 self.setToolTip(
@@ -707,6 +717,7 @@ class TimelineCanvas(QWidget):
         delta_seconds = (release_x - self._drag_start_x) / self._scale
         self._drag_mode = None
         self._drag_item_id = None
+        self.drag_finished.emit()
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
         if mode == "move" and reorder_preview is not None and not reorder_preview[1]:
