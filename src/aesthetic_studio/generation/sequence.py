@@ -421,6 +421,7 @@ def generate_sequence(
             asset = _choose_asset(
                 images, recent_ids, usage_counts, rng,
                 settings.no_repeat_window, settings.max_asset_reuses,
+                previous_asset, settings.visual_coherence_weight,
             )
             if audio_analysis is not None:
                 segment_duration = segment_duration_target
