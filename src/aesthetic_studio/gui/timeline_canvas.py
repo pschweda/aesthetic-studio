@@ -320,8 +320,11 @@ class TimelineCanvas(QWidget):
         """Find the topmost timed overlay under a canvas point."""
         if self.timeline is None:
             return None
+        lanes = self._text_overlay_lanes()
         for overlay in reversed(self.timeline.text_overlays):
-            geometry = self.text_overlay_geometry(overlay.overlay_id)
+            geometry = self.text_overlay_geometry(
+                overlay.overlay_id, lane=lanes.get(overlay.overlay_id, 0)
+            )
             if geometry is None:
                 continue
             left, top, width, height = geometry
@@ -329,7 +332,7 @@ class TimelineCanvas(QWidget):
                 return overlay
         return None
 
-    def text_overlay_geometry(self, overlay_id: str):
+    def text_overlay_geometry(self, overlay_id: str, lane: int | None = None):
         """Return the painted rectangle for a timed text overlay, if present."""
         if self.timeline is None:
             return None
@@ -349,7 +352,8 @@ class TimelineCanvas(QWidget):
         )
         if right <= left:
             return None
-        lane = self._text_overlay_lanes().get(overlay_id, 0)
+        if lane is None:
+            lane = self._text_overlay_lanes().get(overlay_id, 0)
         top = self.TEXT_TOP + lane * (self.TEXT_HEIGHT + self.TEXT_LANE_GAP) + 3
         return left, top, max(3, right - left), self.TEXT_HEIGHT - 6
 
@@ -371,8 +375,11 @@ class TimelineCanvas(QWidget):
             4,
             4,
         )
+        lanes = self._text_overlay_lanes()
         for overlay in timeline.text_overlays:
-            geometry = self.text_overlay_geometry(overlay.overlay_id)
+            geometry = self.text_overlay_geometry(
+                overlay.overlay_id, lane=lanes.get(overlay.overlay_id, 0)
+            )
             if geometry is None:
                 continue
             left, top, block_width, block_height = geometry
