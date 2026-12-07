@@ -136,6 +136,18 @@ def test_generate_command_uses_music_duration_and_attaches_soundtrack(
             str(library_path),
             "--output",
             str(output_path),
+            "--color-brightness",
+            "0.1",
+            "--color-contrast",
+            "1.2",
+            "--color-saturation",
+            "0.8",
+            "--color-gamma",
+            "1.1",
+            "--blur",
+            "2.5",
+            "--grain",
+            "24",
             "--json",
         ]
     )
@@ -149,6 +161,13 @@ def test_generate_command_uses_music_duration_and_attaches_soundtrack(
     assert len(timeline.audio_tracks) == 1
     assert timeline.audio_tracks[0].source_path == music.path
     assert timeline.duration_seconds == 12.5
+    assert timeline.color_brightness == pytest.approx(0.1)
+    assert timeline.color_contrast == pytest.approx(1.2)
+    assert timeline.color_saturation == pytest.approx(0.8)
+    assert timeline.color_gamma == pytest.approx(1.1)
+    assert timeline.blur_sigma == pytest.approx(2.5)
+    assert timeline.grain_strength == pytest.approx(24)
+    assert summary["grain_strength"] == pytest.approx(24)
 
 
 def test_generate_command_can_trim_music_with_explicit_duration(
