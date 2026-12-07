@@ -199,6 +199,12 @@ def test_generation_panel_creates_and_saves_timeline(
     panel.image_max.setValue(2)
     panel.visual_fade_in.setValue(0.2)
     panel.visual_fade_out.setValue(0.3)
+    panel.color_brightness.setValue(0.1)
+    panel.color_contrast.setValue(1.2)
+    panel.color_saturation.setValue(0.8)
+    panel.color_gamma.setValue(1.1)
+    panel.blur_sigma.setValue(2.5)
+    panel.grain_strength.setValue(24)
     panel.output_path.setText(str(output_path))
 
     panel.generate()
@@ -208,6 +214,12 @@ def test_generation_panel_creates_and_saves_timeline(
     assert len(generated.items) == 2
     assert all(item.fade_in_seconds == 0.2 for item in generated.items)
     assert all(item.fade_out_seconds == 0.3 for item in generated.items)
+    assert generated.color_brightness == pytest.approx(0.1)
+    assert generated.color_contrast == pytest.approx(1.2)
+    assert generated.color_saturation == pytest.approx(0.8)
+    assert generated.color_gamma == pytest.approx(1.1)
+    assert generated.blur_sigma == pytest.approx(2.5)
+    assert generated.grain_strength == pytest.approx(24)
     assert generated.audio_tracks == []
     assert generated.lyrics is not None
     assert generated.lyrics.lines[0].text == "A simple lyric line"
