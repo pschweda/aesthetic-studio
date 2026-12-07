@@ -215,6 +215,32 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Sync minimum gap (s)", self.sync_min_gap)
         self._set_sync_controls_enabled(False)
 
+        self.output_layout = QComboBox(self)
+        self.output_layout.setObjectName("generationOutputLayout")
+        for label, width, height in (
+            ("Landscape 16:9 (1920 × 1080)", 1920, 1080),
+            ("Portrait 9:16 (1080 × 1920)", 1080, 1920),
+            ("Square 1:1 (1080 × 1080)", 1080, 1080),
+            ("Classic 4:3 (1440 × 1080)", 1440, 1080),
+            ("Classic portrait 3:4 (1080 × 1440)", 1080, 1440),
+            ("Custom", 0, 0),
+        ):
+            self.output_layout.addItem(label, (width, height))
+        form.addRow("Video layout", self.output_layout)
+        self.output_width = self._integer_spin(1920, 16, 7680)
+        self.output_width.setObjectName("generationOutputWidth")
+        self.output_height = self._integer_spin(1080, 16, 7680)
+        self.output_height.setObjectName("generationOutputHeight")
+        resolution_row = QHBoxLayout()
+        resolution_row.addWidget(QLabel("Width", self))
+        resolution_row.addWidget(self.output_width)
+        resolution_row.addWidget(QLabel("Height", self))
+        resolution_row.addWidget(self.output_height)
+        form.addRow("Custom resolution (px)", resolution_row)
+        self.output_layout.currentIndexChanged.connect(self._apply_output_layout_preset)
+        self.output_width.valueChanged.connect(self._sync_output_layout_preset)
+        self.output_height.valueChanged.connect(self._sync_output_layout_preset)
+
         self.video_ratio = self._double_spin(50, 0, 100, 5, 0)
         self.video_ratio.setSuffix("%")
         form.addRow("Video share", self.video_ratio)
@@ -380,6 +406,29 @@ class GenerationSettingsPanel(QWidget):
             values.append((category.strip(), weight))
         return tuple(values)
 
+    def _apply_output_layout_preset(self, index: int) -> None:
+        """Apply a standard output size, leaving dimensions editable for custom layouts."""
+        dimensions = self.output_layout.itemData(index)
+        if not dimensions or not all(dimensions):
+            return
+        self.output_width.blockSignals(True)
+        self.output_height.blockSignals(True)
+        self.output_width.setValue(dimensions[0])
+        self.output_height.setValue(dimensions[1])
+        self.output_width.blockSignals(False)
+        self.output_height.blockSignals(False)
+
+    def _sync_output_layout_preset(self, _value: int) -> None:
+        """Select Custom whenever dimensions no longer match a named preset."""
+        dimensions = (self.output_width.value(), self.output_height.value())
+        matching = self.output_layout.findData(dimensions)
+        custom = self.output_layout.findText("Custom")
+        target = matching if matching >= 0 else custom
+        if target >= 0 and self.output_layout.currentIndex() != target:
+            self.output_layout.blockSignals(True)
+            self.output_layout.setCurrentIndex(target)
+            self.output_layout.blockSignals(False)
+
     def _current_profile(self, name: str) -> GenerationProfile:
         """Build a reusable profile from the current generation controls."""
         settings = SequenceSettings(
@@ -393,6 +442,8 @@ class GenerationSettingsPanel(QWidget):
             no_repeat_window=self.no_repeat.value(),
             max_asset_reuses=self.max_reuses.value() or None,
             seed=self.seed.value(),
+            width=self.output_width.value(),
+            height=self.output_height.value(),
             fit_mode=self.fit_mode.currentText(),
             image_motion=self.motion.currentText(),
             transition_duration_seconds=self.transition_duration.value(),
@@ -479,6 +530,8 @@ class GenerationSettingsPanel(QWidget):
             (self.no_repeat, settings.no_repeat_window),
             (self.max_reuses, settings.max_asset_reuses or 0),
             (self.seed, settings.seed),
+            (self.output_width, settings.width),
+            (self.output_height, settings.height),
             (self.sync_interval, settings.sync_interval_seconds),
             (self.sync_tolerance, settings.sync_tolerance_seconds),
             (self.sync_min_gap, settings.sync_min_gap_seconds),
