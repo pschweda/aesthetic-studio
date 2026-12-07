@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
@@ -96,6 +97,7 @@ class MainWindow(QMainWindow):
             library_path=self.media_browser.library_path,
             parent=self.tabs,
         )
+        self.audio_sync_panel = AudioSyncEventEditorPanel(parent=self.tabs)
         self.timeline_panel = TimelineEditorPanel(parent=self.tabs)
         self.text_panel = TextOverlayEditorPanel(
             parent=self.tabs,
@@ -116,6 +118,7 @@ class MainWindow(QMainWindow):
         self.lyrics_panel.timeline_changed.connect(self._on_timeline_changed)
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
+        self.tabs.addTab(self.audio_sync_panel, "Audio sync")
         self.tabs.addTab(self.timeline_panel, "Timeline")
         self.tabs.addTab(self.text_panel, "Text")
         self.tabs.addTab(self.lyrics_panel, "Lyrics")
@@ -270,6 +273,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
             self.generation_panel.wait_for_analysis()
+            self.audio_sync_panel.wait_for_analysis()
             self.lyrics_panel.wait_for_alignment()
             self.render_panel.wait_for_render()
             self.timeline_panel.wait_for_waveform()
