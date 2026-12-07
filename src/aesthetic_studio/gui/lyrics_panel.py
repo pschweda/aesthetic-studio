@@ -423,6 +423,23 @@ class LyricsEditorPanel(QWidget):
         )
         return True
 
+    def select_word(self, word_id: str) -> bool:
+        """Select a lyric word by its stable ID, returning whether it was found."""
+        document = self.timeline.lyrics if self.timeline is not None else None
+        if document is None:
+            return False
+        for line_index, line in enumerate(document.lines):
+            for word_index, word in enumerate(line.words):
+                if word.word_id == word_id:
+                    try:
+                        row = self._word_rows.index((line_index, word_index))
+                    except ValueError:
+                        return False
+                    self.word_table.setCurrentCell(row, 0)
+                    self.word_table.scrollToItem(self.word_table.item(row, 0))
+                    return True
+        return False
+
     def _restore_word_selection(self, selected: tuple[int, int]) -> None:
         try:
             row = self._word_rows.index(selected)

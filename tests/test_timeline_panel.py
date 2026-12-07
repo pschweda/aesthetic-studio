@@ -387,3 +387,69 @@ def test_clicking_timeline_text_overlay_opens_and_selects_text_editor(
     assert window.text_panel.start.value() == 3.5
 
     window.close()
+
+
+
+def test_clicking_generated_lyric_overlay_opens_and_selects_lyrics_editor(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord
+
+    timeline = _timeline(tmp_path)
+    timeline.lyrics = LyricDocument(
+        lines=[
+            LyricLine(
+                text="Hello world",
+                words=[
+                    LyricWord(
+                        text="Hello",
+                        start_seconds=1.0,
+                        end_seconds=1.4,
+                        word_id="hello-word",
+                    ),
+                    LyricWord(
+                        text="world",
+                        start_seconds=1.5,
+                        end_seconds=2.0,
+                        word_id="world-word",
+                    ),
+                ],
+            )
+        ]
+    )
+    timeline.text_overlays = [
+        TextOverlay(
+            text="Hello",
+            start_seconds=1.0,
+            duration_seconds=0.4,
+            overlay_id="lyric-word-hello-word",
+        )
+    ]
+    window = MainWindow()
+    window.project = timeline
+    window._refresh_project_summary()
+    window.tabs.setCurrentWidget(window.timeline_panel)
+
+    canvas = window.timeline_panel.timeline_canvas
+    geometry = canvas.text_overlay_geometry("lyric-word-hello-word")
+    assert geometry is not None
+    x, y, width, height = geometry
+    QTest.mouseClick(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x + width // 2, y + height // 2),
+    )
+
+    assert window.tabs.currentWidget() is window.lyrics_panel
+    assert window.lyrics_panel._selected_word == (0, 0)
+    assert window.lyrics_panel.word_table.currentRow() == 0
+    assert window.lyrics_panel.word_table.item(0, 1).text() == "Hello"
+    assert window.lyrics_panel.word_start.text() == "1.000"
+    assert window.lyrics_panel.word_end.text() == "1.400"
+
+    window.close()
