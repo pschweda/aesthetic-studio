@@ -349,5 +349,7 @@ class TimelineCanvas(QWidget):
                 clip.item_id for clip in self.timeline.items if clip.item_id != item_id
             ]
             ordered_ids.insert(target_index, item_id)
-            self.clips_reorder_requested.emit(ordered_ids, item_id)
+            current_ids = [clip.item_id for clip in self.timeline.items]
+            if ordered_ids != current_ids:
+                self.clips_reorder_requested.emit(ordered_ids, item_id)
         event.accept()
