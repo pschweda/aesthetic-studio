@@ -40,6 +40,58 @@ def _make_library(tmp_path: Path) -> tuple[Path, Path]:
     return library_path, tmp_path / "thumbnails"
 
 
+def test_media_browser_combines_category_and_availability_filters(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    library = MediaLibrary.load(library_path)
+    nature_asset = next(
+        asset for asset in library.assets.values() if asset.category == "Nature"
+    )
+    nature_asset.enabled = False
+    library.save(library_path)
+
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    browser.category_filter_combo.setCurrentIndex(
+        browser.category_filter_combo.findData("Nature")
+    )
+    browser.availability_filter_combo.setCurrentIndex(
+        browser.availability_filter_combo.findData("disabled")
+    )
+
+    assert browser.asset_list.count() == 1
+    assert "night-sky.png" in browser.asset_list.item(0).text()
+
+    browser.availability_filter_combo.setCurrentIndex(
+        browser.availability_filter_combo.findData("enabled")
+    )
+    assert browser.asset_list.count() == 0
+    browser.close()
+
+
+def test_media_browser_searches_combined_asset_metadata(application, tmp_path: Path) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    library = MediaLibrary.load(library_path)
+    nature_asset = next(
+        asset for asset in library.assets.values() if asset.category == "Nature"
+    )
+    nature_asset.image_mode = "RGB"
+    library.save(library_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+
+    browser.search_input.setText("night-sky.png nature ambient 80 rgb")
+    assert browser.asset_list.count() == 1
+    assert "night-sky.png" in browser.asset_list.item(0).text()
+
+    browser.search_input.setText("night-sky.png 1920 h264")
+    assert browser.asset_list.count() == 0
+    browser.close()
+
+
 def test_media_browser_filters_by_filename_and_tag(application, tmp_path: Path) -> None:
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 

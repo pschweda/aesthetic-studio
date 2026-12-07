@@ -17,7 +17,10 @@ The application supports creating, opening and saving the existing versioned tim
 - By default it reads `.local/media-library.json` relative to the application's working directory.
 - Use **Choose library…** to select another media-library JSON file.
 - Use **Refresh** after scanning or updating the library.
-- Filter the view to all visual assets, images or videos.
+- Filter the view to all visual assets, images or videos, and narrow it by category or enabled/disabled status.
+- The category choices are derived from the loaded library and refreshed when the library is reloaded; the selected category is retained when it remains available.
+- Search across filenames, paths, categories, tags and stored technical metadata, including dimensions, duration, frame rate, codecs, format, audio properties and file size. Multiple search terms are combined with AND matching.
+- Combine media type, collection, category, availability and text search filters; the visible asset count reflects the combined result.
 - Cached JPEG previews are read from `.local/thumbnails`; missing thumbnails do not prevent an asset from appearing.
 - Each tile shows the source filename, media type, dimensions, duration, file size and enabled state.
 

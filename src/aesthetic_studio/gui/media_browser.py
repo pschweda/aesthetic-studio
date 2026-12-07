@@ -67,7 +67,9 @@ class MediaLibraryBrowser(QWidget):
         toolbar.addWidget(self.collection_combo)
 
         self.search_input = QLineEdit(self)
-        self.search_input.setPlaceholderText("Search filenames, categories and tags…")
+        self.search_input.setPlaceholderText(
+            "Search filename, path, tags, codec, format, dimensions, duration…"
+        )
         self.search_input.textChanged.connect(self._populate_assets)
         toolbar.addWidget(self.search_input, 1)
 
@@ -79,6 +81,25 @@ class MediaLibraryBrowser(QWidget):
         self.refresh_button.clicked.connect(self.reload_library)
         toolbar.addWidget(self.refresh_button)
         layout.addLayout(toolbar)
+
+        metadata_filters = QHBoxLayout()
+        metadata_filters.addWidget(QLabel("Category", self))
+        self.category_filter_combo = QComboBox(self)
+        self.category_filter_combo.addItem("All categories", "all")
+        self.category_filter_combo.currentIndexChanged.connect(self._populate_assets)
+        metadata_filters.addWidget(self.category_filter_combo)
+
+        metadata_filters.addWidget(QLabel("Availability", self))
+        self.availability_filter_combo = QComboBox(self)
+        self.availability_filter_combo.addItem("Any status", "all")
+        self.availability_filter_combo.addItem("Enabled only", "enabled")
+        self.availability_filter_combo.addItem("Disabled only", "disabled")
+        self.availability_filter_combo.currentIndexChanged.connect(
+            self._populate_assets
+        )
+        metadata_filters.addWidget(self.availability_filter_combo)
+        metadata_filters.addStretch(1)
+        layout.addLayout(metadata_filters)
 
         collection_layout = QHBoxLayout()
         self.create_collection_button = QPushButton("New collection", self)
@@ -194,6 +215,7 @@ class MediaLibraryBrowser(QWidget):
             self._assets = []
             self._collections = {}
             self._populate_collections()
+            self._populate_categories()
             self._populate_assets()
             self.status_label.setText(f"Could not load media library: {exc}")
             return
@@ -214,7 +236,24 @@ class MediaLibraryBrowser(QWidget):
         }
         self.library_label.setText(f"Library: {self.library_path}")
         self._populate_collections(previous_collection)
+        self._populate_categories()
         self._populate_assets()
+
+    def _populate_categories(self) -> None:
+        """Refresh category filter options while preserving the active choice."""
+        selected_category = self.category_filter_combo.currentData()
+        categories = sorted(
+            {asset.category for asset in self._assets},
+            key=str.casefold,
+        )
+        self.category_filter_combo.blockSignals(True)
+        self.category_filter_combo.clear()
+        self.category_filter_combo.addItem("All categories", "all")
+        for category in categories:
+            self.category_filter_combo.addItem(category, category)
+        index = self.category_filter_combo.findData(selected_category)
+        self.category_filter_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.category_filter_combo.blockSignals(False)
 
     def _populate_collections(self, selected_id: str | None = None) -> None:
         self.collection_combo.blockSignals(True)
@@ -231,7 +270,9 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.clear()
         selected_kind = self.filter_combo.currentData()
         selected_collection = self.collection_combo.currentData()
-        query = self.search_input.text().strip().casefold()
+        selected_category = self.category_filter_combo.currentData()
+        selected_availability = self.availability_filter_combo.currentData()
+        query_terms = self.search_input.text().casefold().split()
         collection_asset_ids: set[str] | None = None
         if selected_collection != "all":
             try:
@@ -249,11 +290,15 @@ class MediaLibraryBrowser(QWidget):
                 collection_asset_ids is None
                 or asset.asset_id in collection_asset_ids
             )
+            and (selected_category == "all" or asset.category == selected_category)
             and (
-                not query
-                or query in asset.filename.casefold()
-                or query in asset.category.casefold()
-                or any(query in tag.casefold() for tag in asset.tags)
+                selected_availability == "all"
+                or (selected_availability == "enabled" and asset.enabled)
+                or (selected_availability == "disabled" and not asset.enabled)
+            )
+            and all(
+                term in self._asset_search_text(asset)
+                for term in query_terms
             )
         ]
 
@@ -272,6 +317,33 @@ class MediaLibraryBrowser(QWidget):
             f"{len(visible_assets)} of {len(self._assets)} visual asset(s)"
         )
         self._update_collection_controls()
+
+    @staticmethod
+    def _asset_search_text(asset: MediaAsset) -> str:
+        """Return normalized searchable text from the asset's stored metadata."""
+        values = [
+            asset.filename,
+            asset.path,
+            asset.kind.value,
+            asset.category,
+            *asset.tags,
+            asset.video_codec or "",
+            asset.audio_codec or "",
+            asset.format_name or "",
+            asset.image_mode or "",
+            str(asset.width or ""),
+            str(asset.height or ""),
+            f"{asset.width or ''}x{asset.height or ''}",
+            str(asset.frame_rate or ""),
+            str(asset.duration_seconds or ""),
+            str(asset.file_size_bytes),
+            str(asset.audio_sample_rate or ""),
+            str(asset.audio_channels or ""),
+            "audio" if asset.has_audio else "no-audio",
+            "enabled" if asset.enabled else "disabled",
+            str(asset.selection_weight),
+        ]
+        return " ".join(values).casefold()
 
     @staticmethod
     def _asset_label(asset: MediaAsset) -> str:
