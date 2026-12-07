@@ -263,6 +263,8 @@ class TimelineEditorPanel(QWidget):
     def wait_for_waveform(self) -> None:
         """Wait for active waveform decoders before the window is destroyed."""
         for worker in list(self._waveform_threads):
+            worker.cancel()
+        for worker in list(self._waveform_threads):
             worker.wait(5000)
 
     def _populate(self) -> None:
