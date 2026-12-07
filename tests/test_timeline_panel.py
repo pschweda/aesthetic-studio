@@ -7,7 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.project.models import (
+    TextOverlay,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 widgets = pytest.importorskip("PySide6.QtWidgets")
@@ -47,6 +52,76 @@ def _timeline(tmp_path: Path) -> Timeline:
             ),
         ],
     )
+
+
+def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text=f"Lyric word {index}",
+            start_seconds=1.0,
+            duration_seconds=0.25,
+            overlay_id=f"word-{index}",
+        )
+        for index in range(12)
+    ]
+    panel = TimelineEditorPanel()
+    panel.resize(900, 420)
+    panel.set_timeline(timeline)
+    panel.show()
+    application.processEvents()
+
+    canvas = panel.timeline_canvas
+    vertical = panel.timeline_scroll.verticalScrollBar()
+    assert canvas._text_lane_count() == 12
+    assert vertical.maximum() > 0
+
+    assert panel.focus_text_overlay("word-0")
+    application.processEvents()
+    first_geometry = canvas.text_overlay_geometry("word-0")
+    assert first_geometry is not None
+    first_viewport_top = vertical.value()
+    first_viewport_bottom = (
+        first_viewport_top + panel.timeline_scroll.viewport().height()
+    )
+    assert first_geometry[1] >= first_viewport_top
+    assert first_geometry[1] + first_geometry[3] <= first_viewport_bottom
+
+    vertical.setValue(0)
+    last_geometry = canvas.text_overlay_geometry("word-11")
+    assert last_geometry is not None
+    assert (
+        last_geometry[1] + last_geometry[3]
+        > panel.timeline_scroll.viewport().height()
+    )
+    assert panel.focus_text_overlay("word-11")
+    application.processEvents()
+
+    viewport_top = vertical.value()
+    viewport_bottom = viewport_top + panel.timeline_scroll.viewport().height()
+    assert last_geometry[1] >= viewport_top
+    assert last_geometry[1] + last_geometry[3] <= viewport_bottom
+    assert vertical.value() > 0
+
+    audio_top = canvas.AUDIO_TOP
+    vertical.setValue(vertical.maximum())
+    application.processEvents()
+    audio_viewport_top = audio_top - vertical.value()
+    assert audio_viewport_top < panel.timeline_scroll.viewport().height()
+    assert audio_viewport_top + canvas.AUDIO_HEIGHT > 0
+
+    panel.close()
+
+
+def test_text_lane_labels_are_one_based_and_stable() -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    assert TimelineCanvas._text_lane_label(0) == "L1"
+    assert TimelineCanvas._text_lane_label(8) == "L9"
 
 
 def test_timeline_panel_displays_ordered_items_and_ripples_duration(
