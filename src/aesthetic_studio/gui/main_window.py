@@ -23,6 +23,7 @@ from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
 from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
+from aesthetic_studio.text.lyric_overlays import GENERATED_LYRIC_OVERLAY_PREFIX
 
 
 class MainWindow(QMainWindow):
@@ -132,7 +133,12 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Ready")
 
     def _select_text_overlay_from_timeline(self, overlay_id: str) -> None:
-        """Open the Text tab and select the overlay clicked on the timeline."""
+        """Open the editor that owns the clicked timeline text or lyric overlay."""
+        if overlay_id.startswith(GENERATED_LYRIC_OVERLAY_PREFIX):
+            word_id = overlay_id.removeprefix(GENERATED_LYRIC_OVERLAY_PREFIX)
+            if self.lyrics_panel.select_word(word_id):
+                self.tabs.setCurrentWidget(self.lyrics_panel)
+                return
         if self.text_panel.select_overlay(overlay_id):
             self.tabs.setCurrentWidget(self.text_panel)
 
