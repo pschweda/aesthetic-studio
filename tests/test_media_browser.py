@@ -128,8 +128,9 @@ def test_collection_filter_and_membership_actions(application, tmp_path: Path, m
 
 
 def test_collection_management_actions_persist(application, tmp_path: Path, monkeypatch) -> None:
-    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
     from PySide6.QtWidgets import QInputDialog
+
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 
     library_path, thumbnails = _make_library(tmp_path)
     browser = MediaLibraryBrowser(library_path, thumbnails)
