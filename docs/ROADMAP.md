@@ -243,6 +243,10 @@ Implemented on `feat/gui-timeline-zoom-playhead-preview-sync`: adds zoom in/out 
 
 Implemented on `feat/gui-timeline-text-overlay-track`: displays timed text overlays, including generated lyric-word overlays, as purple blocks on a dedicated track between visual clips and the soundtrack waveform. The track is read-only; existing Text and Lyrics tabs remain the editing surfaces. No project schema change.
 
+### M5.11 — Timeline-to-text editor selection
+
+Implemented on `feat/gui-select-text-from-timeline`: clicking a timed text or lyric overlay block seeks the preview to that time, opens the Text tab and selects the corresponding overlay in the editor. Overlay timing remains editable through the existing Text and Lyrics workflows; no project schema change.
+
 ### M5.6 — GUI clip lock controls
 
 Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock/Unlock control to the Timeline tab. Lock state is reflected in the clip table, emitted as an updated project, and persisted through the existing timeline format. The existing selected-range regeneration engine already treats locked clips as fixed anchors.
