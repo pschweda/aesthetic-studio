@@ -879,3 +879,35 @@ def test_timeline_canvas_does_not_start_resize_at_locked_boundary(
         pos=QPoint(x, top + height // 2),
     )
     canvas.close()
+
+
+
+@pytest.mark.parametrize(
+    ("edge", "locked_index"),
+    [("left", 0), ("right", 2)],
+)
+def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
+    application, tmp_path: Path, edge: str, locked_index: int
+) -> None:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = _timeline(tmp_path)
+    timeline.items[locked_index].locked = True
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    canvas.show()
+    geometry = canvas.clip_geometry("second")
+    assert geometry is not None
+    left, top, width, height = geometry
+    x = left + 1 if edge == "left" else left + width - 1
+
+    QTest.mouseMove(canvas, QPoint(x, top + height // 2))
+
+    assert canvas.cursor().shape() == Qt.CursorShape.ForbiddenCursor
+    assert "resize is unavailable" in canvas.toolTip().lower()
+
+    canvas.close()
