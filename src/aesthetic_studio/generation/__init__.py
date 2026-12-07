@@ -6,6 +6,11 @@ from aesthetic_studio.generation.image_motion_sync import (
     ImageMotionPoint,
     map_emphasis_to_image_motion,
 )
+from aesthetic_studio.generation.profiles import (
+    GenerationProfile,
+    GenerationProfileError,
+    GenerationProfileStore,
+)
 from aesthetic_studio.generation.range import RangeRegenerationError, regenerate_selected_range
 from aesthetic_studio.generation.sequence import (
     SequenceGenerationError,
@@ -25,6 +30,9 @@ from aesthetic_studio.generation.visual_emphasis import (
 )
 
 __all__ = [
+    "GenerationProfile",
+    "GenerationProfileError",
+    "GenerationProfileStore",
     "ImageMotionCurve",
     "ImageMotionPlanningError",
     "ImageMotionPoint",
