@@ -1102,3 +1102,80 @@ def test_render_panel_disables_preview_without_visual_items(application) -> None
     assert "Add visual clips" in panel.status_label.text()
 
     panel.close()
+
+
+
+def test_timeline_panel_loads_and_caches_soundtrack_waveform(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio import energy
+    from aesthetic_studio.gui.waveform import WaveformData
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    soundtrack = tmp_path / "soundtrack.wav"
+    soundtrack.write_bytes(b"audio")
+    waveform = WaveformData(
+        peaks=(0.1, 0.4, 0.8, 0.2),
+        duration_seconds=2.0,
+        samples_per_second=2.0,
+    )
+    calls = []
+
+    def fake_decode(path, **kwargs):
+        calls.append(path)
+        return waveform
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.waveform.decode_waveform", fake_decode
+    )
+    panel = TimelineEditorPanel()
+    timeline = Timeline(
+        name="Waveform project",
+        items=[
+            TimelineItem(
+                source_path=str(tmp_path / "visual.png"),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=4,
+            )
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path=str(soundtrack),
+                start_seconds=1,
+                source_in_seconds=0.5,
+                duration_seconds=2,
+            )
+        ],
+    )
+
+    panel.set_timeline(timeline)
+    deadline = time.monotonic() + 2
+    while "waveform ready" not in panel.waveform_status.text() and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.01)
+
+    assert "waveform ready" in panel.waveform_status.text()
+    assert panel.waveform._data is waveform
+    assert panel.waveform._start_seconds == 1
+    assert panel.waveform._source_in_seconds == 0.5
+    assert panel.waveform._duration_seconds == 2
+    assert calls == [str(soundtrack)]
+
+    panel.set_timeline(timeline)
+    assert panel.waveform._data is waveform
+    assert calls == [str(soundtrack)]
+
+    panel.close()
+
+
+def test_timeline_panel_explains_when_no_soundtrack_is_assigned(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.set_timeline(Timeline(name="No soundtrack"))
+
+    assert "No soundtrack" in panel.waveform_status.text()
+    assert panel.waveform._data is None
+
+    panel.close()
