@@ -2,6 +2,7 @@
 
 from aesthetic_studio.rendering.ffmpeg import (
     FFmpegCommand,
+    FFmpegRenderCancelled,
     FFmpegRenderError,
     FFmpegRenderResult,
     build_ffmpeg_command,
@@ -10,6 +11,7 @@ from aesthetic_studio.rendering.ffmpeg import (
 
 __all__ = [
     "FFmpegCommand",
+    "FFmpegRenderCancelled",
     "FFmpegRenderError",
     "FFmpegRenderResult",
     "build_ffmpeg_command",
