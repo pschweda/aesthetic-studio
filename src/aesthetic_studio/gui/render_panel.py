@@ -30,39 +30,28 @@ from aesthetic_studio.audio import (
 )
 from aesthetic_studio.generation import (
     ImageMotionCurve,
+    VisualEffectCurve,
     map_emphasis_to_image_motion,
+    map_emphasis_to_visual_effects,
     plan_visual_emphasis,
 )
 from aesthetic_studio.project.models import Timeline, TimelineItemKind
 from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
 
 
-def build_audio_reactive_curves(
+def _build_audio_emphasis_plan(
     timeline: Timeline,
     *,
-    strength: float = 1.0,
-    sensitivity: float = 1.0,
-    sync_mode: str = "energy",
-) -> dict[str, ImageMotionCurve]:
-    """Analyze the soundtrack and build complete curves for moving image clips."""
-    if not math.isfinite(strength) or not 0 <= strength <= 2:
-        raise ValueError("Audio-reactive motion strength must be between 0 and 2.")
-    if not math.isfinite(sensitivity) or not 0.25 <= sensitivity <= 3:
-        raise ValueError("Audio-reactive motion sensitivity must be between 0.25 and 3.")
+    sync_mode: str,
+    emphasis_plan=None,
+):
+    """Return one reusable emphasis plan, decoding the soundtrack only when needed."""
     if sync_mode not in {"energy", "combined", "events"}:
         raise ValueError("sync_mode must be 'energy', 'combined' or 'events'.")
-
-    moving_items = {
-        item.item_id: item
-        for item in timeline.items
-        if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static"
-    }
-    if not moving_items:
-        raise ValueError(
-            "Audio-reactive motion requires at least one image clip with zoom or pan motion."
-        )
     if len(timeline.audio_tracks) != 1:
-        raise ValueError("Audio-reactive motion requires exactly one soundtrack.")
+        raise ValueError("Audio-reactive rendering requires exactly one soundtrack.")
+    if emphasis_plan is not None:
+        return emphasis_plan
 
     soundtrack_path = timeline.audio_tracks[0].source_path
     events = ()
@@ -79,12 +68,56 @@ def build_audio_reactive_curves(
         )
     else:
         envelope = analyze_audio_energy(soundtrack_path)
-    emphasis = plan_visual_emphasis(
+    return plan_visual_emphasis(
         envelope,
         events,
         event_types=event_types,
         energy_weight=energy_weight,
         event_weight=event_weight,
+    )
+
+
+def _scale_curve(curve, *, strength: float, sensitivity: float):
+    """Apply shared strength and sensitivity controls to a normalized curve."""
+    points = tuple(
+        type(point)(
+            time_seconds=point.time_seconds,
+            intensity=min(1.0, strength * point.intensity ** (1.0 / sensitivity)),
+        )
+        for point in curve.points
+    )
+    return type(curve)(
+        item_id=curve.item_id,
+        duration_seconds=curve.duration_seconds,
+        points=points,
+    )
+
+
+def build_audio_reactive_curves(
+    timeline: Timeline,
+    *,
+    strength: float = 1.0,
+    sensitivity: float = 1.0,
+    sync_mode: str = "energy",
+    emphasis_plan=None,
+) -> dict[str, ImageMotionCurve]:
+    """Build complete soundtrack-driven curves for moving image clips."""
+    if not math.isfinite(strength) or not 0 <= strength <= 2:
+        raise ValueError("Audio-reactive motion strength must be between 0 and 2.")
+    if not math.isfinite(sensitivity) or not 0.25 <= sensitivity <= 3:
+        raise ValueError("Audio-reactive motion sensitivity must be between 0.25 and 3.")
+
+    moving_items = {
+        item.item_id: item
+        for item in timeline.items
+        if item.kind is TimelineItemKind.IMAGE and item.image_motion != "static"
+    }
+    if not moving_items:
+        raise ValueError(
+            "Audio-reactive motion requires at least one image clip with zoom or pan motion."
+        )
+    emphasis = _build_audio_emphasis_plan(
+        timeline, sync_mode=sync_mode, emphasis_plan=emphasis_plan
     )
     mapped_curves = map_emphasis_to_image_motion(timeline, emphasis)
     curves: dict[str, ImageMotionCurve] = {}
@@ -92,32 +125,48 @@ def build_audio_reactive_curves(
         item = moving_items.get(curve.item_id)
         if item is None:
             continue
-        if not math.isclose(
-            curve.duration_seconds, item.duration_seconds, abs_tol=1e-6
-        ):
+        if not math.isclose(curve.duration_seconds, item.duration_seconds, abs_tol=1e-6):
             continue
         if (
             not math.isclose(curve.points[0].time_seconds, 0.0, abs_tol=1e-6)
-            or not math.isclose(
-                curve.points[-1].time_seconds, item.duration_seconds, abs_tol=1e-6
-            )
+            or not math.isclose(curve.points[-1].time_seconds, item.duration_seconds, abs_tol=1e-6)
         ):
             continue
-        adjusted_points = tuple(
-            type(point)(
-                time_seconds=point.time_seconds,
-                intensity=min(1.0, strength * point.intensity ** (1.0 / sensitivity)),
-            )
-            for point in curve.points
-        )
-        curves[curve.item_id] = type(curve)(
-            item_id=curve.item_id,
-            duration_seconds=curve.duration_seconds,
-            points=adjusted_points,
+        curves[curve.item_id] = _scale_curve(
+            curve, strength=strength, sensitivity=sensitivity
         )
     if not curves:
         raise ValueError(
             "No moving image clip is fully covered by the soundtrack. "
+            "Check the soundtrack start, source in-point and clip timing."
+        )
+    return curves
+
+
+def build_audio_reactive_effect_curves(
+    timeline: Timeline,
+    *,
+    strength: float = 1.0,
+    sensitivity: float = 1.0,
+    sync_mode: str = "energy",
+    emphasis_plan=None,
+) -> dict[str, VisualEffectCurve]:
+    """Build soundtrack-driven brightness/saturation curves for covered visual clips."""
+    if not math.isfinite(strength) or not 0 <= strength <= 2:
+        raise ValueError("Audio-reactive effect strength must be between 0 and 2.")
+    if not math.isfinite(sensitivity) or not 0.25 <= sensitivity <= 3:
+        raise ValueError("Audio-reactive effect sensitivity must be between 0.25 and 3.")
+    emphasis = _build_audio_emphasis_plan(
+        timeline, sync_mode=sync_mode, emphasis_plan=emphasis_plan
+    )
+    mapped_curves = map_emphasis_to_visual_effects(timeline, emphasis)
+    curves = {
+        curve.item_id: _scale_curve(curve, strength=strength, sensitivity=sensitivity)
+        for curve in mapped_curves
+    }
+    if not curves:
+        raise ValueError(
+            "No visual clip is fully covered by the soundtrack. "
             "Check the soundtrack start, source in-point and clip timing."
         )
     return curves
@@ -139,6 +188,7 @@ class RenderThread(QThread):
         overwrite: bool,
         timeout_seconds: float | None,
         audio_reactive: bool = False,
+        color_reactive: bool = False,
         motion_strength: float = 1.0,
         motion_sensitivity: float = 1.0,
         motion_sync_mode: str = "energy",
@@ -150,23 +200,41 @@ class RenderThread(QThread):
         self.overwrite = overwrite
         self.timeout_seconds = timeout_seconds
         self.audio_reactive = audio_reactive
+        self.color_reactive = color_reactive
         self.motion_strength = motion_strength
         self.motion_sensitivity = motion_sensitivity
         self.motion_sync_mode = motion_sync_mode
         self.motion_curve_count = 0
+        self.effect_curve_count = 0
 
     def run(self) -> None:
         try:
             motion_curves = None
+            effect_curves = None
+            emphasis = None
+            if self.audio_reactive or self.color_reactive:
+                self.status_changed.emit("Analyzing soundtrack for visual effects…")
+                emphasis = _build_audio_emphasis_plan(
+                    self.timeline, sync_mode=self.motion_sync_mode
+                )
             if self.audio_reactive:
-                self.status_changed.emit("Analyzing soundtrack for image motion…")
                 motion_curves = build_audio_reactive_curves(
                     self.timeline,
                     strength=self.motion_strength,
                     sensitivity=self.motion_sensitivity,
                     sync_mode=self.motion_sync_mode,
+                    emphasis_plan=emphasis,
                 )
                 self.motion_curve_count = len(motion_curves)
+            if self.color_reactive:
+                effect_curves = build_audio_reactive_effect_curves(
+                    self.timeline,
+                    strength=self.motion_strength,
+                    sensitivity=self.motion_sensitivity,
+                    sync_mode=self.motion_sync_mode,
+                    emphasis_plan=emphasis,
+                )
+                self.effect_curve_count = len(effect_curves)
             self.status_changed.emit("Rendering MP4… This may take a while.")
             render_options = {
                 "overwrite": self.overwrite,
@@ -174,6 +242,8 @@ class RenderThread(QThread):
             }
             if motion_curves is not None:
                 render_options["image_motion_curves"] = motion_curves
+            if effect_curves is not None:
+                render_options["visual_effect_curves"] = effect_curves
             result = render_timeline(
                 self.timeline,
                 self.output_path,
@@ -222,13 +292,19 @@ class RenderSettingsPanel(QWidget):
         self.audio_reactive.toggled.connect(self._update_audio_reactive_controls)
         form.addRow("Audio-reactive motion", self.audio_reactive)
 
+        self.color_reactive = QCheckBox(
+            "Modulate brightness and saturation across image and video clips", self
+        )
+        self.color_reactive.toggled.connect(self._update_audio_reactive_controls)
+        form.addRow("Audio-reactive color", self.color_reactive)
+
         self.motion_strength = QSpinBox(self)
         self.motion_strength.setRange(0, 200)
         self.motion_strength.setValue(100)
         self.motion_strength.setSingleStep(5)
         self.motion_strength.setSuffix(" %")
         self.motion_strength.setEnabled(False)
-        form.addRow("Motion strength", self.motion_strength)
+        form.addRow("Response strength", self.motion_strength)
 
         self.motion_sensitivity = QDoubleSpinBox(self)
         self.motion_sensitivity.setRange(0.25, 3.0)
@@ -237,7 +313,7 @@ class RenderSettingsPanel(QWidget):
         self.motion_sensitivity.setDecimals(2)
         self.motion_sensitivity.setSuffix("×")
         self.motion_sensitivity.setEnabled(False)
-        form.addRow("Motion sensitivity", self.motion_sensitivity)
+        form.addRow("Response sensitivity", self.motion_sensitivity)
 
         self.motion_sync_mode = QComboBox(self)
         self.motion_sync_mode.addItem("Energy only", "energy")
@@ -283,14 +359,22 @@ class RenderSettingsPanel(QWidget):
         self.project_path = Path(path) if path is not None else None
         has_single_soundtrack = len(timeline.audio_tracks) == 1
         self.audio_reactive.setEnabled(has_single_soundtrack)
+        self.color_reactive.setEnabled(has_single_soundtrack)
         if not has_single_soundtrack:
             self.audio_reactive.setChecked(False)
+            self.color_reactive.setChecked(False)
             self.audio_reactive.setToolTip(
                 "Add exactly one soundtrack to enable audio-reactive image motion."
             )
+            self.color_reactive.setToolTip(
+                "Add exactly one soundtrack to enable audio-reactive color effects."
+            )
         else:
             self.audio_reactive.setToolTip(
-                "Analyze relative soundtrack energy and modulate moving still-image clips."
+                "Drive moving still-image zoom and pan with the soundtrack."
+            )
+            self.color_reactive.setToolTip(
+                "Drive brightness and saturation on fully soundtrack-covered image and video clips."
             )
         self.project_label.setText(
             f"{timeline.name}: {len(timeline.items)} visual item(s), "
@@ -305,7 +389,8 @@ class RenderSettingsPanel(QWidget):
                 stem = stem or "untitled-project"
             self.output_path.setText(f".local/renders/{stem}.mp4")
 
-    def _update_audio_reactive_controls(self, enabled: bool) -> None:
+    def _update_audio_reactive_controls(self, _enabled: bool) -> None:
+        enabled = self.audio_reactive.isChecked() or self.color_reactive.isChecked()
         self.motion_strength.setEnabled(enabled)
         self.motion_sensitivity.setEnabled(enabled)
         self.motion_sync_mode.setEnabled(enabled)
@@ -341,9 +426,10 @@ class RenderSettingsPanel(QWidget):
         self.render_button.setEnabled(False)
         self.progress.show()
         audio_reactive = self.audio_reactive.isChecked()
+        color_reactive = self.color_reactive.isChecked()
         self.status_label.setText(
             "Preparing audio-reactive render…"
-            if audio_reactive
+            if audio_reactive or color_reactive
             else "Rendering MP4… This may take a while."
         )
         self._thread = RenderThread(
@@ -352,6 +438,7 @@ class RenderSettingsPanel(QWidget):
             overwrite=self.overwrite.isChecked(),
             timeout_seconds=timeout,
             audio_reactive=audio_reactive,
+            color_reactive=color_reactive,
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
@@ -372,13 +459,14 @@ class RenderSettingsPanel(QWidget):
             return
         size_mib = result.file_size_bytes / (1024 * 1024)
         soundtrack = "with soundtrack" if result.has_audio else "without soundtrack"
-        motion_note = (
-            f" · audio-reactive motion on {thread.motion_curve_count} image clip(s)"
-            if thread is not None and thread.motion_curve_count
-            else ""
-        )
+        effect_notes = []
+        if thread is not None and thread.motion_curve_count:
+            effect_notes.append(f"motion on {thread.motion_curve_count} image clip(s)")
+        if thread is not None and thread.effect_curve_count:
+            effect_notes.append(f"color effects on {thread.effect_curve_count} visual clip(s)")
+        effect_note = f" · audio-reactive {', '.join(effect_notes)}" if effect_notes else ""
         self.status_label.setText(
-            f"Render complete: {result.output_path}{motion_note}\n"
+            f"Render complete: {result.output_path}{effect_note}\n"
             f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
             f"{size_mib:.1f} MiB · {soundtrack}"
         )
