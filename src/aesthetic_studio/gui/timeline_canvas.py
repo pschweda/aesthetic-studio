@@ -106,6 +106,11 @@ class TimelineCanvas(QWidget):
     def _text_lane_count(self) -> int:
         return max(self._text_overlay_lanes().values(), default=0) + 1
 
+    @staticmethod
+    def _text_lane_label(lane: int) -> str:
+        """Return the one-based visual label for a packed text lane."""
+        return f"L{lane + 1}"
+
     def set_waveform_data(self, data: WaveformData | None) -> None:
         self.waveform_data = data
         self.update()
@@ -360,7 +365,7 @@ class TimelineCanvas(QWidget):
         painter.setPen(text_color)
         painter.drawText(8, self.TOP + 18, "TIME")
         painter.drawText(8, self.VISUAL_TOP + 26, "VISUAL")
-        painter.drawText(8, self.TEXT_TOP + 19, "TEXT / LYRICS")
+        painter.drawText(8, self.TEXT_TOP + 19, "TEXT")
         painter.drawText(8, self.AUDIO_TOP + 30, "AUDIO")
 
         timeline = self.timeline
@@ -596,6 +601,20 @@ class TimelineCanvas(QWidget):
             4,
             4,
         )
+        for lane in range(lane_count):
+            lane_top = self.TEXT_TOP + lane * (
+                self.TEXT_HEIGHT + self.TEXT_LANE_GAP
+            )
+            if lane:
+                painter.setPen(QPen(self.palette().mid().color(), 1))
+                painter.drawLine(
+                    track_left + 1,
+                    lane_top - 1,
+                    track_right - 1,
+                    lane_top - 1,
+                )
+            painter.setPen(self.palette().mid().color())
+            painter.drawText(62, lane_top + 19, self._text_lane_label(lane))
         lanes = self._text_overlay_lanes()
         for overlay in timeline.text_overlays:
             geometry = self.text_overlay_geometry(
