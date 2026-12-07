@@ -1432,6 +1432,7 @@ def test_timeline_panel_forwards_seek_and_controls_zoom(application) -> None:
     assert panel.timeline_canvas.zoom > 1.0
     panel.fit_timeline()
     assert panel.timeline_canvas.zoom <= 1.0
+    assert panel.timeline_canvas.width() <= panel.timeline_scroll.viewport().width()
     panel.close()
 
 
