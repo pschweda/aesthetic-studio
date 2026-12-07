@@ -119,6 +119,11 @@ class TimelineEditorPanel(QWidget):
         self.zoom_fit_button.setToolTip("Fit the complete timeline in the visible area")
         self.zoom_fit_button.clicked.connect(self.fit_timeline)
         zoom_controls.addWidget(self.zoom_fit_button)
+        self.zoom_selection_button = QPushButton("Fit selection", self)
+        self.zoom_selection_button.setToolTip("Zoom to the selected clip or text overlay")
+        self.zoom_selection_button.setEnabled(False)
+        self.zoom_selection_button.clicked.connect(self.fit_selection)
+        zoom_controls.addWidget(self.zoom_selection_button)
         self.zoom_label = QLabel("100%", self)
         zoom_controls.addWidget(self.zoom_label)
         self.follow_playhead = QCheckBox("Follow playhead", self)
@@ -352,6 +357,7 @@ class TimelineEditorPanel(QWidget):
         self.table.clearSelection()
         self.timeline_canvas.set_selected_item(None)
         self.timeline_canvas.set_selected_text_overlay(overlay_id)
+        self.zoom_selection_button.setEnabled(True)
         self.set_playhead_seconds(overlay.start_seconds)
         self._ensure_overlay_visible(overlay_id)
         self.preview_seek_requested.emit(overlay.start_seconds)
@@ -394,6 +400,46 @@ class TimelineEditorPanel(QWidget):
         self.timeline_scroll.horizontalScrollBar().setValue(0)
         self._update_zoom_label()
 
+    def fit_selection(self) -> None:
+        """Zoom to the selected clip or text overlay and center it in the viewport."""
+        if self.timeline is None:
+            return
+        selected_overlay_id = self.timeline_canvas.selected_text_overlay_id
+        if selected_overlay_id is not None:
+            selected = next(
+                (
+                    overlay for overlay in self.timeline.text_overlays
+                    if overlay.overlay_id == selected_overlay_id
+                ),
+                None,
+            )
+        elif self._selected_item_id is not None:
+            selected = next(
+                (
+                    clip for clip in self.timeline.items
+                    if clip.item_id == self._selected_item_id
+                ),
+                None,
+            )
+        else:
+            selected = None
+        if selected is None:
+            return
+
+        start = selected.start_seconds
+        end = selected.end_seconds
+        duration = max(0.01, end - start)
+        canvas = self.timeline_canvas
+        viewport_width = self.timeline_scroll.viewport().width()
+        available = max(1, viewport_width - 32)
+        factor = available / (duration * canvas.PIXELS_PER_SECOND)
+        canvas.set_zoom(min(canvas.MAX_ZOOM, max(canvas.MIN_ZOOM, factor)))
+        center_x = canvas._time_x((start + end) / 2)
+        self.timeline_scroll.horizontalScrollBar().setValue(
+            max(0, round(center_x - viewport_width / 2))
+        )
+        self._update_zoom_label()
+
     def _update_zoom_label(self) -> None:
         self.zoom_label.setText(f"{round(self.timeline_canvas.zoom * 100)}%")
 
@@ -404,6 +450,7 @@ class TimelineEditorPanel(QWidget):
         self._selected_item_id = None
         self.timeline_canvas.set_selected_item(None)
         self.timeline_canvas.set_selected_text_overlay(None)
+        self.zoom_selection_button.setEnabled(False)
         self.timeline_canvas.set_timeline(timeline)
         self.timeline_canvas.set_playhead_seconds(0.0)
         self._update_zoom_label()
@@ -545,6 +592,9 @@ class TimelineEditorPanel(QWidget):
         if not rows or self.timeline is None:
             self._selected_item_id = None
             self.timeline_canvas.set_selected_item(None)
+            self.zoom_selection_button.setEnabled(
+                self.timeline_canvas.selected_text_overlay_id is not None
+            )
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
             self.apply_start_button.setEnabled(False)
@@ -560,6 +610,7 @@ class TimelineEditorPanel(QWidget):
         self._selected_item_id = item_id
         self.timeline_canvas.set_selected_item(item_id)
         self.timeline_canvas.set_selected_text_overlay(None)
+        self.zoom_selection_button.setEnabled(True)
         self._ensure_clip_visible(item_id)
         self.selected_label.setText(
             f"{clip.kind.value.title()} · {Path(clip.source_path).name}\n"
