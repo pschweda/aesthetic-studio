@@ -108,6 +108,10 @@ class MainWindow(QMainWindow):
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
+        self.timeline_panel.preview_seek_requested.connect(self.render_panel.seek_preview)
+        self.render_panel.preview_position_changed.connect(
+            self.timeline_panel.set_playhead_seconds
+        )
         self.text_panel.timeline_changed.connect(self._on_timeline_changed)
         self.lyrics_panel.timeline_changed.connect(self._on_timeline_changed)
         self.tabs.addTab(self.media_browser, "Media library")
