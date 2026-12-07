@@ -1026,3 +1026,47 @@ def test_timeline_follow_playhead_keeps_playhead_visible_and_can_be_disabled(
     assert 0 <= playhead_viewport_x <= viewport_width
 
     panel.close()
+
+
+
+def test_timeline_ctrl_wheel_zoom_keeps_time_under_pointer_fixed(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.resize(700, 600)
+    panel.set_timeline(_timeline(tmp_path))
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    scrollbar.setValue(min(35, scrollbar.maximum()))
+    viewport_x = panel.timeline_scroll.viewport().width() * 0.65
+    canvas_x = scrollbar.value() + viewport_x
+    anchor_before = panel.timeline_canvas._x_to_time(canvas_x)
+    zoom_before = panel.timeline_canvas.zoom
+    event = QWheelEvent(
+        QPointF(canvas_x, 80),
+        QPointF(canvas_x, 80),
+        QPoint(0, 0),
+        QPoint(0, 120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.ControlModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+
+    panel.timeline_canvas.wheelEvent(event)
+
+    assert panel.timeline_canvas.zoom > zoom_before
+    assert panel.zoom_label.text() == f"{round(panel.timeline_canvas.zoom * 100)}%"
+    anchor_after = panel.timeline_canvas._x_to_time(
+        scrollbar.value() + viewport_x
+    )
+    assert anchor_after == pytest.approx(anchor_before, abs=0.02)
+
+    panel.close()
