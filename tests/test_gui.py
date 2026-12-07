@@ -1866,6 +1866,55 @@ def test_focusing_text_overlay_synchronizes_selection_and_reveals_minimally(
     panel.close()
 
 
+def test_fit_selection_zoom_centers_selected_clip_in_viewport(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    items = [
+        TimelineItem(
+            source_path="opening.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=50,
+        ),
+        TimelineItem(
+            source_path="selected.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=50,
+            duration_seconds=10,
+        ),
+        TimelineItem(
+            source_path="ending.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=60,
+            duration_seconds=40,
+        ),
+    ]
+    panel = TimelineEditorPanel()
+    panel.set_timeline(Timeline(name="Fit selected clip", items=items))
+    panel.resize(900, 600)
+    panel.show()
+    application.processEvents()
+
+    assert not panel.zoom_selection_button.isEnabled()
+    panel.table.selectRow(1)
+    application.processEvents()
+    assert panel.zoom_selection_button.isEnabled()
+
+    panel.zoom_selection_button.click()
+    application.processEvents()
+
+    geometry = panel.timeline_canvas.clip_geometry(items[1].item_id)
+    assert geometry is not None
+    left, _top, width, _height = geometry
+    scroll = panel.timeline_scroll.horizontalScrollBar().value()
+    viewport_width = panel.timeline_scroll.viewport().width()
+    assert left - scroll >= 0
+    assert left + width - scroll <= viewport_width
+    assert panel.timeline_canvas.zoom > 0.1
+
+    panel.close()
+
+
 def test_timeline_shift_wheel_scrolls_horizontally(application) -> None:
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
