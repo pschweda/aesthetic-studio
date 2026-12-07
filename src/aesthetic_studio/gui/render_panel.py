@@ -504,8 +504,6 @@ class RenderSettingsPanel(QWidget):
         self.audio_reactive.setEnabled(has_single_soundtrack)
         self.color_reactive.setEnabled(has_single_soundtrack)
         if not has_single_soundtrack:
-            self.audio_reactive.setChecked(False)
-            self.color_reactive.setChecked(False)
             self.audio_reactive.setToolTip(
                 "Add exactly one soundtrack to enable audio-reactive image motion."
             )
