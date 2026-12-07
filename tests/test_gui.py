@@ -494,6 +494,8 @@ def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
     panel.set_project(Timeline(name="No soundtrack"), None)
     assert not panel.audio_reactive.isEnabled()
     assert not panel.color_reactive.isEnabled()
+    assert not panel.color_brightness.isEnabled()
+    assert not panel.color_saturation.isEnabled()
     assert not panel.motion_strength.isEnabled()
     assert not panel.motion_sensitivity.isEnabled()
     assert not panel.motion_sync_mode.isEnabled()
@@ -510,6 +512,8 @@ def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
     panel.set_project(timeline, None)
     assert panel.audio_reactive.isEnabled()
     assert panel.color_reactive.isEnabled()
+    assert not panel.color_brightness.isEnabled()
+    assert not panel.color_saturation.isEnabled()
     assert not panel.audio_reactive.isChecked()
     assert not panel.color_reactive.isChecked()
     panel.audio_reactive.setChecked(True)
@@ -520,10 +524,14 @@ def test_render_panel_audio_reactive_controls_require_a_single_soundtrack(
     panel.audio_reactive.setChecked(False)
     assert not panel.motion_strength.isEnabled()
     panel.color_reactive.setChecked(True)
+    assert panel.color_brightness.isEnabled()
+    assert panel.color_saturation.isEnabled()
     assert panel.motion_strength.isEnabled()
     assert panel.motion_sensitivity.isEnabled()
     assert panel.motion_sync_mode.isEnabled()
     panel.color_reactive.setChecked(False)
+    assert not panel.color_brightness.isEnabled()
+    assert not panel.color_saturation.isEnabled()
     assert not panel.motion_strength.isEnabled()
     assert not panel.motion_sensitivity.isEnabled()
     assert not panel.motion_sync_mode.isEnabled()
@@ -687,6 +695,8 @@ def test_render_panel_passes_audio_reactive_curves_from_background_worker(
     panel.output_path.setText(str(tmp_path / "reactive.mp4"))
     panel.audio_reactive.setChecked(True)
     panel.motion_strength.setValue(50)
+    panel.color_brightness.setValue(12)
+    panel.color_saturation.setValue(45)
     completed = QSignalSpy(panel.render_completed)
     failed = QSignalSpy(panel.render_failed)
 
@@ -772,8 +782,12 @@ def test_render_panel_combines_motion_and_color_effects_from_one_audio_analysis(
         timeout_seconds,
         image_motion_curves,
         visual_effect_curves,
+        brightness_amount,
+        saturation_amount,
     ):
-        render_calls.append((image_motion_curves, visual_effect_curves))
+        render_calls.append(
+            (image_motion_curves, visual_effect_curves, brightness_amount, saturation_amount)
+        )
         return FFmpegRenderResult(
             output_path=str(output_path),
             duration_seconds=4,
@@ -811,7 +825,9 @@ def test_render_panel_combines_motion_and_color_effects_from_one_audio_analysis(
 
     assert analysis_calls == [str(soundtrack)]
     assert len(render_calls) == 1
-    motion_curves, effect_curves = render_calls[0]
+    motion_curves, effect_curves, brightness_amount, saturation_amount = render_calls[0]
+    assert brightness_amount == pytest.approx(0.12)
+    assert saturation_amount == pytest.approx(0.45)
     assert list(motion_curves) == ["moving-image"]
     assert list(effect_curves) == ["moving-image", "video-clip"]
     assert max(
