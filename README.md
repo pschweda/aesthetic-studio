@@ -170,6 +170,17 @@ aesthetic-studio render ".local/generated-sequence.json"
 
 The default render destination is `.local/renders/<project-name>.mp4`. Existing output files are protected unless `--overwrite` is supplied.
 
+## Analyze visual media descriptors
+
+Calculate and persist average brightness, dominant colors and a normalized hue distribution for all visual assets in the media library:
+
+```powershell
+aesthetic-studio analyze-visuals
+aesthetic-studio analyze-visuals --json
+```
+
+Still images are analyzed directly; videos are sampled at their midpoint using FFmpeg. Results are stored in the local media library and reused on subsequent runs. Use `--force` to recompute descriptors or `--ffmpeg` to specify the FFmpeg executable. Audio assets are skipped. The analysis is deterministic, uses downscaled frames and never modifies source media.
+
 ## Generate media thumbnails
 
 ```powershell
