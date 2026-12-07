@@ -1852,11 +1852,12 @@ def test_focusing_text_overlay_synchronizes_selection_and_reveals_minimally(
     assert panel.timeline_canvas.selected_item_id is not None
 
     scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    scroll_before_focus = scrollbar.value()
     assert panel.focus_text_overlay(first.overlay_id)
     application.processEvents()
     assert panel.timeline_canvas.selected_item_id is None
     assert panel.timeline_canvas.selected_text_overlay_id == first.overlay_id
-    assert scrollbar.value() == 0
+    assert scrollbar.value() == scroll_before_focus
 
     assert panel.focus_text_overlay(last.overlay_id)
     application.processEvents()
