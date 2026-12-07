@@ -1430,6 +1430,9 @@ def test_timeline_panel_forwards_seek_and_controls_zoom(application) -> None:
     assert panel.timeline_canvas.playhead_seconds == pytest.approx(7.5)
     panel._change_zoom(1.25)
     assert panel.timeline_canvas.zoom > 1.0
+    panel.resize(1100, 700)
+    panel.show()
+    application.processEvents()
     panel.fit_timeline()
     assert panel.timeline_canvas.zoom <= 1.0
     assert panel.timeline_canvas.width() <= panel.timeline_scroll.viewport().width()
