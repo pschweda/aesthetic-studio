@@ -197,7 +197,6 @@ class TimelineCanvas(QWidget):
         return Path(clip.source_path).name
 
     @staticmethod
-    @staticmethod
     def _text_overlay_tooltip(overlay) -> str:
         """Show complete overlay content and timing when its block is hovered."""
         content = overlay.text if overlay.text else "(empty text layer)"
@@ -208,6 +207,7 @@ class TimelineCanvas(QWidget):
             f"End: {overlay.end_seconds:.3f} s"
         )
 
+    @staticmethod
     def _clip_tooltip(clip, clip_index: int) -> str:
         """Describe a clip fully when its on-canvas label is abbreviated."""
         details = [
