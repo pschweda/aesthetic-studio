@@ -110,6 +110,9 @@ class MainWindow(QMainWindow):
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
+        self.timeline_panel.text_overlay_selected.connect(
+            self._select_text_overlay_from_timeline
+        )
         self.timeline_panel.preview_seek_requested.connect(self.render_panel.seek_preview)
         self.render_panel.preview_position_changed.connect(
             self.timeline_panel.set_playhead_seconds
@@ -127,6 +130,11 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(container)
         self.statusBar().showMessage("Ready")
+
+    def _select_text_overlay_from_timeline(self, overlay_id: str) -> None:
+        """Open the Text tab and select the overlay clicked on the timeline."""
+        if self.text_panel.select_overlay(overlay_id):
+            self.tabs.setCurrentWidget(self.text_panel)
 
     def _update_generation_library_path(self, path: str) -> None:
         self.generation_panel.library_path = Path(path)
