@@ -20,7 +20,7 @@ The application supports creating, opening and saving the existing versioned tim
 - Filter the view to all visual assets, images or videos, and narrow it by category or enabled/disabled status.
 - The category choices are derived from the loaded library and refreshed when the library is reloaded; the selected category is retained when it remains available.
 - Search across filenames, paths, categories, tags and stored technical metadata, including dimensions, duration, frame rate, codecs, format, audio properties and file size. Multiple search terms are combined with AND matching.
-- Combine media type, collection, category, availability and text search filters; the visible asset count reflects the combined result.
+- Combine media type, one primary collection and any number of additional collection filters, category, availability and text search. Collection matching can require an asset to belong to any or all selected collections; the visible asset count reflects the combined result.
 - Cached JPEG previews are read from `.local/thumbnails`; missing thumbnails do not prevent an asset from appearing.
 - Each tile shows the source filename, media type, dimensions, duration, file size and enabled state.
 
@@ -41,6 +41,7 @@ The **Generate** tab exposes the existing deterministic sequence generator:
 - Select an optional soundtrack. The file picker starts in `E:\\Aesthetic\\music`; when a track is selected, its full duration is used unless a target duration is entered.
 - Set the target video share, separate video/image duration ranges, image motion and fit mode.
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
+- Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
 - Configure music volume and audio fades, plus visual fades applied to generated items.
 - Optionally enable **Align visual cuts to selected audio events**. This requires a soundtrack and the optional `audio-analysis` dependency (`python -m pip install -e ".[audio-analysis]"`). Configure the requested cut interval, event snap tolerance and minimum cut spacing.
 - Select the event source: beats and onsets (default), downbeats, lyric phrases, lyric words, beat-plus-lyric combinations or all event types. Cuts still follow the requested regular interval and snap only to nearby selected events within the configured tolerance; the application does not create a cut for every detected word.

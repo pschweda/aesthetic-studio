@@ -146,7 +146,17 @@ class GenerationSettingsPanel(QWidget):
         self.source_collection = QComboBox(self)
         self.source_collection.setObjectName("generationSourceCollection")
         self.source_collection.addItem("All collections", "all")
-        form.addRow("Source collection", self.source_collection)
+        form.addRow("Primary collection", self.source_collection)
+        self.source_collections = QListWidget(self)
+        self.source_collections.setObjectName("generationSourceCollections")
+        self.source_collections.setMinimumHeight(65)
+        self.source_collections.setMaximumHeight(105)
+        form.addRow("Additional collections", self.source_collections)
+        self.source_collection_mode = QComboBox(self)
+        self.source_collection_mode.setObjectName("generationSourceCollectionMode")
+        self.source_collection_mode.addItem("Match any selected collection", "any")
+        self.source_collection_mode.addItem("Match all selected collections", "all")
+        form.addRow("Collection matching", self.source_collection_mode)
 
         self.source_tags = QListWidget(self)
         self.source_tags.setObjectName("generationSourceTags")
@@ -362,6 +372,8 @@ class GenerationSettingsPanel(QWidget):
             name=name,
             settings=settings,
             source_collection_id=self.source_collection.currentData() or "all",
+            source_collection_ids=self._selected_additional_collections(),
+            source_collection_mode=self.source_collection_mode.currentData() or "any",
             source_tag="all",
             source_tags=self._selected_source_tags(),
             source_tag_mode=self.source_tag_mode.currentData() or "all",
@@ -455,6 +467,13 @@ class GenerationSettingsPanel(QWidget):
         self._refresh_source_filters()
         collection_index = self.source_collection.findData(profile.source_collection_id)
         self.source_collection.setCurrentIndex(collection_index if collection_index >= 0 else 0)
+        self._set_selected_additional_collections(profile.source_collection_ids)
+        collection_mode_index = self.source_collection_mode.findData(
+            profile.source_collection_mode
+        )
+        self.source_collection_mode.setCurrentIndex(
+            collection_mode_index if collection_mode_index >= 0 else 0
+        )
         profile_tags = profile.source_tags or (
             (profile.source_tag,) if profile.source_tag != "all" else ()
         )
@@ -510,6 +529,27 @@ class GenerationSettingsPanel(QWidget):
             if self.source_tags.item(index).checkState() == Qt.CheckState.Checked
         )
 
+    def _selected_additional_collections(self) -> tuple[str, ...]:
+        """Return checked additional collection IDs in stable display order."""
+        return tuple(
+            self.source_collections.item(index).data(Qt.ItemDataRole.UserRole)
+            for index in range(self.source_collections.count())
+            if self.source_collections.item(index).checkState() == Qt.CheckState.Checked
+        )
+
+    def _set_selected_additional_collections(
+        self, collection_ids: tuple[str, ...] | list[str]
+    ) -> None:
+        """Check requested additional collection IDs, ignoring missing collections."""
+        selected = set(collection_ids)
+        for index in range(self.source_collections.count()):
+            item = self.source_collections.item(index)
+            item.setCheckState(
+                Qt.CheckState.Checked
+                if item.data(Qt.ItemDataRole.UserRole) in selected
+                else Qt.CheckState.Unchecked
+            )
+
     def _set_selected_source_tags(self, tags: tuple[str, ...] | list[str]) -> None:
         """Check the requested tags, ignoring tags absent from the current library."""
         selected = {tag.strip().casefold() for tag in tags}
@@ -529,8 +569,10 @@ class GenerationSettingsPanel(QWidget):
                 library = MediaLibrary()
 
         selected_collection = self.source_collection.currentData()
+        selected_collections = self._selected_additional_collections()
         selected_tags = self._selected_source_tags()
         self.source_collection.blockSignals(True)
+        self.source_collections.blockSignals(True)
         self.source_tags.blockSignals(True)
         self.source_collection.clear()
         self.source_collection.addItem("All collections", "all")
@@ -542,6 +584,14 @@ class GenerationSettingsPanel(QWidget):
         self.source_collection.setCurrentIndex(
             collection_index if collection_index >= 0 else 0
         )
+        self.source_collections.clear()
+        for collection in sorted(
+            library.collections.values(), key=lambda item: item.name.casefold()
+        ):
+            item = QListWidgetItem(collection.name, self.source_collections)
+            item.setData(Qt.ItemDataRole.UserRole, collection.collection_id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
 
         tags: dict[str, str] = {}
         for asset in library.assets.values():
@@ -555,8 +605,10 @@ class GenerationSettingsPanel(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, key)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
+        self._set_selected_additional_collections(selected_collections)
         self._set_selected_source_tags(selected_tags)
         self.source_collection.blockSignals(False)
+        self.source_collections.blockSignals(False)
         self.source_tags.blockSignals(False)
 
     def _select_source_assets(self, library: MediaLibrary) -> list[MediaAsset]:
@@ -564,6 +616,8 @@ class GenerationSettingsPanel(QWidget):
         selected_assets = filter_source_assets(
             library,
             collection=self.source_collection.currentData(),
+            collections=self._selected_additional_collections(),
+            collection_mode=self.source_collection_mode.currentData() or "any",
             tags=self._selected_source_tags(),
             tag_mode=self.source_tag_mode.currentData() or "all",
         )

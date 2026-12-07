@@ -10,21 +10,29 @@ def filter_source_assets(
     library: MediaLibrary,
     *,
     collection: str | None = None,
+    collections: tuple[str, ...] | list[str] = (),
+    collection_mode: str = "any",
     tags: tuple[str, ...] | list[str] = (),
     tag_mode: str = "all",
 ) -> list[MediaAsset]:
-    """Return library assets matching a collection and optional tag expression.
+    """Return library assets matching collection and optional tag expressions.
 
-    Collection names and IDs are accepted case-insensitively. Selected tags use
-    AND semantics by default; OR semantics retain assets matching any selected tag.
-    The input library and its assets are never modified.
+    Collection names and IDs are accepted case-insensitively. Multiple collections
+    use any/all membership matching; selected tags use AND by default or OR when
+    requested. The input library and its assets are never modified.
     """
     if tag_mode not in {"all", "any"}:
         raise ValueError("tag_mode must be 'all' or 'any'.")
+    if collection_mode not in {"all", "any"}:
+        raise ValueError("collection_mode must be 'all' or 'any'.")
 
-    collection_asset_ids: set[str] | None = None
-    if collection and collection.strip().casefold() != "all":
-        selected_collection = collection.strip().casefold()
+    selected_collections = [
+        value.strip().casefold()
+        for value in (collection, *collections)
+        if isinstance(value, str) and value.strip().casefold() != "all"
+    ]
+    collection_asset_sets: list[set[str]] = []
+    for selected_collection in dict.fromkeys(selected_collections):
         match = next(
             (
                 item
@@ -34,13 +42,20 @@ def filter_source_assets(
             ),
             None,
         )
-        collection_asset_ids = set(match.asset_ids) if match is not None else set()
+        collection_asset_sets.append(
+            set(match.asset_ids) if match is not None else set()
+        )
 
     selected_tags = {tag.strip().casefold() for tag in tags if tag.strip()}
     selected_assets: list[MediaAsset] = []
     for asset in library.assets.values():
-        if collection_asset_ids is not None and asset.asset_id not in collection_asset_ids:
-            continue
+        if collection_asset_sets:
+            memberships = [asset.asset_id in asset_ids for asset_ids in collection_asset_sets]
+            matches_collections = (
+                all(memberships) if collection_mode == "all" else any(memberships)
+            )
+            if not matches_collections:
+                continue
         if selected_tags:
             asset_tags = {tag.strip().casefold() for tag in asset.tags if tag.strip()}
             matches = (

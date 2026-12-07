@@ -37,7 +37,7 @@ The original MVP and most of the core creative workflow are implemented. The rem
 ### Media library
 - Scan folders and persist a media library with stable asset IDs and normalized metadata.
 - Generate and cache image/video thumbnails.
-- Filter the desktop library by visual media type, category and enabled/disabled status; combine these filters with collection selection.
+- Filter the desktop library by visual media type, category and enabled/disabled status; combine these filters with one or more collection selections using any/all membership matching.
 - Search filenames, paths, categories, tags and stored technical metadata with multi-term AND matching.
 - Validate missing/empty files and detect selected metadata or file-size inconsistencies.
 - Keep source media and generated output outside version control.
@@ -46,10 +46,10 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Set relative generation-selection weights per asset or apply one weight to multiple selected assets in the desktop browser; weights persist across rescans and influence seeded generation.
 - Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
-Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and multiple tags simultaneously. Tag matching supports AND (all selected tags) and OR (any selected tag), and the collection filter intersects with the tag result. Visual metadata analysis is available through the `analyze-visuals` CLI command: average luminance, five dominant colors and a normalized eight-hue-plus-neutral distribution are stored on each asset. The analysis samples a representative midpoint frame for video and is versioned/cached. Preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Collection filtering supports explicit any/all membership matching across multiple selected collections in both the browser and generation source selection. Generation can be restricted by multiple collections and multiple tags simultaneously. Tag matching supports AND (all selected tags) and OR (any selected tag), and the collection filter intersects with the tag result. Visual metadata analysis is available through the `analyze-visuals` CLI command: average luminance, five dominant colors and a normalized eight-hue-plus-neutral distribution are stored on each asset. The analysis samples a representative midpoint frame for video and is versioned/cached. Preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
-- Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by a selected collection and multiple tags using AND/OR matching.
+- Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by multiple selected collections and multiple tags using any/all and AND/OR matching.
 - Choose random valid in-points for video clips and independent duration ranges for images and videos.
 - Configure target video share, no-repeat windows and optional per-asset reuse limits.
 - Match the sequence to the requested duration, including final partial segments.

@@ -71,6 +71,38 @@ def test_media_browser_combines_category_and_availability_filters(
     browser.close()
 
 
+def test_media_browser_filters_multiple_collections_with_any_or_all_matching(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    library = MediaLibrary.load(library_path)
+    daylight = next(
+        asset for asset in library.assets.values() if asset.filename == "daylight.png"
+    )
+    library.create_collection("Day scenes", collection_id="day")
+    library.add_assets_to_collection("day", [daylight.asset_id])
+    library.save(library_path)
+
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    for index in range(browser.collection_filter_list.count()):
+        item = browser.collection_filter_list.item(index)
+        item.setCheckState(
+            __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.CheckState.Checked
+        )
+    browser.collection_match_mode.setCurrentIndex(
+        browser.collection_match_mode.findData("any")
+    )
+    assert browser.asset_list.count() == 2
+
+    browser.collection_match_mode.setCurrentIndex(
+        browser.collection_match_mode.findData("all")
+    )
+    assert browser.asset_list.count() == 0
+    browser.close()
+
+
 def test_media_browser_searches_combined_asset_metadata(application, tmp_path: Path) -> None:
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 
