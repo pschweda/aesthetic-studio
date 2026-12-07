@@ -155,6 +155,41 @@ def test_video_ratio_is_approximately_duration_weighted(tmp_path: Path) -> None:
     assert video_duration / timeline.duration_seconds == pytest.approx(0.7, abs=0.04)
 
 
+def test_weighted_selection_favors_higher_weight_and_is_reproducible(
+    tmp_path: Path,
+) -> None:
+    common = make_asset(
+        tmp_path / "common.jpg", kind=MediaKind.IMAGE, asset_id="common"
+    )
+    preferred = make_asset(
+        tmp_path / "preferred.jpg", kind=MediaKind.IMAGE, asset_id="preferred"
+    )
+    common.selection_weight = 1.0
+    preferred.selection_weight = 9.0
+    settings = SequenceSettings(
+        image_min_seconds=1,
+        image_max_seconds=1,
+        video_ratio=0,
+        no_repeat_window=0,
+        seed=731,
+    )
+
+    first = generate_sequence([common, preferred], 500, settings)
+    second = generate_sequence([common, preferred], 500, settings)
+    preferred_count = sum(item.asset_id == "preferred" for item in first.items)
+
+    assert first.to_dict() == second.to_dict()
+    assert preferred_count > 430
+
+
+def test_equal_selection_weights_preserve_seeded_generation(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    first = generate_sequence(assets, 30, SequenceSettings(seed=42))
+    second = generate_sequence(assets, 30, SequenceSettings(seed=42))
+
+    assert first.to_dict() == second.to_dict()
+
+
 def test_no_repeat_window_avoids_reusing_previous_asset(tmp_path: Path) -> None:
     assets = make_assets(tmp_path)
     timeline = generate_sequence(assets, 40, SequenceSettings(seed=2, no_repeat_window=1))
