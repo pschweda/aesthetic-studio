@@ -143,9 +143,8 @@ def test_media_browser_applies_weight_to_multiple_selected_assets(
     }
     first = items["night-sky.png"]
     second = items["daylight.png"]
-    first.setSelected(True)
-    second.setSelected(True)
     browser.asset_list.setCurrentItem(first)
+    second.setSelected(True)
 
     assert browser.apply_weight_button.isEnabled()
     browser.selection_weight_spin.setValue(4.5)
