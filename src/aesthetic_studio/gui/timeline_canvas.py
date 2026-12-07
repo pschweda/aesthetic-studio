@@ -201,6 +201,25 @@ class TimelineCanvas(QWidget):
         return "\n".join(details)
 
 
+    def _resize_is_allowed(self, item_id: str, mode: str) -> bool:
+        """Check whether resizing can ripple without moving any locked clip."""
+        if self.timeline is None or mode not in {"resize-left", "resize-right"}:
+            return False
+        index = next(
+            (
+                position
+                for position, clip in enumerate(self.timeline.items)
+                if clip.item_id == item_id
+            ),
+            None,
+        )
+        if index is None:
+            return False
+        first_affected = index - 1 if mode == "resize-left" else index
+        return first_affected >= 0 and all(
+            not clip.locked for clip in self.timeline.items[first_affected:]
+        )
+
     def _drag_reorder_preview(self) -> tuple[int, bool, int] | None:
         """Return insertion index, lock-boundary validity and marker position."""
         if (
@@ -584,9 +603,27 @@ class TimelineCanvas(QWidget):
             return
         edge_tolerance = min(9, max(4, width // 4))
         if x - left <= edge_tolerance:
+            if not self._resize_is_allowed(clip.item_id, "resize-left"):
+                self._drag_mode = None
+                self.setCursor(Qt.CursorShape.ForbiddenCursor)
+                self.setToolTip(
+                    "Cannot resize this boundary: the preceding or affected clips are locked."
+                )
+                self.timeline_seek_requested.emit(self._x_to_time(x))
+                event.accept()
+                return
             self._drag_mode = "resize-left"
             self.setCursor(Qt.CursorShape.SizeHorCursor)
         elif left + width - x <= edge_tolerance:
+            if not self._resize_is_allowed(clip.item_id, "resize-right"):
+                self._drag_mode = None
+                self.setCursor(Qt.CursorShape.ForbiddenCursor)
+                self.setToolTip(
+                    "Cannot resize this clip: it or a later affected clip is locked."
+                )
+                self.timeline_seek_requested.emit(self._x_to_time(x))
+                event.accept()
+                return
             self._drag_mode = "resize-right"
             self.setCursor(Qt.CursorShape.SizeHorCursor)
         else:
