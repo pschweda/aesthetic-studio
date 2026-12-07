@@ -116,7 +116,7 @@ Milestones are ordered to validate the media/rendering foundation before investi
 
 ### M5 implementation slices\n\n- **M5.1 - Desktop application shell:** implemented on `feat/gui-application-shell`. Adds an optional PySide6 entry point, a main window, New/Open/Save/Save As project actions, unsaved-change confirmation, and loading/saving of the existing timeline JSON format.
 - **M5.2 - Media library browser:** implemented on `feat/gui-media-library-browser`. Displays cached thumbnails and metadata for images/videos, filters by media type, and supports selecting or refreshing a library.
-- **M5.3 - Generation settings:** implemented on `feat/gui-generation-settings`. Exposes soundtrack selection, duration, media ratio and segment ranges, motion, fit mode, randomization/reuse controls, fades and output path; generated timeline becomes the active project. MP4 preview/render controls remain future work.\n\n### M1 implementation slices
+- **M5.3 - Generation settings:** implemented on `feat/gui-generation-settings`. Exposes soundtrack selection, duration, media ratio and segment ranges, motion, fit mode, randomization/reuse controls, fades and output path; generated timeline becomes the active project. MP4 rendering controls are implemented in M5.4; in-app playback preview is implemented on `feat/gui-in-app-playback-preview`.\n\n### M1 implementation slices
 
 - **M1.1 - Metadata and library foundation:** implemented on `feat/media-ingestion`. Includes normalized image/video/audio metadata, recursive scanning, stable asset IDs, JSON library persistence and a basic scan CLI.
 - **M1.2 - Preview assets and validation:** implemented on `feat/media-previews-validation`. Includes cached image/video JPEG thumbnails, a CLI thumbnail workflow, lightweight source-file validation and JSON output for automation.
@@ -217,12 +217,12 @@ These may be reconsidered after the local desktop workflow is proven reliable.
 
 ### M5.4 — Desktop rendering controls
 
-Implemented on `feat/gui-render-controls`: adds a Render tab for the active timeline, MP4 destination selection, explicit overwrite protection, optional timeout and background FFmpeg execution. Displays an indeterminate activity indicator and verified output metadata or actionable errors. In-app playback preview and render cancellation remain future work.
+Implemented on `feat/gui-render-controls`: adds a Render tab for the active timeline, MP4 destination selection, explicit overwrite protection, optional timeout and background FFmpeg execution. Displays an indeterminate activity indicator and verified output metadata or actionable errors. In-app playback preview is implemented on `feat/gui-in-app-playback-preview`; render cancellation remains future work.
 
 
 ### M5.5 — Timeline overview and duration editing
 
-Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering is implemented on `feat/gui-timeline-drag-drop-reordering`, and direct start-time editing is implemented on `feat/gui-timeline-start-time-editing`. Playback preview and waveform display remain future work.
+Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering is implemented on `feat/gui-timeline-drag-drop-reordering`, and direct start-time editing is implemented on `feat/gui-timeline-start-time-editing`. In-app playback preview is implemented on `feat/gui-in-app-playback-preview`; waveform display remains future work.
 
 
 ### M5.6 — GUI clip lock controls
