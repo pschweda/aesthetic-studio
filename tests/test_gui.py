@@ -255,6 +255,44 @@ def test_generation_panel_filters_sources_by_collection_and_tag(
     panel.close()
 
 
+def test_generation_panel_supports_and_or_multi_tag_matching(
+    application, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    library_path = tmp_path / "multi-tag-library.json"
+    library = MediaLibrary()
+    records = (
+        ("both", ("Night", "Dreamy")),
+        ("night-only", ("Night",)),
+        ("dreamy-only", ("Dreamy",)),
+        ("neither", ("Day",)),
+    )
+    for asset_id, tags in records:
+        image_path = tmp_path / f"{asset_id}.png"
+        Image.new("RGB", (320, 180), "navy").save(image_path)
+        asset = _asset(asset_id, image_path, MediaKind.IMAGE)
+        asset.tags = list(tags)
+        library.add_assets([asset])
+    library.save(library_path)
+
+    panel = GenerationSettingsPanel(library_path)
+    panel._set_selected_source_tags(("night", "dreamy"))
+
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {"both"}
+
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {
+        "both", "night-only", "dreamy-only"
+    }
+
+    panel._set_selected_source_tags(())
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {
+        "both", "night-only", "dreamy-only", "neither"
+    }
+    panel.close()
+
+
 def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     application, tmp_path: Path, monkeypatch
 ) -> None:
@@ -325,6 +363,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
+    panel._set_selected_source_tags(("night", "dreamy"))
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
     panel.music_path.setText("current-song.wav")
     panel.lyric_path.setText("current-lyrics.lrc")
     panel.duration.setValue(91)
@@ -343,6 +383,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
         panel_module.SyncEventType.LYRIC_PHRASE,
     )
     assert profile.source_collection_id == collection.collection_id
+    assert profile.source_tags == ("night", "dreamy")
+    assert profile.source_tag_mode == "any"
     assert profile.sync_to_audio
     assert profile.audio_volume == pytest.approx(0.7)
     assert profile.visual_fade_out_seconds == pytest.approx(0.8)
@@ -352,6 +394,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.seed.setValue(999)
     panel.sync_to_audio.setChecked(False)
     panel.source_collection.setCurrentIndex(0)
+    panel._set_selected_source_tags(())
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("all"))
     assert panel.apply_selected_profile()
     assert panel.video_ratio.value() == 35
     assert panel.motion.currentText() == "zoom-in"
@@ -359,6 +403,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert panel.seed.value() == 1234
     assert panel.sync_to_audio.isChecked()
     assert panel.source_collection.currentData() == collection.collection_id
+    assert panel._selected_source_tags() == ("night", "dreamy")
+    assert panel.source_tag_mode.currentData() == "any"
     assert panel.music_path.text() == "current-song.wav"
     assert panel.lyric_path.text() == "current-lyrics.lrc"
     assert panel.duration.value() == 91
