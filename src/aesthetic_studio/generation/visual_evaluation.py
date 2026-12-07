@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-import math
 from statistics import fmean, median
 
 from aesthetic_studio.media.models import VISUAL_DESCRIPTOR_VERSION, MediaAsset
@@ -132,7 +132,7 @@ def evaluate_visual_sequence(
     distances: list[float] = []
     contiguous_pairs = [
         (previous, current)
-        for previous, current in zip(items, items[1:])
+        for previous, current in zip(items, items[1:], strict=False)
         if math.isclose(previous.end_seconds, current.start_seconds, abs_tol=1e-6)
     ]
     possible = len(contiguous_pairs)
