@@ -1107,13 +1107,15 @@ def test_dragging_timeline_ruler_scrubs_playhead_continuously(
         Qt.MouseButton.LeftButton,
         Qt.KeyboardModifier.NoModifier,
     )
-    application.sendEvent(canvas, move_event)
+    canvas.mouseMoveEvent(move_event)
+    assert canvas._drag_current_x == pytest.approx(float(end_x))
+    assert seeks.count() == 2
     QTest.mouseRelease(
         canvas, Qt.MouseButton.LeftButton, pos=move_position
     )
 
     assert panel.timeline_canvas.playhead_seconds == pytest.approx(5.0)
-    assert seeks.count() >= 3
+    assert seeks.count() == 2
     assert canvas._drag_mode is None
 
     panel.close()
