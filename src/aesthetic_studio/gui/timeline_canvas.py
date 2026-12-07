@@ -177,10 +177,12 @@ class TimelineCanvas(QWidget):
     @staticmethod
     def _clip_display_label(clip, clip_index: int, width: int) -> str:
         """Use a stable clip number when a filename cannot fit at compact zoom."""
-        if width < 26:
+        number_label = f"#{clip_index}"
+        minimum_number_width = 18 + len(str(clip_index)) * 8
+        if width < minimum_number_width:
             return ""
         if width < 92:
-            return f"#{clip_index}"
+            return number_label
         return Path(clip.source_path).name
 
     @staticmethod
