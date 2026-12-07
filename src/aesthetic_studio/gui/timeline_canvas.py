@@ -55,6 +55,7 @@ class TimelineCanvas(QWidget):
         self._drag_current_x = 0.0
         self._drag_original_start = 0.0
         self._drag_original_duration = 0.0
+        self.setMouseTracking(True)
         self.setMinimumHeight(180)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setToolTip("Click a visual clip to select it in the timeline inspector")
