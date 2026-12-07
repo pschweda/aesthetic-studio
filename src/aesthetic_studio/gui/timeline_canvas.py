@@ -23,6 +23,7 @@ class TimelineCanvas(QWidget):
     timeline_seek_requested = Signal(float)
     drag_position_changed = Signal(float)
     drag_finished = Signal()
+    zoom_requested = Signal(float, float)
 
     LEFT_GUTTER = 92
     RIGHT_GUTTER = 24
@@ -286,6 +287,19 @@ class TimelineCanvas(QWidget):
             return x + delta, y, width, height
         return x, y, max(1, width + delta), height
 
+
+    def wheelEvent(self, event) -> None:
+        """Zoom around the pointer when Ctrl is held; preserve normal wheel behavior otherwise."""
+        if not event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            super().wheelEvent(event)
+            return
+        delta = event.angleDelta().y()
+        if not delta:
+            super().wheelEvent(event)
+            return
+        multiplier = 1.15 ** (delta / 120)
+        self.zoom_requested.emit(multiplier, event.position().x())
+        event.accept()
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
