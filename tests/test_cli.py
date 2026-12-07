@@ -914,3 +914,54 @@ def test_generate_command_reports_missing_audio_analysis_extra(
 
     assert exit_code == 1
     assert "install audio-analysis extra" in capsys.readouterr().out
+
+
+def test_analyze_visuals_command_persists_descriptors_and_skips_cached_assets(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.media.probe import probe_media
+
+    source = tmp_path / "cover.png"
+    Image.new("RGB", (80, 40), "navy").save(source)
+    asset = probe_media(source)
+    library_path = tmp_path / "library.json"
+    MediaLibrary({asset.asset_id: asset}).save(library_path)
+
+    first_exit = main(["analyze-visuals", "--library", str(library_path), "--json"])
+    first = json.loads(capsys.readouterr().out)
+    restored = MediaLibrary.load(library_path).assets[asset.asset_id]
+
+    second_exit = main(["analyze-visuals", "--library", str(library_path), "--json"])
+    second = json.loads(capsys.readouterr().out)
+
+    assert first_exit == 0
+    assert first["summary"]["analyzed_count"] == 1
+    assert first["analyzed"][0]["brightness"] == pytest.approx(0.06, abs=0.03)
+    assert restored.visual_analysis_version == 1
+    assert len(restored.visual_dominant_colors) > 0
+    assert len(restored.visual_color_distribution) == 9
+    assert second_exit == 0
+    assert second["summary"]["analyzed_count"] == 0
+    assert second["summary"]["skipped_count"] == 1
+    assert second["skipped"][0]["reason"] == "already_analyzed"
+
+
+def test_analyze_visuals_command_force_recomputes_cached_descriptors(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.media.probe import probe_media
+
+    source = tmp_path / "cover.png"
+    Image.new("RGB", (80, 40), "navy").save(source)
+    asset = probe_media(source)
+    asset.visual_analysis_version = 1
+    asset.visual_brightness = 0.1
+    library_path = tmp_path / "library.json"
+    MediaLibrary({asset.asset_id: asset}).save(library_path)
+
+    exit_code = main(["analyze-visuals", "--library", str(library_path), "--force", "--json"])
+    output = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert output["summary"]["analyzed_count"] == 1
+    assert output["summary"]["skipped_count"] == 0
