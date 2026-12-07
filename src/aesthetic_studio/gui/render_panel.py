@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import math
 import re
+import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Slot
+from PySide6.QtCore import Qt, QThread, QUrl, Signal, Slot
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -18,6 +21,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QProgressBar,
     QPushButton,
+    QSlider,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -267,6 +271,8 @@ class RenderSettingsPanel(QWidget):
 
     render_completed = Signal(object)
     render_failed = Signal(str)
+    preview_ready = Signal(str)
+    preview_failed = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -274,6 +280,10 @@ class RenderSettingsPanel(QWidget):
         self.project_path: Path | None = None
         self._output_customized = False
         self._thread: RenderThread | None = None
+        self._thread_mode: str | None = None
+        self._project_revision = 0
+        self._preview_revision = 0
+        self._preview_directory: tempfile.TemporaryDirectory | None = None
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -362,6 +372,55 @@ class RenderSettingsPanel(QWidget):
         self.project_label.setWordWrap(True)
         root.addWidget(self.project_label)
 
+        preview_heading = QLabel("Playback preview", self)
+        preview_heading.setStyleSheet("font-weight: 600;")
+        root.addWidget(preview_heading)
+
+        self.video_widget = QVideoWidget(self)
+        self.video_widget.setMinimumHeight(220)
+        self.video_widget.setStyleSheet("background: #111;")
+        root.addWidget(self.video_widget)
+
+        self.audio_output = QAudioOutput(self)
+        self.player = QMediaPlayer(self)
+        self.player.setAudioOutput(self.audio_output)
+        self.player.setVideoOutput(self.video_widget)
+        self.player.playbackStateChanged.connect(self._on_playback_state_changed)
+        self.player.positionChanged.connect(self._update_preview_position)
+        self.player.durationChanged.connect(self._update_preview_duration)
+        self.player.errorOccurred.connect(self._on_preview_player_error)
+
+        controls = QHBoxLayout()
+        self.play_button = QPushButton("Play", self)
+        self.play_button.clicked.connect(self._toggle_preview_playback)
+        self.play_button.setEnabled(False)
+        controls.addWidget(self.play_button)
+        self.stop_button = QPushButton("Stop", self)
+        self.stop_button.clicked.connect(self.player.stop)
+        self.stop_button.setEnabled(False)
+        controls.addWidget(self.stop_button)
+        self.preview_seek = QSlider(Qt.Orientation.Horizontal, self)
+        self.preview_seek.setRange(0, 0)
+        self.preview_seek.setEnabled(False)
+        self.preview_seek.sliderMoved.connect(self.player.setPosition)
+        controls.addWidget(self.preview_seek, 1)
+        self.preview_time = QLabel("00:00 / 00:00", self)
+        controls.addWidget(self.preview_time)
+        root.addLayout(controls)
+
+        self.preview_button = QPushButton("Generate and play preview", self)
+        self.preview_button.clicked.connect(self.start_preview)
+        self.preview_button.setEnabled(False)
+        root.addWidget(self.preview_button)
+        self.preview_note = QLabel(
+            "Preview generation renders a temporary video at the project resolution. "
+            "It may take as long as a final render and is deleted when the project changes "
+            "or the application closes.",
+            self,
+        )
+        self.preview_note.setWordWrap(True)
+        root.addWidget(self.preview_note)
+
         self.render_button = QPushButton("Render MP4", self)
         self.render_button.clicked.connect(self.start_render)
         root.addWidget(self.render_button)
@@ -383,8 +442,12 @@ class RenderSettingsPanel(QWidget):
 
     def set_project(self, timeline: Timeline, path: str | Path | None) -> None:
         """Set the project that the next render action will use."""
+        self._project_revision += 1
+        if self._thread_mode != "preview":
+            self._clear_preview()
         self.timeline = timeline
         self.project_path = Path(path) if path is not None else None
+        self.preview_button.setEnabled(bool(timeline.items) and self._thread is None)
         has_single_soundtrack = len(timeline.audio_tracks) == 1
         self.audio_reactive.setEnabled(has_single_soundtrack)
         self.color_reactive.setEnabled(has_single_soundtrack)
@@ -454,7 +517,10 @@ class RenderSettingsPanel(QWidget):
             return
         timeout = self.timeout.value() or None
 
+        self._clear_preview()
         self.render_button.setEnabled(False)
+        self.preview_button.setEnabled(False)
+        self._thread_mode = "render"
         self.progress.show()
         audio_reactive = self.audio_reactive.isChecked()
         color_reactive = self.color_reactive.isChecked()
@@ -482,6 +548,137 @@ class RenderSettingsPanel(QWidget):
         self._thread.status_changed.connect(self.status_label.setText)
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
+
+    @staticmethod
+    def _format_time(milliseconds: int) -> str:
+        total_seconds = max(0, milliseconds // 1000)
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        if hours:
+            return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        return f"{minutes:02d}:{seconds:02d}"
+
+    def _toggle_preview_playback(self) -> None:
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+        else:
+            self.player.play()
+
+    @Slot(object)
+    def _on_playback_state_changed(self, state) -> None:
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        self.play_button.setText("Pause" if playing else "Play")
+        self.stop_button.setEnabled(state != QMediaPlayer.PlaybackState.StoppedState)
+
+    @Slot(int)
+    def _update_preview_position(self, position: int) -> None:
+        self.preview_seek.blockSignals(True)
+        self.preview_seek.setValue(position)
+        self.preview_seek.blockSignals(False)
+        self.preview_time.setText(
+            f"{self._format_time(position)} / "
+            f"{self._format_time(self.player.duration())}"
+        )
+
+    @Slot(int)
+    def _update_preview_duration(self, duration: int) -> None:
+        self.preview_seek.setRange(0, max(0, duration))
+        self.preview_seek.setEnabled(duration > 0)
+        self._update_preview_position(self.player.position())
+
+    @Slot(object, str)
+    def _on_preview_player_error(self, _error, message: str) -> None:
+        if message:
+            self.status_label.setText(f"Preview playback error: {message}")
+
+    def _clear_preview(self) -> None:
+        self.player.stop()
+        self.player.setSource(QUrl())
+        self.play_button.setEnabled(False)
+        self.stop_button.setEnabled(False)
+        self.preview_seek.setEnabled(False)
+        self.preview_seek.setRange(0, 0)
+        self.preview_time.setText("00:00 / 00:00")
+        if self._preview_directory is not None:
+            self._preview_directory.cleanup()
+            self._preview_directory = None
+
+    def start_preview(self) -> None:
+        """Render the active timeline to a temporary MP4 and play it in the GUI."""
+        if self._thread is not None:
+            return
+        if self.timeline is None or not self.timeline.items:
+            self.status_label.setText("Add visual clips before generating a preview.")
+            return
+
+        self._clear_preview()
+        self._preview_directory = tempfile.TemporaryDirectory(
+            prefix="aesthetic-studio-preview-"
+        )
+        output = str(Path(self._preview_directory.name) / "preview.mp4")
+        self._preview_revision = self._project_revision
+        self.render_button.setEnabled(False)
+        self.preview_button.setEnabled(False)
+        self.progress.show()
+        audio_reactive = self.audio_reactive.isChecked()
+        color_reactive = self.color_reactive.isChecked()
+        self.status_label.setText(
+            "Preparing audio-reactive preview…"
+            if audio_reactive or color_reactive
+            else "Generating playback preview…"
+        )
+        self._thread_mode = "preview"
+        self._thread = RenderThread(
+            self.timeline,
+            output,
+            overwrite=False,
+            timeout_seconds=self.timeout.value() or None,
+            audio_reactive=audio_reactive,
+            color_reactive=color_reactive,
+            brightness_amount=self.color_brightness.value() / 100,
+            saturation_amount=self.color_saturation.value() / 100,
+            motion_strength=self.motion_strength.value() / 100,
+            motion_sensitivity=self.motion_sensitivity.value(),
+            motion_sync_mode=self.motion_sync_mode.currentData(),
+            parent=self,
+        )
+        self._thread.render_succeeded.connect(self._on_preview_render_succeeded)
+        self._thread.render_failed.connect(self._on_preview_render_failed)
+        self._thread.status_changed.connect(self.status_label.setText)
+        self._thread.finished.connect(self._on_thread_finished)
+        self._thread.start()
+
+    @Slot()
+    def _on_preview_render_succeeded(self) -> None:
+        thread = self._thread
+        result = thread.result if thread is not None else None
+        if result is None:
+            self._on_preview_render_failed(
+                "The preview renderer finished without a result."
+            )
+            return
+        if self._preview_revision != self._project_revision:
+            self._clear_preview()
+            self.status_label.setText(
+                "The project changed while the preview was rendering. Generate a new preview."
+            )
+            return
+        self.player.setSource(QUrl.fromLocalFile(result.output_path))
+        self.play_button.setEnabled(True)
+        self.stop_button.setEnabled(True)
+        self.player.play()
+        self.status_label.setText(
+            "Preview ready. This temporary video is not saved to the export destination."
+        )
+        self.preview_ready.emit(result.output_path)
+
+    @Slot(str)
+    def _on_preview_render_failed(self, message: str) -> None:
+        self.status_label.setText(f"Preview failed: {message}")
+        self.preview_failed.emit(message)
+        if self._preview_directory is not None:
+            self._preview_directory.cleanup()
+            self._preview_directory = None
 
     @Slot()
     def _on_render_succeeded(self) -> None:
@@ -518,6 +715,8 @@ class RenderSettingsPanel(QWidget):
             thread.deleteLater()
         self.progress.hide()
         self.render_button.setEnabled(True)
+        self.preview_button.setEnabled(bool(self.timeline and self.timeline.items))
+        self._thread_mode = None
 
     def wait_for_render(self) -> None:
         """Wait for an active render before the owning window is destroyed."""
@@ -531,3 +730,6 @@ class RenderSettingsPanel(QWidget):
             thread.deleteLater()
             self.progress.hide()
             self.render_button.setEnabled(True)
+            self.preview_button.setEnabled(bool(self.timeline and self.timeline.items))
+            self._thread_mode = None
+        self._clear_preview()

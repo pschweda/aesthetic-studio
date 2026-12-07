@@ -1001,3 +1001,96 @@ def test_audio_reactive_event_modes_propagate_detector_errors(
     )
     with pytest.raises(RuntimeError, match="Optional combined audio analysis unavailable"):
         build_audio_reactive_curves(timeline, sync_mode="combined")
+
+
+def test_render_panel_generates_temporary_preview_and_clears_it_on_project_change(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    source = tmp_path / "preview-source.png"
+    source.touch()
+    timeline = Timeline(
+        name="Preview test",
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+            )
+        ],
+    )
+    calls = []
+
+    def fake_render(received_timeline, output_path, **options):
+        Path(output_path).write_bytes(b"temporary preview")
+        calls.append((received_timeline, output_path, options))
+        return FFmpegRenderResult(
+            output_path=str(Path(output_path).resolve()),
+            duration_seconds=3,
+            file_size_bytes=len(b"temporary preview"),
+            width=received_timeline.width,
+            height=received_timeline.height,
+            has_audio=False,
+            command=("ffmpeg",),
+        )
+
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.render_panel.render_timeline", fake_render
+    )
+    panel = RenderSettingsPanel()
+    panel.set_project(timeline, tmp_path / "project.json")
+    panel.output_path.setText(str(tmp_path / "final-export.mp4"))
+    ready = QSignalSpy(panel.preview_ready)
+    failed = QSignalSpy(panel.preview_failed)
+
+    panel.start_preview()
+
+    if not _wait_for_signal(application, ready):
+        _wait_for_signal(application, failed, 1000)
+        pytest.fail(
+            "Preview did not complete: "
+            f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
+        )
+    thread = panel._thread
+    if thread is not None:
+        thread.wait(5000)
+    application.processEvents()
+
+    preview_path = Path(ready.at(0)[0])
+    assert preview_path.is_file()
+    assert preview_path.name == "preview.mp4"
+    assert preview_path != Path(panel.output_path.text())
+    assert calls == [
+        (
+            timeline,
+            str(preview_path),
+            {"overwrite": False, "timeout_seconds": None},
+        )
+    ]
+    assert panel.player.source().toLocalFile() == str(preview_path)
+    assert panel.play_button.isEnabled()
+    assert panel.render_button.isEnabled()
+
+    panel.set_project(Timeline(name="Changed project"), None)
+    assert not preview_path.exists()
+    assert panel.player.source().isEmpty()
+
+    panel.close()
+
+
+def test_render_panel_disables_preview_without_visual_items(application) -> None:
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="Empty project"), None)
+
+    assert not panel.preview_button.isEnabled()
+    panel.start_preview()
+    assert "Add visual clips" in panel.status_label.text()
+
+    panel.close()
