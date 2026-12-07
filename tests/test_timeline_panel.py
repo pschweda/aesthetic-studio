@@ -300,3 +300,43 @@ def test_timeline_panel_rejects_drag_order_across_locked_clip(
     assert "locked" in panel.status.text().lower()
 
     panel.close()
+
+
+def test_timeline_canvas_displays_timed_text_overlay_track(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text="Opening title",
+            start_seconds=1.5,
+            duration_seconds=2.0,
+            overlay_id="title",
+        ),
+        TextOverlay(
+            text="First lyric",
+            start_seconds=4.0,
+            duration_seconds=1.25,
+            overlay_id="lyric",
+        ),
+    ]
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+
+    title_rect = canvas.text_overlay_geometry("title")
+    lyric_rect = canvas.text_overlay_geometry("lyric")
+
+    assert title_rect is not None
+    assert lyric_rect is not None
+    assert title_rect[1] == canvas.TEXT_TOP + 3
+    assert title_rect[3] == canvas.TEXT_HEIGHT - 6
+    assert title_rect[0] == canvas.LEFT_GUTTER + round(1.5 * canvas._scale)
+    assert title_rect[2] == round(2.0 * canvas._scale)
+    assert lyric_rect[0] == canvas.LEFT_GUTTER + round(4.0 * canvas._scale)
+    assert canvas.height() == canvas.AUDIO_TOP + canvas.AUDIO_HEIGHT + canvas.BOTTOM
+    assert canvas.TEXT_TOP + canvas.TEXT_HEIGHT < canvas.AUDIO_TOP
+
+    canvas.close()

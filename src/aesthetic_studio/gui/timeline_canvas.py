@@ -27,7 +27,9 @@ class TimelineCanvas(QWidget):
     RULER_HEIGHT = 28
     VISUAL_TOP = 48
     VISUAL_HEIGHT = 46
-    AUDIO_TOP = 112
+    TEXT_TOP = 104
+    TEXT_HEIGHT = 28
+    AUDIO_TOP = 144
     AUDIO_HEIGHT = 54
     BOTTOM = 12
     MINIMUM_WIDTH = 900
@@ -92,7 +94,7 @@ class TimelineCanvas(QWidget):
             self._timeline_duration = 1.0
             self._scale = self.PIXELS_PER_SECOND * self._zoom
             self.playhead_seconds = 0.0
-            self.setFixedSize(self.MINIMUM_WIDTH, 180)
+            self.setFixedSize(self.MINIMUM_WIDTH, self.AUDIO_TOP + self.AUDIO_HEIGHT + self.BOTTOM)
             return
         audio_end = max(
             (track.end_seconds for track in timeline.audio_tracks),
@@ -107,7 +109,9 @@ class TimelineCanvas(QWidget):
             + self._timeline_duration * self._scale
             + self.RIGHT_GUTTER,
         )
-        self.setFixedSize(desired_width, 180)
+        self.setFixedSize(
+            desired_width, self.AUDIO_TOP + self.AUDIO_HEIGHT + self.BOTTOM
+        )
 
     def clip_geometry(self, item_id: str):
         """Return the painted rectangle for a clip, useful for hit testing."""
@@ -136,6 +140,7 @@ class TimelineCanvas(QWidget):
         painter.setPen(text_color)
         painter.drawText(8, self.TOP + 18, "TIME")
         painter.drawText(8, self.VISUAL_TOP + 26, "VISUAL")
+        painter.drawText(8, self.TEXT_TOP + 19, "TEXT / LYRICS")
         painter.drawText(8, self.AUDIO_TOP + 30, "AUDIO")
 
         timeline = self.timeline
@@ -209,6 +214,7 @@ class TimelineCanvas(QWidget):
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRoundedRect(x, y, width, height, 4, 4)
 
+        self._paint_text_overlays(painter, timeline)
         self._paint_playhead(painter)
 
         audio_track = timeline.audio_tracks[0] if timeline.audio_tracks else None
@@ -265,6 +271,63 @@ class TimelineCanvas(QWidget):
             amplitude = peaks[index]
             half_height = max(1, round(amplitude * (self.AUDIO_HEIGHT / 2 - 5)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
+
+    def text_overlay_geometry(self, overlay_id: str):
+        """Return the painted rectangle for a timed text overlay, if present."""
+        if self.timeline is None:
+            return None
+        overlay = next(
+            (
+                item for item in self.timeline.text_overlays
+                if item.overlay_id == overlay_id
+            ),
+            None,
+        )
+        if overlay is None:
+            return None
+        left = max(self.LEFT_GUTTER, self._time_x(overlay.start_seconds))
+        right = min(
+            self.width() - self.RIGHT_GUTTER,
+            self._time_x(overlay.end_seconds),
+        )
+        if right <= left:
+            return None
+        return left, self.TEXT_TOP + 3, max(3, right - left), self.TEXT_HEIGHT - 6
+
+    def _paint_text_overlays(self, painter: QPainter, timeline: Timeline) -> None:
+        """Draw timed text and lyric overlays as compact blocks on their own track."""
+        track_left = self.LEFT_GUTTER
+        track_right = self.width() - self.RIGHT_GUTTER
+        painter.setPen(QPen(self.palette().mid().color(), 1))
+        painter.setBrush(self.palette().alternateBase())
+        painter.drawRoundedRect(
+            track_left,
+            self.TEXT_TOP,
+            track_right - track_left,
+            self.TEXT_HEIGHT,
+            4,
+            4,
+        )
+        for overlay in timeline.text_overlays:
+            left = max(track_left, self._time_x(overlay.start_seconds))
+            right = min(track_right, self._time_x(overlay.end_seconds))
+            if right <= left:
+                continue
+            block_width = max(3, right - left)
+            fill = QColor("#8b6bb1")
+            painter.setPen(QPen(fill.darker(130), 1))
+            painter.setBrush(fill)
+            painter.drawRoundedRect(
+                left, self.TEXT_TOP + 3, block_width, self.TEXT_HEIGHT - 6, 3, 3
+            )
+            label = painter.fontMetrics().elidedText(
+                overlay.text.replace("\n", " "),
+                Qt.TextElideMode.ElideRight,
+                max(0, block_width - 8),
+            )
+            painter.setPen(QColor("#ffffff"))
+            if block_width >= 18:
+                painter.drawText(left + 4, self.TEXT_TOP + 19, label)
 
     def _paint_playhead(self, painter: QPainter) -> None:
         x = self._time_x(self.playhead_seconds)
