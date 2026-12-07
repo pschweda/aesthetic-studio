@@ -130,7 +130,7 @@ Forced alignment estimates where the supplied words occur; it does not transcrib
 
 ## Timeline overview and editing
 
-The **Timeline** tab includes a horizontally scrollable graphical overview with a shared time ruler, time-scaled visual clip blocks and the soundtrack waveform on aligned tracks. Click a visual block to select the corresponding clip in the inspector. Drag a clip body horizontally to reorder it; drag its left or right edge to adjust the adjacent timing boundary or duration. The first soundtrack track is shown; its timeline start, source in-point and duration are respected. The clip table remains available for exact timing and lock-state inspection.
+The **Timeline** tab includes a horizontally scrollable graphical overview with a shared time ruler, time-scaled visual clip blocks and the soundtrack waveform on aligned tracks. Use **+** and **−** to zoom around the current viewport center, or **Fit** to show the full timeline. Click the ruler, a track lane or a clip to seek the playback preview; clicking a clip also selects it in the inspector. A red playhead shows the current preview position and follows playback. Drag a clip body horizontally to reorder it; drag its left or right edge to adjust the adjacent timing boundary or duration. The first soundtrack track is shown; its timeline start, source in-point and duration are respected. The clip table remains available for exact timing and lock-state inspection.
 
 - Change the selected clip's duration and choose **Apply duration (ripple)**.
 - Choose **Lock clip** or **Unlock clip** to protect or release the selected item during selected-range regeneration.
@@ -139,4 +139,4 @@ The **Timeline** tab includes a horizontally scrollable graphical overview with 
 - The soundtrack, text overlays, source in-points and other clip properties are preserved.
 - Edits update the active project and mark it as unsaved. Use **File → Save** to persist them.
 
-Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. Graphical dragging respects the same lock boundaries as table-based reordering and ripple edits; an edit that would move or ripple a locked clip is rejected. This is an initial sequence editor, not a full nonlinear timeline. Playback preview is available in the Render tab.
+Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. Graphical dragging respects the same lock boundaries as table-based reordering and ripple edits; an edit that would move or ripple a locked clip is rejected. This is an initial sequence editor, not a full nonlinear timeline. Playback preview is available in the Render tab; timeline seeking is enabled after a preview has been generated.

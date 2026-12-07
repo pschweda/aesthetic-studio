@@ -81,6 +81,7 @@ class TimelineEditorPanel(QWidget):
     """Show ordered timeline items and allow non-destructive clip adjustments."""
 
     timeline_changed = Signal(object)
+    preview_seek_requested = Signal(float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -99,6 +100,23 @@ class TimelineEditorPanel(QWidget):
 
         self.timeline_heading = QLabel("Graphical timeline", self)
         root.addWidget(self.timeline_heading)
+        zoom_controls = QHBoxLayout()
+        self.zoom_out_button = QPushButton("−", self)
+        self.zoom_out_button.setToolTip("Zoom out")
+        self.zoom_out_button.clicked.connect(lambda: self._change_zoom(0.8))
+        zoom_controls.addWidget(self.zoom_out_button)
+        self.zoom_in_button = QPushButton("+", self)
+        self.zoom_in_button.setToolTip("Zoom in")
+        self.zoom_in_button.clicked.connect(lambda: self._change_zoom(1.25))
+        zoom_controls.addWidget(self.zoom_in_button)
+        self.zoom_fit_button = QPushButton("Fit", self)
+        self.zoom_fit_button.setToolTip("Fit the complete timeline in the visible area")
+        self.zoom_fit_button.clicked.connect(self.fit_timeline)
+        zoom_controls.addWidget(self.zoom_fit_button)
+        self.zoom_label = QLabel("100%", self)
+        zoom_controls.addWidget(self.zoom_label)
+        zoom_controls.addStretch(1)
+        root.addLayout(zoom_controls)
         self.timeline_scroll = QScrollArea(self)
         self.timeline_scroll.setWidgetResizable(False)
         self.timeline_scroll.setHorizontalScrollBarPolicy(
@@ -109,6 +127,7 @@ class TimelineEditorPanel(QWidget):
         )
         self.timeline_canvas = TimelineCanvas(self.timeline_scroll)
         self.timeline_canvas.clip_selected.connect(self._select_item)
+        self.timeline_canvas.timeline_seek_requested.connect(self._on_canvas_seek_requested)
         self.timeline_canvas.clips_reorder_requested.connect(self._apply_drag_order)
         self.timeline_canvas.clip_duration_requested.connect(
             self._apply_canvas_duration
@@ -192,12 +211,51 @@ class TimelineEditorPanel(QWidget):
         self.status.setWordWrap(True)
         root.addWidget(self.status)
 
+    def _on_canvas_seek_requested(self, seconds: float) -> None:
+        self.set_playhead_seconds(seconds)
+        self.preview_seek_requested.emit(seconds)
+
+    def set_playhead_seconds(self, seconds: float) -> None:
+        self.timeline_canvas.set_playhead_seconds(seconds)
+
+    def _change_zoom(self, multiplier: float) -> None:
+        canvas = self.timeline_canvas
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_width = self.timeline_scroll.viewport().width()
+        center_x = scrollbar.value() + viewport_width / 2
+        center_seconds = max(0.0, (center_x - canvas.LEFT_GUTTER) / canvas._scale)
+        canvas.set_zoom(canvas.zoom * multiplier)
+        scrollbar.setValue(
+            max(0, canvas._time_x(center_seconds) - viewport_width // 2)
+        )
+        self._update_zoom_label()
+
+    def fit_timeline(self) -> None:
+        canvas = self.timeline_canvas
+        if canvas._timeline_duration <= 0:
+            return
+        available = max(
+            1,
+            self.timeline_scroll.viewport().width()
+            - canvas.LEFT_GUTTER
+            - canvas.RIGHT_GUTTER,
+        )
+        factor = available / (canvas._timeline_duration * canvas.PIXELS_PER_SECOND)
+        canvas.set_zoom(min(canvas.MAX_ZOOM, max(canvas.MIN_ZOOM, factor)))
+        self.timeline_scroll.horizontalScrollBar().setValue(0)
+        self._update_zoom_label()
+
+    def _update_zoom_label(self) -> None:
+        self.zoom_label.setText(f"{round(self.timeline_canvas.zoom * 100)}%")
+
     def set_timeline(self, timeline: Timeline) -> None:
         """Display a new active timeline."""
         self.timeline = timeline
         self._selected_item_id = None
         self.timeline_canvas.set_selected_item(None)
         self.timeline_canvas.set_timeline(timeline)
+        self.timeline_canvas.set_playhead_seconds(0.0)
+        self._update_zoom_label()
         self._refresh_waveform()
         self._populate()
         self.selected_label.setText("Select a clip to inspect it.")

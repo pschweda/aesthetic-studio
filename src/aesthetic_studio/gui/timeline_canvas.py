@@ -19,6 +19,7 @@ class TimelineCanvas(QWidget):
     clips_reorder_requested = Signal(object, str)
     clip_duration_requested = Signal(str, float)
     clip_start_requested = Signal(str, float)
+    timeline_seek_requested = Signal(float)
 
     LEFT_GUTTER = 92
     RIGHT_GUTTER = 24
@@ -31,6 +32,8 @@ class TimelineCanvas(QWidget):
     BOTTOM = 12
     MINIMUM_WIDTH = 900
     PIXELS_PER_SECOND = 80
+    MIN_ZOOM = 0.05
+    MAX_ZOOM = 8.0
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -38,7 +41,9 @@ class TimelineCanvas(QWidget):
         self.waveform_data: WaveformData | None = None
         self.selected_item_id: str | None = None
         self._timeline_duration = 1.0
-        self._scale = 1.0
+        self._scale = float(self.PIXELS_PER_SECOND)
+        self._zoom = 1.0
+        self.playhead_seconds = 0.0
         self._drag_mode: str | None = None
         self._drag_item_id: str | None = None
         self._drag_start_x = 0.0
@@ -62,11 +67,31 @@ class TimelineCanvas(QWidget):
         self.selected_item_id = item_id
         self.update()
 
+    @property
+    def zoom(self) -> float:
+        return self._zoom
+
+    def set_zoom(self, factor: float) -> None:
+        self._zoom = min(self.MAX_ZOOM, max(self.MIN_ZOOM, float(factor)))
+        self._update_geometry()
+        self.update()
+
+    def set_playhead_seconds(self, seconds: float) -> None:
+        self.playhead_seconds = min(self._timeline_duration, max(0.0, float(seconds)))
+        self.update()
+
+    def _x_to_time(self, x: float) -> float:
+        return min(
+            self._timeline_duration,
+            max(0.0, (x - self.LEFT_GUTTER) / max(self._scale, 0.001)),
+        )
+
     def _update_geometry(self) -> None:
         timeline = self.timeline
         if timeline is None:
             self._timeline_duration = 1.0
-            self._scale = 1.0
+            self._scale = self.PIXELS_PER_SECOND * self._zoom
+            self.playhead_seconds = 0.0
             self.setFixedSize(self.MINIMUM_WIDTH, 180)
             return
         audio_end = max(
@@ -74,15 +99,14 @@ class TimelineCanvas(QWidget):
             default=0.0,
         )
         self._timeline_duration = max(timeline.duration_seconds, audio_end, 0.1)
+        self.playhead_seconds = min(self.playhead_seconds, self._timeline_duration)
+        self._scale = self.PIXELS_PER_SECOND * self._zoom
         desired_width = max(
-            self.MINIMUM_WIDTH,
+            self.LEFT_GUTTER + self.RIGHT_GUTTER + 1,
             self.LEFT_GUTTER
-            + self._timeline_duration * self.PIXELS_PER_SECOND
+            + self._timeline_duration * self._scale
             + self.RIGHT_GUTTER,
         )
-        self._scale = (
-            desired_width - self.LEFT_GUTTER - self.RIGHT_GUTTER
-        ) / self._timeline_duration
         self.setFixedSize(desired_width, 180)
 
     def clip_geometry(self, item_id: str):
@@ -185,6 +209,8 @@ class TimelineCanvas(QWidget):
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRoundedRect(x, y, width, height, 4, 4)
 
+        self._paint_playhead(painter)
+
         audio_track = timeline.audio_tracks[0] if timeline.audio_tracks else None
         audio_rect_x = self.LEFT_GUTTER
         audio_rect_width = self.width() - self.LEFT_GUTTER - self.RIGHT_GUTTER
@@ -240,6 +266,13 @@ class TimelineCanvas(QWidget):
             half_height = max(1, round(amplitude * (self.AUDIO_HEIGHT / 2 - 5)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
 
+    def _paint_playhead(self, painter: QPainter) -> None:
+        x = self._time_x(self.playhead_seconds)
+        painter.setPen(QPen(QColor("#e05252"), 2))
+        painter.drawLine(x, self.TOP, x, self.AUDIO_TOP + self.AUDIO_HEIGHT)
+        painter.setBrush(QColor("#e05252"))
+        painter.drawEllipse(x - 4, self.TOP - 2, 8, 8)
+
     def _clip_at(self, x: float, y: float):
         if self.timeline is None:
             return None
@@ -262,6 +295,13 @@ class TimelineCanvas(QWidget):
         y = event.position().y()
         hit = self._clip_at(x, y)
         if hit is None:
+            if (
+                self.LEFT_GUTTER <= x <= self.width() - self.RIGHT_GUTTER
+                and self.TOP <= y <= self.AUDIO_TOP + self.AUDIO_HEIGHT
+            ):
+                self.timeline_seek_requested.emit(self._x_to_time(x))
+                event.accept()
+                return
             super().mousePressEvent(event)
             return
         clip, (left, _top, width, _height) = hit
@@ -269,6 +309,7 @@ class TimelineCanvas(QWidget):
         if clip.locked:
             self._drag_mode = None
             self.setToolTip("This clip is locked. Unlock it before moving or resizing.")
+            self.timeline_seek_requested.emit(self._x_to_time(x))
             event.accept()
             return
         edge_tolerance = min(9, max(4, width // 4))
@@ -326,6 +367,7 @@ class TimelineCanvas(QWidget):
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
         if abs(delta_seconds) < 0.01:
+            self.timeline_seek_requested.emit(self._x_to_time(event.position().x()))
             event.accept()
             return
         if mode == "resize-left":
