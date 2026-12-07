@@ -48,7 +48,9 @@ def test_evaluation_measures_contiguous_transitions_and_coverage(tmp_path: Path)
         make_asset(tmp_path, "bright-blue", 0.9, 4),
     ]
 
-    metrics = evaluate_visual_sequence(make_timeline("dark-red", "dark-red-2", "bright-blue"), assets)
+    metrics = evaluate_visual_sequence(
+        make_timeline("dark-red", "dark-red-2", "bright-blue"), assets
+    )
 
     assert metrics.item_count == 3
     assert metrics.possible_transition_count == 2
@@ -83,7 +85,9 @@ def test_missing_or_stale_descriptors_are_excluded(tmp_path: Path) -> None:
     stale = make_asset(tmp_path, "stale", 0.3, 1)
     stale.visual_analysis_version = VISUAL_DESCRIPTOR_VERSION - 1
 
-    metrics = evaluate_visual_sequence(make_timeline("first", "stale", "first"), [first, stale])
+    metrics = evaluate_visual_sequence(
+        make_timeline("first", "stale", "first"), [first, stale]
+    )
 
     assert metrics.possible_transition_count == 2
     assert metrics.measured_transition_count == 0
