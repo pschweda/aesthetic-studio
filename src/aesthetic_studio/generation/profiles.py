@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import uuid
-from dataclasses import asdict, dataclass, field
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -20,12 +20,12 @@ class GenerationProfileError(ValueError):
     """Raised when a generation profile is invalid or cannot be persisted."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class GenerationProfile:
     """A reusable set of generation options, independent of any project or media files."""
 
     name: str
-    settings: SequenceSettings = field(default_factory=SequenceSettings)
+    settings: SequenceSettings = dataclasses.field(default_factory=SequenceSettings)
     profile_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     source_collection_id: str = "all"
     source_tag: str = "all"
@@ -70,7 +70,7 @@ class GenerationProfile:
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-compatible representation of this profile."""
-        settings = asdict(self.settings)
+        settings = dataclasses.asdict(self.settings)
         settings["sync_event_types"] = [
             event_type.value for event_type in self.settings.sync_event_types
         ]
@@ -116,12 +116,12 @@ class GenerationProfile:
             raise GenerationProfileError(f"Invalid generation profile data: {exc}") from exc
 
 
-@dataclass(slots=True)
+@dataclasses.dataclass(slots=True)
 class GenerationProfileStore:
     """Manage named profiles in a separate, versioned local JSON file."""
 
     path: Path
-    profiles: dict[str, GenerationProfile] = field(default_factory=dict)
+    profiles: dict[str, GenerationProfile] = dataclasses.field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.path = Path(self.path).expanduser()
