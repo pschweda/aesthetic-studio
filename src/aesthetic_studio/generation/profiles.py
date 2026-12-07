@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import tempfile
 import uuid
-import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,7 @@ class GenerationProfile:
 
     name: str
     settings: SequenceSettings = dataclasses.field(default_factory=SequenceSettings)
-    profile_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    profile_id: str = dataclasses.field(default_factory=lambda: str(uuid.uuid4()))
     source_collection_id: str = "all"
     source_tag: str = "all"
     sync_to_audio: bool = False
