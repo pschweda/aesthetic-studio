@@ -15,11 +15,11 @@ def filter_source_assets(
     tags: tuple[str, ...] | list[str] = (),
     tag_mode: str = "all",
 ) -> list[MediaAsset]:
-    """Return library assets matching a collection and optional tag expression.
+    """Return library assets matching collection and optional tag expressions.
 
-    Collection names and IDs are accepted case-insensitively. Selected tags use
-    AND semantics by default; OR semantics retain assets matching any selected tag.
-    The input library and its assets are never modified.
+    Collection names and IDs are accepted case-insensitively. Multiple collections
+    use any/all membership matching; selected tags use AND by default or OR when
+    requested. The input library and its assets are never modified.
     """
     if tag_mode not in {"all", "any"}:
         raise ValueError("tag_mode must be 'all' or 'any'.")
