@@ -88,10 +88,10 @@ To use a music file as the soundtrack, its probed duration becomes the default s
 aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --video-ratio 0.5 --seed 42
 ```
 
-You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades and optional overlapping crossfades can be configured independently:
+You can shorten the soundtrack-backed project and configure its volume and audio fades. Visual fades, optional overlapping crossfades and visual treatments can be configured independently:
 
 ```powershell
-aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25 --transition-duration 0.35
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --duration 120 --audio-volume 0.85 --audio-fade-in 2 --audio-fade-out 4 --visual-fade-in 0.25 --visual-fade-out 0.25 --transition-duration 0.35 --color-saturation 0.85 --blur 0.4 --grain 12
 ```
 
 To align visual cuts with detected beats and percussive onsets in that same soundtrack, install the optional analysis dependency and enable synchronization:
@@ -127,6 +127,9 @@ Useful options:
 | `--sync-min-gap` | 0.25 | Minimum spacing between synchronized cuts, in seconds |
 | `--visual-fade-in / --visual-fade-out` | 0 / 0 | Fade each image/video segment from/to black, in seconds; combined duration cannot exceed the segment |
 | `--transition-duration` | 0 | Overlap adjacent visuals with a fade transition, in seconds; zero preserves hard cuts |
+| `--color-brightness / --color-contrast / --color-saturation / --color-gamma` | 0 / 1 / 1 / 1 | Project-wide color adjustment; neutral values preserve source color |
+| `--blur` | 0 | Gaussian blur sigma, 0–10; zero disables blur |
+| `--grain` | 0 | Temporal film grain strength, 0–100; zero disables grain |
 | `--video-ratio` | 0.5 | Target video share by duration, from 0 to 1 |
 | `--video-min / --video-max` | 0.5 / 2.0 | Video segment duration range in seconds |
 | `--image-min / --image-max` | 2.0 / 5.0 | Still-image display range in seconds |
