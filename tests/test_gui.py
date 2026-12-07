@@ -2228,7 +2228,7 @@ def test_render_panel_restores_and_persists_audio_reactive_project_settings(appl
     assert len(changes) == 2
 
 
-def test_generation_profile_controls_round_trip_audio_reactive_options(tmp_path) -> None:
+def test_generation_profile_controls_round_trip_audio_reactive_options(application, tmp_path) -> None:
     from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 
     panel = GenerationSettingsPanel(tmp_path / "library.json")
