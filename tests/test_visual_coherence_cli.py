@@ -51,10 +51,16 @@ def test_evaluate_visual_coherence_command_reports_comparison(tmp_path: Path, ca
     baseline = save_project("baseline", ("dark", "bright", "dark"))
     candidate = save_project("candidate", ("dark", "similar", "dark"))
 
-    exit_code = main([
-        "evaluate-visual-coherence", str(baseline), str(candidate),
-        "--library", str(library_path), "--json",
-    ])
+    exit_code = main(
+        [
+            "evaluate-visual-coherence",
+            str(baseline),
+            str(candidate),
+            "--library",
+            str(library_path),
+            "--json",
+        ]
+    )
 
     report = json.loads(capsys.readouterr().out)
     assert exit_code == 0
