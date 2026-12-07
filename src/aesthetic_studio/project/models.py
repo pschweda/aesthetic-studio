@@ -348,7 +348,7 @@ class Timeline:
             ("audio_reactive_saturation", self.audio_reactive_saturation, 0.0, 1.0),
         ):
             _validate_number(value, field_name, minimum=minimum, maximum=maximum)
-        if self.audio_reactive_sync_mode not in {"energy", "combined", "events"}:
+        if not isinstance(self.audio_reactive_sync_mode, str) or self.audio_reactive_sync_mode not in {"energy", "combined", "events"}:
             raise TimelineValidationError(
                 "audio_reactive_sync_mode must be energy, combined or events."
             )
