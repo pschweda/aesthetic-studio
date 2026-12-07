@@ -337,10 +337,10 @@ class Timeline:
             _validate_number(
                 value, field_name, minimum=minimum, maximum=maximum
             )
-        if not isinstance(self.audio_reactive_motion, bool) or not isinstance(
-            self.audio_reactive_color, bool
-        ):
-            raise TimelineValidationError("Audio-reactive enable flags must be booleans.")
+        if not isinstance(self.audio_reactive_motion, bool):
+            raise TimelineValidationError("audio_reactive_motion must be a boolean.")
+        if not isinstance(self.audio_reactive_color, bool):
+            raise TimelineValidationError("audio_reactive_color must be a boolean.")
         for field_name, value, minimum, maximum in (
             ("audio_reactive_strength", self.audio_reactive_strength, 0.0, 2.0),
             ("audio_reactive_sensitivity", self.audio_reactive_sensitivity, 0.25, 3.0),
