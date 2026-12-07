@@ -711,8 +711,9 @@ class RenderSettingsPanel(QWidget):
         self.render_button.setEnabled(False)
         self.preview_button.setEnabled(False)
         self.progress.show()
-        audio_reactive = self.audio_reactive.isChecked()
-        color_reactive = self.color_reactive.isChecked()
+        has_single_soundtrack = len(self.timeline.audio_tracks) == 1
+        audio_reactive = has_single_soundtrack and self.audio_reactive.isChecked()
+        color_reactive = has_single_soundtrack and self.color_reactive.isChecked()
         self.status_label.setText(
             "Preparing audio-reactive preview…"
             if audio_reactive or color_reactive
