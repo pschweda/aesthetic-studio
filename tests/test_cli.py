@@ -967,3 +967,94 @@ def test_analyze_visuals_command_force_recomputes_cached_descriptors(
     assert exit_code == 0
     assert output["summary"]["analyzed_count"] == 1
     assert output["summary"]["skipped_count"] == 0
+
+
+def test_generate_command_filters_sources_by_collection_and_tag_expression(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.media.models import MediaAsset, MediaKind
+    from aesthetic_studio.project.models import Timeline
+
+    forest_path = tmp_path / "forest.jpg"
+    ocean_path = tmp_path / "ocean.jpg"
+    city_path = tmp_path / "city.jpg"
+    for path in (forest_path, ocean_path, city_path):
+        Image.new("RGB", (64, 36)).save(path)
+
+    forest = MediaAsset(
+        asset_id="forest", path=str(forest_path), kind=MediaKind.IMAGE,
+        file_size_bytes=100, tags=["Nature", "Green"],
+    )
+    ocean = MediaAsset(
+        asset_id="ocean", path=str(ocean_path), kind=MediaKind.IMAGE,
+        file_size_bytes=100, tags=["nature", "Blue"],
+    )
+    city = MediaAsset(
+        asset_id="city", path=str(city_path), kind=MediaKind.IMAGE,
+        file_size_bytes=100, tags=["Urban", "Green"],
+    )
+    library = MediaLibrary(
+        assets={asset.asset_id: asset for asset in (forest, ocean, city)}
+    )
+    collection = library.create_collection("Dreamy Nature", collection_id="dreamy")
+    library.add_assets_to_collection(collection.collection_id, ["forest", "ocean"])
+    library_path = tmp_path / "library.json"
+    library.save(library_path)
+    output_path = tmp_path / "filtered.json"
+
+    exit_code = main([
+        "generate", "--duration", "3", "--image-min", "3", "--image-max", "3",
+        "--library", str(library_path), "--output", str(output_path), "--json",
+        "--collection", "dreamy nature", "--tag", "NATURE", "--tag", "green",
+        "--tag-mode", "all",
+    ])
+
+    report = json.loads(capsys.readouterr().out)
+    timeline = Timeline.load(output_path)
+    assert exit_code == 0
+    assert report["source_collection"] == "dreamy nature"
+    assert report["source_tags"] == ["NATURE", "green"]
+    assert report["source_tag_mode"] == "all"
+    assert report["eligible_source_asset_count"] == 1
+    assert {item.asset_id for item in timeline.items} == {"forest"}
+
+
+def test_generate_command_supports_any_tag_matching_and_rejects_empty_filter(
+    tmp_path: Path, capsys
+) -> None:
+    from aesthetic_studio.media.models import MediaAsset, MediaKind
+    from aesthetic_studio.project.models import Timeline
+
+    first_path = tmp_path / "first.jpg"
+    second_path = tmp_path / "second.jpg"
+    Image.new("RGB", (64, 36)).save(first_path)
+    Image.new("RGB", (64, 36)).save(second_path)
+    first = MediaAsset(
+        asset_id="first", path=str(first_path), kind=MediaKind.IMAGE,
+        file_size_bytes=100, tags=["nature"],
+    )
+    second = MediaAsset(
+        asset_id="second", path=str(second_path), kind=MediaKind.IMAGE,
+        file_size_bytes=100, tags=["urban"],
+    )
+    library_path = tmp_path / "library.json"
+    MediaLibrary({"first": first, "second": second}).save(library_path)
+    output_path = tmp_path / "any.json"
+
+    exit_code = main([
+        "generate", "--duration", "4", "--image-min", "1", "--image-max", "1",
+        "--library", str(library_path), "--output", str(output_path), "--json",
+        "--tag", "nature", "--tag", "urban", "--tag-mode", "any",
+    ])
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["eligible_source_asset_count"] == 2
+    assert {item.asset_id for item in Timeline.load(output_path).items} == {"first", "second"}
+
+    empty_exit = main([
+        "generate", "--duration", "2", "--library", str(library_path),
+        "--output", str(tmp_path / "empty.json"), "--collection", "does-not-exist",
+    ])
+    assert empty_exit == 1
+    assert "contains no media assets" in capsys.readouterr().out
