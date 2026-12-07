@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio import (
     AudioAnalysis,
     AudioAnalysisDependencyError,
+    AudioAnalysisFileError,
     AudioDetectionError,
     MusicIntegrationError,
     SyncEventType,
@@ -132,6 +133,15 @@ class GenerationSettingsPanel(QWidget):
         lyric_row.addWidget(browse_lyrics)
         form.addRow("Lyrics for synchronization", lyric_row)
 
+        analysis_row = QHBoxLayout()
+        self.analysis_path = QLineEdit(self)
+        self.analysis_path.setPlaceholderText("Optional corrected audio-analysis JSON")
+        analysis_row.addWidget(self.analysis_path, 1)
+        browse_analysis = QPushButton("Browse…", self)
+        browse_analysis.clicked.connect(self._choose_analysis_document)
+        analysis_row.addWidget(browse_analysis)
+        form.addRow("Corrected sync analysis", analysis_row)
+
         self.sync_interval = self._double_spin(1.5, 0.1, 60, 0.1)
         self.sync_tolerance = self._double_spin(0.15, 0, 2, 0.05)
         self.sync_min_gap = self._double_spin(0.25, 0.05, 10, 0.05)
@@ -226,6 +236,7 @@ class GenerationSettingsPanel(QWidget):
             self.sync_interval,
             self.sync_tolerance,
             self.sync_min_gap,
+            self.analysis_path,
         ):
             control.setEnabled(enabled)
 
@@ -300,6 +311,16 @@ class GenerationSettingsPanel(QWidget):
             for line in lyrics.lines
             for word in line.words
         )
+
+    def _choose_analysis_document(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose corrected audio analysis",
+            self.analysis_path.text().strip(),
+            "Audio analysis (*.json);;All files (*)",
+        )
+        if selected:
+            self.analysis_path.setText(selected)
 
     def _choose_output(self) -> None:
         selected, _ = QFileDialog.getSaveFileName(
@@ -381,6 +402,24 @@ class GenerationSettingsPanel(QWidget):
                 )
 
             if self.sync_to_audio.isChecked():
+                analysis_path = self.analysis_path.text().strip()
+                if analysis_path:
+                    audio_analysis = AudioAnalysis.load(Path(analysis_path).expanduser())
+                    if Path(audio_analysis.source_path).expanduser().resolve() != Path(music_path).expanduser().resolve():
+                        raise ValueError(
+                            "The corrected analysis belongs to a different soundtrack. "
+                            "Choose the matching audio file or analyze this soundtrack again."
+                        )
+                    if audio_analysis.duration_seconds < target_duration:
+                        raise ValueError(
+                            "The corrected analysis is shorter than the requested timeline duration."
+                        )
+                    if lyric_document is not None:
+                        audio_analysis = lyric_document.add_to_analysis(audio_analysis)
+                    self._complete_generation(
+                        target_duration, soundtrack, audio_analysis, lyric_document
+                    )
+                    return
                 self._settings_content.setEnabled(False)
                 self.status_label.setText(
                     "Analyzing soundtrack beats and onsets in the background…"
@@ -401,6 +440,7 @@ class GenerationSettingsPanel(QWidget):
             MediaLibraryError,
             AudioAnalysisDependencyError,
             AudioDetectionError,
+            AudioAnalysisFileError,
             MusicIntegrationError,
             SequenceGenerationError,
             TimelineFileError,
