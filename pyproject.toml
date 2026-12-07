@@ -42,6 +42,9 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra"
+markers = [
+    "slow: resource-intensive integration or rendering tests excluded from routine pull-request checks",
+]
 
 [tool.ruff]
 line-length = 100
