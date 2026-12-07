@@ -809,3 +809,73 @@ def test_timeline_canvas_rejects_locked_boundary_crossing_on_release(
     ]
 
     canvas.close()
+
+
+
+@pytest.mark.parametrize(
+    ("mode", "locked_index", "expected_allowed"),
+    [
+        ("resize-left", None, True),
+        ("resize-left", 0, False),
+        ("resize-left", 2, False),
+        ("resize-right", None, True),
+        ("resize-right", 2, False),
+    ],
+)
+def test_timeline_canvas_resize_respects_locked_affected_clips(
+    application,
+    tmp_path: Path,
+    mode: str,
+    locked_index: int | None,
+    expected_allowed: bool,
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = _timeline(tmp_path)
+    if locked_index is not None:
+        timeline.items[locked_index].locked = True
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+
+    assert canvas._resize_is_allowed("second", mode) is expected_allowed
+
+    canvas.close()
+
+
+@pytest.mark.parametrize(
+    ("edge", "locked_index"),
+    [("left", 0), ("right", 2)],
+)
+def test_timeline_canvas_does_not_start_resize_at_locked_boundary(
+    application, tmp_path: Path, edge: str, locked_index: int
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = _timeline(tmp_path)
+    timeline.items[locked_index].locked = True
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    canvas.show()
+    geometry = canvas.clip_geometry("second")
+    assert geometry is not None
+    left, top, width, height = geometry
+    x = left + 1 if edge == "left" else left + width - 1
+    QTest.mousePress(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x, top + height // 2),
+    )
+
+    assert canvas._drag_mode is None
+    assert canvas.cursor().shape() == Qt.CursorShape.ForbiddenCursor
+    assert "locked" in canvas.toolTip().lower()
+
+    QTest.mouseRelease(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x, top + height // 2),
+    )
+    canvas.close()
