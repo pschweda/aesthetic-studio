@@ -11,7 +11,13 @@ import pytest
 
 from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.media.models import MediaAsset, MediaKind
-from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.project.models import (
+    AudioTrack,
+    TextOverlay,
+    Timeline,
+    TimelineItem,
+    TimelineItemKind,
+)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 qt_widgets = pytest.importorskip("PySide6.QtWidgets")
@@ -1478,6 +1484,43 @@ def test_graphical_timeline_scales_clips_and_selects_them(application) -> None:
     )
     assert selected.count() == 1
     assert selected.at(0)[0] == timeline.items[1].item_id
+    canvas.close()
+
+
+def test_timeline_text_overlay_hover_shows_full_content_and_timing(application) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    overlay = TextOverlay(
+        text="A complete lyric line that cannot fit inside the block",
+        start_seconds=1.0,
+        duration_seconds=0.25,
+    )
+    canvas = TimelineCanvas()
+    canvas.set_timeline(
+        Timeline(name="Overlay hover", duration_seconds=4, text_overlays=[overlay])
+    )
+    canvas.show()
+    application.processEvents()
+
+    geometry = canvas.text_overlay_geometry(overlay.overlay_id)
+    assert geometry is not None
+    left, top, width, height = geometry
+    QTest.mouseMove(
+        canvas,
+        QPoint(left + width // 2, top + height // 2),
+    )
+    application.processEvents()
+
+    tooltip = canvas.toolTip()
+    assert overlay.text in tooltip
+    assert "Start: 1.000 s" in tooltip
+    assert "Duration: 0.250 s" in tooltip
+    assert "End: 1.250 s" in tooltip
+    assert canvas.cursor().shape() == Qt.CursorShape.PointingHandCursor
+
     canvas.close()
 
 
