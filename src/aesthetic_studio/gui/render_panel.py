@@ -293,6 +293,7 @@ class RenderSettingsPanel(QWidget):
     preview_ready = Signal(str)
     preview_failed = Signal(str)
     preview_position_changed = Signal(float)
+    project_settings_changed = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -379,6 +380,16 @@ class RenderSettingsPanel(QWidget):
         self.motion_sync_mode.addItem("Beats and transients only", "events")
         self.motion_sync_mode.setEnabled(False)
         form.addRow("Audio response", self.motion_sync_mode)
+
+        for control in (
+            self.audio_reactive, self.color_reactive, self.color_brightness,
+            self.color_saturation, self.motion_strength, self.motion_sensitivity,
+        ):
+            signal = control.toggled if isinstance(control, QCheckBox) else control.valueChanged
+            signal.connect(self._sync_audio_reactive_settings)
+        self.motion_sync_mode.currentIndexChanged.connect(
+            self._sync_audio_reactive_settings
+        )
 
         self.timeout = QSpinBox(self)
         self.timeout.setRange(0, 86400)
@@ -471,6 +482,23 @@ class RenderSettingsPanel(QWidget):
             self._clear_preview()
         self.timeline = timeline
         self.project_path = Path(path) if path is not None else None
+        settings = (
+            (self.audio_reactive, timeline.audio_reactive_motion),
+            (self.color_reactive, timeline.audio_reactive_color),
+            (self.color_brightness, round(timeline.audio_reactive_brightness * 100)),
+            (self.color_saturation, round(timeline.audio_reactive_saturation * 100)),
+            (self.motion_strength, round(timeline.audio_reactive_strength * 100)),
+            (self.motion_sensitivity, timeline.audio_reactive_sensitivity),
+        )
+        for control, value in settings:
+            control.blockSignals(True)
+            control.setChecked(value) if isinstance(control, QCheckBox) else control.setValue(value)
+            control.blockSignals(False)
+        sync_index = self.motion_sync_mode.findData(timeline.audio_reactive_sync_mode)
+        self.motion_sync_mode.blockSignals(True)
+        self.motion_sync_mode.setCurrentIndex(sync_index if sync_index >= 0 else 0)
+        self.motion_sync_mode.blockSignals(False)
+        self._update_audio_reactive_controls(False)
         self.preview_button.setEnabled(bool(timeline.items) and self._thread is None)
         has_single_soundtrack = len(timeline.audio_tracks) == 1
         self.audio_reactive.setEnabled(has_single_soundtrack)
@@ -512,6 +540,24 @@ class RenderSettingsPanel(QWidget):
         color_enabled = self.color_reactive.isChecked()
         self.color_brightness.setEnabled(color_enabled)
         self.color_saturation.setEnabled(color_enabled)
+
+    def _sync_audio_reactive_settings(self, _value=None) -> None:
+        """Persist render-panel audio-reactive controls in the active project model."""
+        if self.timeline is None:
+            return
+        values = {
+            "audio_reactive_motion": self.audio_reactive.isChecked(),
+            "audio_reactive_color": self.color_reactive.isChecked(),
+            "audio_reactive_strength": self.motion_strength.value() / 100,
+            "audio_reactive_sensitivity": self.motion_sensitivity.value(),
+            "audio_reactive_sync_mode": self.motion_sync_mode.currentData(),
+            "audio_reactive_brightness": self.color_brightness.value() / 100,
+            "audio_reactive_saturation": self.color_saturation.value() / 100,
+        }
+        if any(getattr(self.timeline, name) != value for name, value in values.items()):
+            for name, value in values.items():
+                setattr(self.timeline, name, value)
+            self.project_settings_changed.emit(self.timeline)
 
     def _mark_output_customized(self, _text: str) -> None:
         self._output_customized = True
