@@ -292,6 +292,7 @@ class RenderSettingsPanel(QWidget):
     render_cancelled = Signal()
     preview_ready = Signal(str)
     preview_failed = Signal(str)
+    preview_position_changed = Signal(float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -603,8 +604,17 @@ class RenderSettingsPanel(QWidget):
         self.play_button.setText("Pause" if playing else "Play")
         self.stop_button.setEnabled(state != QMediaPlayer.PlaybackState.StoppedState)
 
+    def seek_preview(self, seconds: float) -> None:
+        """Seek the loaded playback preview to a project-time position."""
+        if self.player.duration() <= 0 or self.player.source().isEmpty():
+            return
+        position = min(self.player.duration(), max(0, round(float(seconds) * 1000)))
+        self.player.setPosition(position)
+        self._update_preview_position(position)
+
     @Slot(int)
     def _update_preview_position(self, position: int) -> None:
+        self.preview_position_changed.emit(max(0, position) / 1000.0)
         self.preview_seek.blockSignals(True)
         self.preview_seek.setValue(position)
         self.preview_seek.blockSignals(False)
