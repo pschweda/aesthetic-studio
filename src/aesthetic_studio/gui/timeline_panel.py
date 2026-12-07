@@ -173,8 +173,6 @@ class TimelineEditorPanel(QWidget):
             f"{'Locked' if clip.locked else 'Unlocked'}"
         )
         self.duration.setValue(clip.duration_seconds)
-        self.start_time.setValue(clip.start_seconds)
-        self._update_start_time_control()
         self.apply_button.setEnabled(True)
         self.lock_button.setEnabled(True)
         self.lock_button.setText("Unlock clip" if clip.locked else "Lock clip")
