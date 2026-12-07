@@ -300,6 +300,12 @@ class Timeline:
     schema_version: int = TIMELINE_SCHEMA_VERSION
     lyrics: LyricDocument | None = None
     transition_duration_seconds: float = 0.0
+    color_brightness: float = 0.0
+    color_contrast: float = 1.0
+    color_saturation: float = 1.0
+    color_gamma: float = 1.0
+    blur_sigma: float = 0.0
+    grain_strength: float = 0.0
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -313,6 +319,17 @@ class Timeline:
             "transition_duration_seconds",
             minimum=0,
         )
+        for field_name, value, minimum, maximum in (
+            ("color_brightness", self.color_brightness, -1.0, 1.0),
+            ("color_contrast", self.color_contrast, 0.0, 2.0),
+            ("color_saturation", self.color_saturation, 0.0, 3.0),
+            ("color_gamma", self.color_gamma, 0.1, 10.0),
+            ("blur_sigma", self.blur_sigma, 0.0, 10.0),
+            ("grain_strength", self.grain_strength, 0.0, 100.0),
+        ):
+            _validate_number(
+                value, field_name, minimum=minimum, maximum=maximum
+            )
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
@@ -360,6 +377,12 @@ class Timeline:
                 "height": self.height,
                 "frame_rate": self.frame_rate,
                 "transition_duration_seconds": self.transition_duration_seconds,
+                "color_brightness": self.color_brightness,
+                "color_contrast": self.color_contrast,
+                "color_saturation": self.color_saturation,
+                "color_gamma": self.color_gamma,
+                "blur_sigma": self.blur_sigma,
+                "grain_strength": self.grain_strength,
             },
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
@@ -438,6 +461,12 @@ class Timeline:
                 height=settings.get("height", 1080),
                 frame_rate=settings.get("frame_rate", 30.0),
                 transition_duration_seconds=settings.get("transition_duration_seconds", 0.0),
+                color_brightness=settings.get("color_brightness", 0.0),
+                color_contrast=settings.get("color_contrast", 1.0),
+                color_saturation=settings.get("color_saturation", 1.0),
+                color_gamma=settings.get("color_gamma", 1.0),
+                blur_sigma=settings.get("blur_sigma", 0.0),
+                grain_strength=settings.get("grain_strength", 0.0),
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,
