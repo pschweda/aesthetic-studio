@@ -366,6 +366,8 @@ def _visual_filter(
     timeline: Timeline,
     motion_curve: ImageMotionCurve | None = None,
     effect_curve: VisualEffectCurve | None = None,
+    brightness_amount: float = 0.08,
+    saturation_amount: float = 0.20,
 ) -> str:
     width = timeline.width
     height = timeline.height
@@ -446,9 +448,13 @@ def _visual_filter(
         filters[0] = filters[0].replace(
             ",setpts=PTS-STARTPTS",
             (
-                ",eq=brightness='0.08*("
+                ",eq=brightness='"
+                + _number(brightness_amount)
+                + "*("
                 + intensity
-                + ")':saturation='1+0.20*("
+                + ")':saturation='1+"
+                + _number(saturation_amount)
+                + "*("
                 + intensity
                 + ")':eval=frame,setpts=PTS-STARTPTS"
             ),
@@ -471,6 +477,8 @@ def build_ffmpeg_command(
     ffmpeg_path: str | None = None,
     image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
     visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
+    brightness_amount: float = 0.08,
+    saturation_amount: float = 0.20,
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
@@ -478,6 +486,19 @@ def build_ffmpeg_command(
     Source-video audio is never mapped; an optional AudioTrack is the sole output audio stream.
     """
     duration, soundtrack = _validate_timeline(timeline)
+    for name, value, maximum in (
+        ("brightness_amount", brightness_amount, 0.2),
+        ("saturation_amount", saturation_amount, 1.0),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 <= value <= maximum
+        ):
+            raise FFmpegRenderError(
+                f"{name} must be finite and between 0 and {maximum:g}."
+            )
     motion_curves = _validate_image_motion_curves(timeline, image_motion_curves)
     effect_curves = _validate_visual_effect_curves(timeline, visual_effect_curves)
     executable = ffmpeg_path or shutil.which("ffmpeg")
@@ -542,6 +563,8 @@ def build_ffmpeg_command(
             timeline,
             motion_curves.get(item.item_id),
             effect_curves.get(item.item_id),
+            brightness_amount,
+            saturation_amount,
         )
         for index, item in enumerate(timeline.items)
     ]
@@ -677,6 +700,8 @@ def render_timeline(
     overwrite: bool = False,
     image_motion_curves: Mapping[str, ImageMotionCurve] | None = None,
     visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
+    brightness_amount: float = 0.08,
+    saturation_amount: float = 0.20,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -713,6 +738,8 @@ def render_timeline(
         ffmpeg_path=ffmpeg_path,
         image_motion_curves=image_motion_curves,
         visual_effect_curves=visual_effect_curves,
+        brightness_amount=brightness_amount,
+        saturation_amount=saturation_amount,
     )
     temporary_path: Path | None = None
     try:
