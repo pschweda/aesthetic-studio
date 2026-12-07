@@ -204,11 +204,3 @@ class AudioWaveformWidget(QWidget):
             amplitude = self._data.peaks[index]
             half_height = max(1, round(amplitude * (bounds.height() / 2)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
-
-
-class WaveformAnalysisThreadFactory:
-    """Small seam to keep thread creation explicit in the timeline panel."""
-
-    @staticmethod
-    def create(path: str, parent: QWidget) -> WaveformAnalysisThread:
-        return WaveformAnalysisThread(path, parent)
