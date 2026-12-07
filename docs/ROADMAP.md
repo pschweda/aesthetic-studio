@@ -225,7 +225,7 @@ Implemented on `feat/gui-render-controls`: adds a Render tab for the active time
 Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering is implemented on `feat/gui-timeline-drag-drop-reordering`, and direct start-time editing is implemented on `feat/gui-timeline-start-time-editing`. In-app playback preview is implemented on `feat/gui-in-app-playback-preview`; soundtrack waveform display is implemented on `feat/gui-audio-waveform-display`.
 
 
-### M5.6 — GUI clip lock controls
+### M5.7 — Graphical timeline overview\n\nImplemented on `feat/gui-graphical-timeline-overview`: adds a horizontally scrollable graphical timeline with a shared time ruler, time-scaled visual clip blocks and soundtrack waveform on aligned tracks. Clicking a visual clip selects it in the existing inspector; the table remains available for exact timing, reordering and lock controls. Drag-based editing on the graphical canvas remains a possible later enhancement.\n\n### M5.6 — GUI clip lock controls
 
 Implemented on `feat/gui-timeline-clip-lock-controls`: adds a selected-clip Lock/Unlock control to the Timeline tab. Lock state is reflected in the clip table, emitted as an updated project, and persisted through the existing timeline format. The existing selected-range regeneration engine already treats locked clips as fixed anchors.
 
