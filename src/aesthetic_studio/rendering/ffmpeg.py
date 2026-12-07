@@ -326,6 +326,16 @@ def _text_overlay_filter(
 def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
     if not isinstance(timeline, Timeline):
         raise FFmpegRenderError("timeline must be a Timeline instance.")
+    transition = timeline.transition_duration_seconds
+    if (
+        isinstance(transition, bool)
+        or not isinstance(transition, (int, float))
+        or not math.isfinite(transition)
+        or transition < 0
+    ):
+        raise FFmpegRenderError(
+            "transition_duration_seconds must be finite and non-negative."
+        )
     if not timeline.items:
         raise FFmpegRenderError("Cannot render a timeline without visual items.")
     if len(timeline.audio_tracks) > 1:
