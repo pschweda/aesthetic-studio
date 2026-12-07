@@ -39,6 +39,7 @@ class TextOverlayEditorPanel(QWidget):
     """Create, edit and preview timed text layers without changing source media."""
 
     timeline_changed = Signal(object)
+    overlay_focus_requested = Signal(str)
 
     def __init__(
         self,
@@ -410,6 +411,7 @@ class TextOverlayEditorPanel(QWidget):
         if overlay is None:
             return
         self._selected_overlay_id = overlay_id
+        self.overlay_focus_requested.emit(overlay_id)
         self.text.setText(overlay.text)
         self.start.setValue(overlay.start_seconds)
         self.duration.setValue(overlay.duration_seconds)
