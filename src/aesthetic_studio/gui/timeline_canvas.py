@@ -197,6 +197,17 @@ class TimelineCanvas(QWidget):
         return Path(clip.source_path).name
 
     @staticmethod
+    def _text_overlay_tooltip(overlay) -> str:
+        """Show complete overlay content and timing when its block is hovered."""
+        content = overlay.text if overlay.text else "(empty text layer)"
+        return (
+            f"Text / lyric: {content}\n"
+            f"Start: {overlay.start_seconds:.3f} s\n"
+            f"Duration: {overlay.duration_seconds:.3f} s\n"
+            f"End: {overlay.end_seconds:.3f} s"
+        )
+
+    @staticmethod
     def _clip_tooltip(clip, clip_index: int) -> str:
         """Describe a clip fully when its on-canvas label is abbreviated."""
         details = [
@@ -690,6 +701,12 @@ class TimelineCanvas(QWidget):
                 self.setToolTip("Release to move the clip to the marked position.")
             self.update()
             event.accept()
+            return
+        overlay_hit = self._text_overlay_at(x, event.position().y())
+        if overlay_hit is not None:
+            self.setToolTip(self._text_overlay_tooltip(overlay_hit))
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            super().mouseMoveEvent(event)
             return
         hit = self._clip_at(x, event.position().y())
         if hit is not None:
