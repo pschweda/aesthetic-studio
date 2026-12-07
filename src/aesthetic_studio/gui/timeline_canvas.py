@@ -610,6 +610,17 @@ class TimelineCanvas(QWidget):
         if hit is None:
             if (
                 self.LEFT_GUTTER <= x <= self.width() - self.RIGHT_GUTTER
+                and self.TOP <= y <= self.TOP + self.RULER_HEIGHT
+            ):
+                self._drag_mode = "scrub"
+                self._drag_current_x = x
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+                self.setToolTip("Drag along the time ruler to scrub the playhead.")
+                self.timeline_seek_requested.emit(self._x_to_time(x))
+                event.accept()
+                return
+            if (
+                self.LEFT_GUTTER <= x <= self.width() - self.RIGHT_GUTTER
                 and self.TOP <= y <= self.AUDIO_TOP + self.AUDIO_HEIGHT
             ):
                 self.timeline_seek_requested.emit(self._x_to_time(x))
@@ -662,6 +673,11 @@ class TimelineCanvas(QWidget):
 
     def mouseMoveEvent(self, event) -> None:
         x = event.position().x()
+        if self._drag_mode == "scrub":
+            self._drag_current_x = x
+            self.timeline_seek_requested.emit(self._x_to_time(x))
+            event.accept()
+            return
         if self._drag_mode is not None:
             self._drag_current_x = x
             self.drag_position_changed.emit(x)
@@ -715,6 +731,13 @@ class TimelineCanvas(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._drag_mode == "scrub":
+            self._drag_mode = None
+            self._drag_current_x = event.position().x()
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.timeline_seek_requested.emit(self._x_to_time(self._drag_current_x))
+            event.accept()
+            return
         if (
             event.button() != Qt.MouseButton.LeftButton
             or self._drag_mode is None
