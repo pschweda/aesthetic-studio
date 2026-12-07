@@ -1340,3 +1340,126 @@ def test_graphical_timeline_edits_preserve_locked_clip_boundaries(application) -
     ]
     assert "fixed boundaries" in panel.status.text().lower()
     panel.close()
+
+
+def test_graphical_timeline_zoom_and_playhead_are_time_scaled(application) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = Timeline(
+        name="Zoom and playhead",
+        items=[
+            TimelineItem(
+                source_path="clip.mp4",
+                kind=TimelineItemKind.VIDEO,
+                start_seconds=0,
+                duration_seconds=20,
+            )
+        ],
+    )
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    original_scale = canvas._scale
+    canvas.set_zoom(2.0)
+    assert canvas._scale == original_scale * 2
+    canvas.set_playhead_seconds(5.0)
+    assert canvas.playhead_seconds == 5.0
+    canvas.set_playhead_seconds(50.0)
+    assert canvas.playhead_seconds == timeline.duration_seconds
+    canvas.set_zoom(100.0)
+    assert canvas.zoom == canvas.MAX_ZOOM
+    canvas.close()
+
+
+def test_graphical_timeline_click_requests_preview_seek(application) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QSignalSpy, QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = Timeline(
+        name="Seek timeline",
+        items=[
+            TimelineItem(
+                source_path="clip.mp4",
+                kind=TimelineItemKind.VIDEO,
+                start_seconds=0,
+                duration_seconds=10,
+            )
+        ],
+    )
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    canvas.show()
+    application.processEvents()
+    requested = QSignalSpy(canvas.timeline_seek_requested)
+    target_seconds = 4.0
+    x = canvas._time_x(target_seconds)
+    QTest.mouseClick(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x, canvas.TOP + 5),
+    )
+    assert requested.count() == 1
+    assert requested.at(0)[0] == pytest.approx(target_seconds)
+    canvas.close()
+
+
+def test_timeline_panel_forwards_seek_and_controls_zoom(application) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.set_timeline(
+        Timeline(
+            name="Panel navigation",
+            items=[
+                TimelineItem(
+                    source_path="clip.mp4",
+                    kind=TimelineItemKind.VIDEO,
+                    start_seconds=0,
+                    duration_seconds=30,
+                )
+            ],
+        )
+    )
+    seek = QSignalSpy(panel.preview_seek_requested)
+    panel._on_canvas_seek_requested(7.5)
+    assert seek.count() == 1
+    assert seek.at(0)[0] == pytest.approx(7.5)
+    assert panel.timeline_canvas.playhead_seconds == pytest.approx(7.5)
+    panel._change_zoom(1.25)
+    assert panel.timeline_canvas.zoom > 1.0
+    panel.fit_timeline()
+    assert panel.timeline_canvas.zoom <= 1.0
+    panel.close()
+
+
+def test_render_panel_seeks_loaded_preview_and_emits_position(application) -> None:
+    from PySide6.QtCore import QUrl
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+
+    class FakePlayer:
+        def __init__(self) -> None:
+            self.position = 0
+
+        def duration(self) -> int:
+            return 20000
+
+        def source(self):
+            return QUrl.fromLocalFile("preview.mp4")
+
+        def setPosition(self, position: int) -> None:
+            self.position = position
+
+    panel = RenderSettingsPanel()
+    fake_player = FakePlayer()
+    panel.player = fake_player
+    changed = QSignalSpy(panel.preview_position_changed)
+    panel.seek_preview(6.25)
+    assert fake_player.position == 6250
+    assert changed.count() == 1
+    assert changed.at(0)[0] == pytest.approx(6.25)
+    panel.close()
