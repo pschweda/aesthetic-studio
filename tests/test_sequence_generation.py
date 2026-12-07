@@ -796,7 +796,7 @@ def test_category_mix_is_not_skewed_by_category_asset_count(tmp_path: Path) -> N
     ],
 )
 def test_settings_reject_invalid_category_weights(category_weights) -> None:
-    with pytest.raises(SequenceGenerationError, match="category"):
+    with pytest.raises(SequenceGenerationError, match="(?i)category"):
         SequenceSettings(category_weights=category_weights)
 
 
