@@ -189,3 +189,62 @@ def test_timeline_panel_does_not_reorder_across_locked_clips(
     assert panel.move_down_button.isEnabled() is False
 
     panel.close()
+
+
+def test_timeline_panel_edits_start_by_adjusting_previous_clip(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel.table.selectRow(1)
+    assert panel.apply_start_button.isEnabled()
+    panel.start_time.setValue(2.75)
+    panel.apply_start_button.click()
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert updated.items[0].duration_seconds == 2.75
+    assert updated.items[1].start_seconds == 2.75
+    assert updated.items[1].duration_seconds == 3
+    assert updated.items[2].start_seconds == 5.75
+    assert updated.items[0].item_id == "first"
+    assert updated.items[1].item_id == "second"
+    assert panel.table.currentRow() == 1
+    assert panel.start_time.value() == 2.75
+
+    panel.close()
+
+
+def test_timeline_panel_disables_start_edit_at_locked_boundary(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    timeline.items[0].locked = True
+    panel.set_timeline(timeline)
+
+    panel.table.selectRow(1)
+    assert panel.apply_start_button.isEnabled() is False
+
+    timeline.items[0].locked = False
+    timeline.items[1].locked = True
+    panel.set_timeline(timeline)
+    panel.table.selectRow(1)
+    assert panel.apply_start_button.isEnabled() is False
+
+    timeline.items[1].locked = False
+    timeline.items[2].locked = True
+    panel.set_timeline(timeline)
+    panel.table.selectRow(1)
+    assert panel.apply_start_button.isEnabled() is False
+
+    panel.close()

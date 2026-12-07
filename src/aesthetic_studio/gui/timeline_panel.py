@@ -62,7 +62,18 @@ class TimelineEditorPanel(QWidget):
         self.duration.setSuffix(" s")
         inspector.addRow("Duration", self.duration)
 
+        self.start_time = QDoubleSpinBox(self)
+        self.start_time.setRange(0.0, 86400)
+        self.start_time.setDecimals(3)
+        self.start_time.setSingleStep(0.25)
+        self.start_time.setSuffix(" s")
+        inspector.addRow("Start (adjust previous clip)", self.start_time)
+
         buttons = QHBoxLayout()
+        self.apply_start_button = QPushButton("Apply start time", self)
+        self.apply_start_button.clicked.connect(self.apply_start_time)
+        self.apply_start_button.setEnabled(False)
+        buttons.addWidget(self.apply_start_button)
         self.move_up_button = QPushButton("Move up", self)
         self.move_up_button.clicked.connect(self.move_up)
         self.move_up_button.setEnabled(False)
@@ -84,8 +95,9 @@ class TimelineEditorPanel(QWidget):
         root.addLayout(inspector)
 
         self.status = QLabel(
-            "Duration changes ripple subsequent clips. Reordering moves unlocked clips "
-            "within unlocked neighbors; locked clips are fixed boundaries. "
+            "Duration changes ripple subsequent clips. Start-time edits adjust the preceding clip. "
+            "Reordering moves unlocked clips within unlocked neighbors; "
+            "locked clips are fixed boundaries. "
             "Source files are never modified.",
             self,
         )
@@ -99,6 +111,7 @@ class TimelineEditorPanel(QWidget):
         self._populate()
         self.selected_label.setText("Select a clip to inspect it.")
         self.apply_button.setEnabled(False)
+        self.apply_start_button.setEnabled(False)
         self.lock_button.setEnabled(False)
         self.move_up_button.setEnabled(False)
         self.move_down_button.setEnabled(False)
@@ -144,6 +157,7 @@ class TimelineEditorPanel(QWidget):
             self._selected_item_id = None
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
+            self.apply_start_button.setEnabled(False)
             self.lock_button.setEnabled(False)
             self.move_up_button.setEnabled(False)
             self.move_down_button.setEnabled(False)
@@ -164,6 +178,99 @@ class TimelineEditorPanel(QWidget):
         self.lock_button.setEnabled(True)
         self.lock_button.setText("Unlock clip" if clip.locked else "Lock clip")
         self._update_move_buttons()
+        self._update_start_time_control()
+
+    def _update_start_time_control(self) -> None:
+        """Allow changing a clip boundary only when both adjacent clips are unlocked."""
+        if self.timeline is None or self._selected_item_id is None:
+            self.apply_start_button.setEnabled(False)
+            return
+        index = next(
+            (
+                i
+                for i, item in enumerate(self.timeline.items)
+                if item.item_id == self._selected_item_id
+            ),
+            None,
+        )
+        if index is None or index == 0:
+            self.apply_start_button.setEnabled(False)
+            return
+        previous = self.timeline.items[index - 1]
+        selected = self.timeline.items[index]
+        self.apply_start_button.setEnabled(
+            not previous.locked and all(not item.locked for item in self.timeline.items[index:])
+        )
+        self.start_time.setRange(previous.start_seconds + 0.001, 86400.0)
+        self.start_time.setValue(selected.start_seconds)
+
+    def apply_start_time(self) -> None:
+        """Adjust the previous clip's duration to move the selected clip boundary."""
+        if self.timeline is None or self._selected_item_id is None:
+            return
+        index = next(
+            (
+                i
+                for i, item in enumerate(self.timeline.items)
+                if item.item_id == self._selected_item_id
+            ),
+            None,
+        )
+        if index is None or index == 0:
+            return
+        previous = self.timeline.items[index - 1]
+        selected = self.timeline.items[index]
+        if previous.locked or any(item.locked for item in self.timeline.items[index:]):
+            self.status.setText("Cannot ripple a start-time change across locked clips.")
+            return
+        new_start = self.start_time.value()
+        new_duration = new_start - previous.start_seconds
+        if new_duration <= 0:
+            self.status.setText("The preceding clip must retain a positive duration.")
+            return
+        if previous.fade_in_seconds + previous.fade_out_seconds > new_duration:
+            QMessageBox.warning(
+                self,
+                "Invalid start time",
+                "The preceding clip's new duration is shorter than its combined fade durations.",
+            )
+            return
+        updated_items = list(self.timeline.items)
+        updated_items[index - 1] = replace(
+            previous,
+            duration_seconds=new_duration,
+        )
+        delta = new_start - selected.start_seconds
+        for later_index in range(index, len(updated_items)):
+            updated_items[later_index] = replace(
+                updated_items[later_index],
+                start_seconds=updated_items[later_index].start_seconds + delta,
+            )
+        try:
+            updated = Timeline(
+                name=self.timeline.name,
+                width=self.timeline.width,
+                height=self.timeline.height,
+                frame_rate=self.timeline.frame_rate,
+                items=updated_items,
+                audio_tracks=list(self.timeline.audio_tracks),
+                text_overlays=list(self.timeline.text_overlays),
+                lyrics=self.timeline.lyrics,
+                project_id=self.timeline.project_id,
+                schema_version=self.timeline.schema_version,
+            )
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not apply start time: {exc}")
+            return
+        selected_item_id = self._selected_item_id
+        self.timeline = updated
+        self._populate()
+        self._selected_item_id = selected_item_id
+        self._select_item(selected_item_id)
+        self.status.setText(
+            f"Moved clip boundary to {new_start:.3f} s by adjusting the preceding clip."
+        )
+        self.timeline_changed.emit(updated)
 
     def _update_move_buttons(self) -> None:
         """Enable reordering only within the selected clip's unlocked neighbors."""
