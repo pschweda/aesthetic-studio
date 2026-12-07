@@ -1467,3 +1467,105 @@ def test_render_panel_seeks_loaded_preview_and_emits_position(application) -> No
     assert changed.count() == 1
     assert changed.at(0)[0] == pytest.approx(6.25)
     panel.close()
+
+
+def test_audio_sync_event_editor_adds_corrects_and_deletes_events(application) -> None:
+    from aesthetic_studio.audio import (
+        AudioAnalysis,
+        SyncEvent,
+        SyncEventSource,
+        SyncEventType,
+    )
+    from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
+
+    panel = AudioSyncEventEditorPanel()
+    original = SyncEvent(
+        time_seconds=1.25,
+        event_type=SyncEventType.BEAT,
+        strength=0.8,
+    )
+    panel.analysis = AudioAnalysis(
+        source_path="song.wav",
+        duration_seconds=10.0,
+        events=[original],
+        tempo_bpm=120.0,
+    )
+    panel._populate()
+    panel.table.selectRow(0)
+    panel.event_time.setValue(1.5)
+    panel.apply_correction()
+    corrected = panel.analysis.events[0]
+    assert corrected.event_id == original.event_id
+    assert corrected.source is SyncEventSource.DETECTED
+    assert corrected.time_seconds == pytest.approx(1.5)
+
+    panel.event_time.setValue(3.0)
+    panel.event_type.setCurrentIndex(panel.event_type.findData(SyncEventType.ONSET))
+    panel.add_manual_event()
+    manual = next(event for event in panel.analysis.events if event.source is SyncEventSource.MANUAL)
+    assert manual.time_seconds == pytest.approx(3.0)
+
+    manual_row = next(
+        row for row in range(panel.table.rowCount())
+        if panel.table.item(row, 0).data(256) == manual.event_id
+    )
+    panel.table.selectRow(manual_row)
+    panel.delete_selected()
+    assert all(event.event_id != manual.event_id for event in panel.analysis.events)
+    panel.close()
+
+
+def test_audio_sync_event_editor_saves_and_loads_analysis_document(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.audio import AudioAnalysis, SyncEvent, SyncEventType
+    from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
+
+    source = tmp_path / "song.wav"
+    analysis_path = tmp_path / "song.analysis.json"
+    analysis = AudioAnalysis(
+        source_path=str(source),
+        duration_seconds=12.0,
+        events=[SyncEvent(time_seconds=2.0, event_type=SyncEventType.BEAT)],
+    )
+    analysis.save(analysis_path)
+
+    panel = AudioSyncEventEditorPanel()
+    panel.analysis = AudioAnalysis.load(analysis_path)
+    panel.analysis_path = analysis_path
+    panel._populate()
+    assert panel.table.rowCount() == 1
+    assert panel.analysis.source_path == str(source)
+    panel.close()
+
+
+def test_generation_panel_accepts_corrected_analysis_for_matching_track(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.audio import AudioAnalysis, SyncEvent, SyncEventType
+
+    music_path = tmp_path / "song.wav"
+    analysis_path = tmp_path / "song.analysis.json"
+    AudioAnalysis(
+        source_path=str(music_path),
+        duration_seconds=10.0,
+        events=[SyncEvent(time_seconds=1.5, event_type=SyncEventType.BEAT)],
+    ).save(analysis_path)
+    panel = GenerationSettingsPanel(tmp_path / "missing-library.json")
+    panel.music_path.setText(str(music_path))
+    panel.analysis_path.setText(str(analysis_path))
+    panel.sync_to_audio.setChecked(True)
+    panel.duration.setValue(8.0)
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.generation_panel.load_music_asset",
+        lambda path: type("Asset", (), {"duration_seconds": 10.0, "path": str(music_path)})(),
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.gui.generation_panel.create_soundtrack_track",
+        lambda *args, **kwargs: None,
+    )
+    called = {}
+    monkeypatch.setattr(panel, "_complete_generation", lambda *args: called.setdefault("args", args))
+    panel.generate()
+    assert called["args"][2].events[0].time_seconds == pytest.approx(1.5)
+    panel.close()
