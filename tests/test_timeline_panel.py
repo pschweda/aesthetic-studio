@@ -529,3 +529,93 @@ def test_selecting_lyric_word_focuses_its_generated_timeline_overlay(
     assert window.timeline_panel.timeline_canvas.playhead_seconds == 6.25
 
     window.close()
+
+
+def test_overlapping_text_overlays_use_separate_timeline_lanes(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text="First line",
+            start_seconds=1.0,
+            duration_seconds=3.0,
+            overlay_id="first",
+        ),
+        TextOverlay(
+            text="Overlapping line",
+            start_seconds=2.0,
+            duration_seconds=2.0,
+            overlay_id="second",
+        ),
+        TextOverlay(
+            text="Third overlapping line",
+            start_seconds=2.5,
+            duration_seconds=1.0,
+            overlay_id="third",
+        ),
+        TextOverlay(
+            text="Later caption",
+            start_seconds=4.0,
+            duration_seconds=1.0,
+            overlay_id="later",
+        ),
+    ]
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+
+    first = canvas.text_overlay_geometry("first")
+    second = canvas.text_overlay_geometry("second")
+    third = canvas.text_overlay_geometry("third")
+    later = canvas.text_overlay_geometry("later")
+
+    assert first is not None
+    assert second is not None
+    assert third is not None
+    assert later is not None
+    assert first[1] < second[1] < third[1]
+    assert later[1] == first[1]
+    assert canvas.AUDIO_TOP == canvas.AUDIO_TOP_BASE + 2 * (
+        canvas.TEXT_HEIGHT + canvas.TEXT_LANE_GAP
+    )
+    assert canvas.height() == canvas.AUDIO_TOP + canvas.AUDIO_HEIGHT + canvas.BOTTOM
+
+    canvas.close()
+
+
+def test_non_overlapping_text_overlays_share_a_timeline_lane(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text="First",
+            start_seconds=0.5,
+            duration_seconds=1.0,
+            overlay_id="first",
+        ),
+        TextOverlay(
+            text="Next",
+            start_seconds=1.5,
+            duration_seconds=1.0,
+            overlay_id="next",
+        ),
+    ]
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+
+    first = canvas.text_overlay_geometry("first")
+    next_overlay = canvas.text_overlay_geometry("next")
+
+    assert first is not None
+    assert next_overlay is not None
+    assert first[1] == next_overlay[1]
+    assert canvas.AUDIO_TOP == canvas.AUDIO_TOP_BASE
+
+    canvas.close()
