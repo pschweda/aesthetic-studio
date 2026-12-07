@@ -662,8 +662,24 @@ class TimelineCanvas(QWidget):
             edge_tolerance = min(9, max(4, width // 4))
             if clip.locked:
                 self.setCursor(Qt.CursorShape.ForbiddenCursor)
-            elif x - left <= edge_tolerance or left + width - x <= edge_tolerance:
-                self.setCursor(Qt.CursorShape.SizeHorCursor)
+            elif x - left <= edge_tolerance:
+                if self._resize_is_allowed(clip.item_id, "resize-left"):
+                    self.setCursor(Qt.CursorShape.SizeHorCursor)
+                else:
+                    self.setCursor(Qt.CursorShape.ForbiddenCursor)
+                    self.setToolTip(
+                        self._clip_tooltip(clip, clip_index)
+                        + "\\nLeft-edge resize is unavailable because an affected clip is locked."
+                    )
+            elif left + width - x <= edge_tolerance:
+                if self._resize_is_allowed(clip.item_id, "resize-right"):
+                    self.setCursor(Qt.CursorShape.SizeHorCursor)
+                else:
+                    self.setCursor(Qt.CursorShape.ForbiddenCursor)
+                    self.setToolTip(
+                        self._clip_tooltip(clip, clip_index)
+                        + "\\nRight-edge resize is unavailable because an affected clip is locked."
+                    )
             else:
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
         else:
