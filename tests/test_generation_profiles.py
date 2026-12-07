@@ -1,0 +1,140 @@
+"""Tests for reusable generation profile validation and persistence."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from aesthetic_studio.audio.analysis import SyncEventType
+from aesthetic_studio.generation import SequenceSettings
+from aesthetic_studio.generation.profiles import (
+    GENERATION_PROFILE_SCHEMA_VERSION,
+    GenerationProfile,
+    GenerationProfileError,
+    GenerationProfileStore,
+)
+
+
+def make_profile(**overrides) -> GenerationProfile:
+    values = {
+        "name": "Dreamy lofi",
+        "settings": SequenceSettings(
+            seed=42,
+            video_ratio=0.25,
+            image_motion="zoom-in",
+            sync_event_types=(SyncEventType.BEAT, SyncEventType.LYRIC_PHRASE),
+        ),
+        "source_collection_id": "collection-1",
+        "source_tag": "night",
+        "sync_to_audio": True,
+        "audio_volume": 0.8,
+        "audio_fade_in_seconds": 2.0,
+        "audio_fade_out_seconds": 3.0,
+        "visual_fade_in_seconds": 0.5,
+        "visual_fade_out_seconds": 0.75,
+    }
+    values.update(overrides)
+    return GenerationProfile(**values)
+
+
+def test_profile_round_trip_preserves_generation_settings() -> None:
+    profile = make_profile()
+
+    restored = GenerationProfile.from_dict(profile.to_dict())
+
+    assert restored == profile
+    assert restored.settings.seed == 42
+    assert restored.settings.sync_event_types == (
+        SyncEventType.BEAT,
+        SyncEventType.LYRIC_PHRASE,
+    )
+    assert restored.source_collection_id == "collection-1"
+    assert restored.source_tag == "night"
+
+
+def test_profile_rejects_invalid_name_and_filter_values() -> None:
+    with pytest.raises(GenerationProfileError, match="name"):
+        make_profile(name="  ")
+    with pytest.raises(GenerationProfileError, match="source_tag"):
+        make_profile(source_tag="")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("sync_to_audio", 1),
+        ("audio_volume", 1.1),
+        ("audio_volume", float("nan")),
+        ("audio_fade_in_seconds", -0.1),
+        ("visual_fade_out_seconds", float("inf")),
+    ],
+)
+def test_profile_rejects_invalid_control_values(field: str, value) -> None:
+    with pytest.raises(GenerationProfileError, match=field):
+        make_profile(**{field: value})
+
+
+def test_profile_store_saves_and_loads_profiles(tmp_path: Path) -> None:
+    path = tmp_path / "settings" / "generation-profiles.json"
+    store = GenerationProfileStore.load(path)
+    profile = make_profile()
+
+    store.add(profile)
+    store.save()
+    restored = GenerationProfileStore.load(path)
+
+    assert path.is_file()
+    assert restored.profiles == {profile.profile_id: profile}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == GENERATION_PROFILE_SCHEMA_VERSION
+
+
+def test_profile_store_rejects_duplicate_names_case_insensitively() -> None:
+    store = GenerationProfileStore(Path("profiles.json"))
+    store.add(make_profile(name="Dreamy lofi"))
+
+    with pytest.raises(GenerationProfileError, match="already exists"):
+        store.add(make_profile(name="DREAMY LOFI"))
+
+
+def test_profile_store_updates_and_deletes_by_stable_id() -> None:
+    store = GenerationProfileStore(Path("profiles.json"))
+    profile = make_profile()
+    store.add(profile)
+    updated = GenerationProfile.from_dict(profile.to_dict())
+    updated = GenerationProfile(
+        **(updated.to_dict() | {"name": "Night drive"})
+    )
+
+    store.update(updated)
+
+    assert store.profiles[profile.profile_id].name == "Night drive"
+    assert store.delete(profile.profile_id)
+    assert not store.delete(profile.profile_id)
+
+
+def test_profile_store_rejects_unsupported_schema(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.json"
+    path.write_text('{"schema_version": 99, "profiles": []}', encoding="utf-8")
+
+    with pytest.raises(GenerationProfileError, match="schema version"):
+        GenerationProfileStore.load(path)
+
+
+def test_profile_store_rejects_duplicate_ids_in_file(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.json"
+    record = make_profile().to_dict()
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": GENERATION_PROFILE_SCHEMA_VERSION,
+                "profiles": [record, record],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(GenerationProfileError, match="duplicate IDs"):
+        GenerationProfileStore.load(path)
