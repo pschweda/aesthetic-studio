@@ -1,13 +1,11 @@
 # Product Roadmap
 
 ## 1. Product vision
-
 Aesthetic Studio is a local-first desktop application for producing music-led visual videos from a personal media library. It reduces repetitive editing work while retaining enough control to make the output intentional and aesthetically coherent.
 
 The target workflow is a music creator producing visual backdrops, lyric videos, long-form YouTube videos and vertical short-form content.
 
 ### Core workflow
-
 1. Import and organize source videos, photographs and illustrations.
 2. Select a soundtrack and configure a generation profile.
 3. Generate a mixed-media sequence with reproducible settings.
@@ -16,7 +14,6 @@ The target workflow is a music creator producing visual backdrops, lyric videos,
 6. Preview and render the final video.
 
 ## 2. Current implementation status
-
 The original MVP and most of the core creative workflow are implemented. The remaining work is concentrated in deeper media organization, more intentional visual sequencing, timeline usability, additional transitions/effects, and release engineering.
 
 | Area | Status | Current position |
@@ -24,7 +21,7 @@ The original MVP and most of the core creative workflow are implemented. The rem
 | M0 - Project foundation | Complete | Package structure, CLI, project documentation, automated tests and CI |
 | M1 - Media ingestion | Core complete | Image/video/audio metadata, scanning, library persistence, thumbnails and lightweight validation |
 | M2 - Sequence engine | Core complete | Deterministic mixed-media generation, duration and ratio controls, valid video in-points, reuse limits and selected-range regeneration |
-| M3 - Audio integration | Complete | Soundtrack mapping, duration handling, volume and fades; source-video audio is excluded |
+| M3 - Audio integration | Complete | Soundtrack mapping, duration handling, volume and fades; source-video audio is muted |
 | M4 - Rendering MVP | Core complete | FFmpeg MP4 rendering, normalization, hard cuts, fades through black, soundtrack mapping and output validation |
 | M5 - Desktop GUI | Core workflow implemented | Project management, media browser, generation, render, preview and timeline interfaces |
 | M6 - Text and lyrics | Core workflow implemented | Timed text layers, styling and animation, lyric import, optional word alignment, manual correction and word overlays |
@@ -38,7 +35,6 @@ The original MVP and most of the core creative workflow are implemented. The rem
 ## 3. Implemented capabilities
 
 ### Media library
-
 - Scan folders and persist a media library with stable asset IDs and normalized metadata.
 - Generate and cache image/video thumbnails.
 - Filter the desktop library by visual media type and refresh it after scanning.
@@ -46,22 +42,20 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Keep source media and generated output outside version control.
 - User-managed tags and filename/tag search are available in the desktop browser.
 - Persist named collections with stable IDs and asset membership; schema version 1 libraries migrate automatically when loaded.
+- Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
-Current limitations: the desktop browser does not yet expose collection management or collection-based filtering. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: collection filtering is limited to one collection at a time; generation source pools cannot yet be restricted by collection or tag. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
-
 - Generate deterministic mixed-media timelines from enabled library assets.
 - Choose random valid in-points for video clips and independent duration ranges for images and videos.
 - Configure target video share, no-repeat windows and optional per-asset reuse limits.
 - Match the sequence to the requested duration, including final partial segments.
 - Lock clips, replace individual items, reorder clips and regenerate selected ranges.
 - Preserve locked items and project settings during supported regeneration operations.
-
 Remaining enhancements include weighted selection and reusable generation profiles.
 
 ### Audio and rendering
-
 - Attach a soundtrack with source trimming, volume and fade metadata.
 - Exclude source-video audio from the final soundtrack mix.
 - Render normalized image/video sequences to MP4 through FFmpeg.
@@ -69,11 +63,9 @@ Remaining enhancements include weighted selection and reusable generation profil
 - Apply per-item fades through black without changing project duration.
 - Validate rendered output with FFprobe and protect existing output files unless overwrite is explicit.
 - Run rendering and preview playback in background workers and support cancellation.
-
 True overlapping crossfades are not implemented. The existing visual fades are fades to/from black and should not be described as crossfades.
 
 ### Image motion and audio-reactive visuals
-
 - Apply opt-in Ken Burns zoom and directional pan to still images.
 - Assign seeded random motion reproducibly.
 - Analyze relative RMS energy and beat/onset events.
@@ -82,7 +74,6 @@ True overlapping crossfades are not implemented. The existing visual fades are f
 - Expose audio-reactive rendering controls in the GUI.
 
 ### Text, lyrics and synchronization
-
 - Create and edit multiple timed text overlays.
 - Configure typography, position, opacity, alignment, outline, shadow and background boxes.
 - Use title/caption presets and a live still-frame preview.
@@ -92,11 +83,9 @@ True overlapping crossfades are not implemented. The existing visual fades are f
 - Generate editable word-synchronized text overlays.
 - Store lyric documents in project files and preserve stable IDs.
 - Analyze, inspect, correct and save reusable audio synchronization events.
-
 Automatic word alignment is a timing aid, not transcription or verification of lyric correctness. Review remains necessary, particularly for rap, singing and processed vocals. The current beat/onset workflow should not be assumed to provide reliable downbeat identification.
 
 ### Desktop workflow and timeline
-
 - Create, open and save projects.
 - Browse the media library and configure generation.
 - Render and play previews inside the application.
@@ -105,31 +94,23 @@ Automatic word alignment is a timing aid, not transcription or verification of l
 - Reorder clips and adjust timing through supported table and graphical interactions.
 - Respect clip locks during editing.
 - Click a text/lyric block to seek the preview, open the Text tab and select the corresponding overlay.
-
 The timeline is a focused sequence editor, not a full nonlinear video editor. Text overlay blocks are currently indicators; their content and timing are edited through the Text and Lyrics workflows.
 
 ## 4. Remaining roadmap and priorities
-
 The following order is a proposed development sequence. Individual items should be broken into small, independently testable increments after inspecting the current implementation.
 
 ### Priority 1 - Complete and validate the editing workflow
-
 - Improve selection and visual feedback across timeline tracks and editor panels.
-- Keep selection synchronized in both directions between timeline overlays and their editing surfaces where the underlying models permit it.
-- Improve navigation between lyric words, generated overlays and their timeline positions.
 - Review edge cases in clip dragging, duration changes, ripple behavior and locked boundaries.
 - Improve visual clip readability when projects contain many short clips.
 - Continue refining timeline readability and interaction for dense word-level overlays.
 
 ### Priority 2 - Improve media organization
-
-- Add named collections or equivalent reusable asset groupings. **The collection persistence/domain layer is now implemented; the desktop collection-management workflow remains.**
 - Extend filtering and search across collections and additional metadata fields.
 - Make generation source pools configurable by collection/tag.
 - Keep organization metadata persistent and non-destructive.
 
 ### Priority 3 - Make generation more intentional
-
 - Add reusable generation profiles for common formats and visual styles.
 - Add optional weighted asset selection.
 - Explore lightweight visual descriptors such as brightness, dominant color and color distribution.
@@ -137,7 +118,6 @@ The following order is a proposed development sequence. Individual items should 
 - Make any automated visual scoring explainable and optional; retain deterministic generation through explicit seeds.
 
 ### Priority 4 - Expand transitions and visual treatments
-
 - Implement true overlapping crossfades while preserving exact project duration and soundtrack alignment.
 - Add configurable color adjustments, blur and grain.
 - Evaluate light-leak overlays and additional restrained effects.
@@ -145,7 +125,6 @@ The following order is a proposed development sequence. Individual items should 
 - Consider parallax only after a practical layered-image workflow exists.
 
 ### Priority 5 - Refine audio synchronization
-
 - Evaluate beat tracking and downbeat estimation against representative music.
 - Improve transient/event classification and expose uncertainty where useful.
 - Refine synchronization policies for cuts, transitions, motion and emphasis.
@@ -153,7 +132,6 @@ The following order is a proposed development sequence. Individual items should 
 - Continue to treat automatic analysis as editable guidance rather than ground truth.
 
 ### Priority 6 - Reliability, performance and distribution
-
 - Test with larger and more diverse real-world media libraries and long projects.
 - Profile memory, CPU and rendering performance before optimizing bottlenecks.
 - Improve recovery and diagnostics for missing media, unsupported codecs, invalid project data and interrupted operations.
@@ -163,9 +141,6 @@ The following order is a proposed development sequence. Individual items should 
 - Document installation, optional dependencies, troubleshooting, backup and release procedures.
 
 ## 5. Deferred and out of scope
-
-These ideas should not distract from completing the local desktop workflow:
-
 - Full professional nonlinear editing comparable to Premiere Pro or DaVinci Resolve.
 - AI-generated video or image creation.
 - Automatic scraping of arbitrary online media.
@@ -176,7 +151,6 @@ These ideas should not distract from completing the local desktop workflow:
 - Parallax as a core requirement; it remains a possible later enhancement.
 
 ## 6. Engineering principles
-
 - **Modular boundaries:** media ingestion, sequence generation, audio, text, rendering and GUI remain independently testable.
 - **Timeline-first design:** generation produces a serializable project/timeline; rendering consumes it rather than making random decisions.
 - **Determinism:** random generation accepts and records a seed.
@@ -188,9 +162,6 @@ These ideas should not distract from completing the local desktop workflow:
 - **Licensing awareness:** users are responsible for rights to imported media; future provider integrations must respect licensing and attribution requirements.
 
 ## 7. Definition of release readiness
-
-A first distributable release should meet all of the following:
-
 - The documented core workflow works from library import through MP4 export.
 - Representative projects can be saved, reopened and rendered without losing supported edits.
 - Missing or moved source files and unsupported media produce actionable diagnostics.

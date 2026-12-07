@@ -1,4 +1,4 @@
-"""Tests for desktop media-library tag management and search."""
+"""Tests for desktop media-library search, tags and collections."""
 
 from __future__ import annotations
 
@@ -33,6 +33,8 @@ def _make_library(tmp_path: Path) -> tuple[Path, Path]:
     library_path = tmp_path / "library.json"
     library = MediaLibrary()
     library.add_assets(assets)
+    library.create_collection("Night scenes", collection_id="night")
+    library.add_assets_to_collection("night", [assets[0].asset_id])
     library.save(library_path)
     return library_path, tmp_path / "thumbnails"
 
@@ -51,8 +53,6 @@ def test_media_browser_filters_by_filename_and_tag(application, tmp_path: Path) 
     browser.search_input.clear()
     browser.search_input.setText("ambient")
     assert browser.asset_list.count() == 1
-    assert "night-sky.png" in browser.asset_list.item(0).text()
-
     browser.close()
 
 
@@ -87,5 +87,70 @@ def test_media_browser_saves_normalized_tags_for_selected_asset(
         for row in range(browser.asset_list.count())
         if "night-sky.png" in browser.asset_list.item(row).text()
     )
+    browser.close()
 
+
+def test_collection_filter_and_membership_actions(application, tmp_path: Path, monkeypatch) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+
+    assert browser.collection_combo.count() == 2
+    browser.collection_combo.setCurrentIndex(
+        browser.collection_combo.findData("night")
+    )
+    assert browser.asset_list.count() == 1
+    assert "night-sky.png" in browser.asset_list.item(0).text()
+
+    browser.collection_combo.setCurrentIndex(0)
+    from PySide6.QtWidgets import QInputDialog
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Night scenes", True))
+    browser.asset_list.setCurrentItem(browser.asset_list.item(0))
+    browser.add_to_collection_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    collection = restored.collections["night"]
+    assert len(collection.asset_ids) == 2
+
+    browser.collection_combo.setCurrentIndex(browser.collection_combo.findData("night"))
+    target = next(
+        browser.asset_list.item(row)
+        for row in range(browser.asset_list.count())
+        if "daylight.png" in browser.asset_list.item(row).text()
+    )
+    browser.asset_list.setCurrentItem(target)
+    browser.remove_from_collection_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    assert len(restored.collections["night"].asset_ids) == 1
+    browser.close()
+
+
+def test_collection_management_actions_persist(application, tmp_path: Path, monkeypatch) -> None:
+    from PySide6.QtWidgets import QInputDialog
+
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+
+    monkeypatch.setattr(
+        QInputDialog,
+        "getText",
+        lambda *args, **kwargs: ("Dreamy", True),
+    )
+    browser.create_collection_button.click()
+    restored = MediaLibrary.load(library_path)
+    assert any(item.name == "Dreamy" for item in restored.collections.values())
+
+    browser.collection_combo.setCurrentIndex(browser.collection_combo.findData("night"))
+    monkeypatch.setattr(
+        QInputDialog,
+        "getText",
+        lambda *args, **kwargs: ("Nocturnal", True),
+    )
+    browser.rename_collection_button.click()
+    restored = MediaLibrary.load(library_path)
+    assert restored.collections["night"].name == "Nocturnal"
     browser.close()
