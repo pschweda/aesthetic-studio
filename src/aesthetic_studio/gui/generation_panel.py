@@ -41,6 +41,7 @@ from aesthetic_studio.generation import (
     generate_sequence,
 )
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
+from aesthetic_studio.media.models import MediaAsset
 from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
 from aesthetic_studio.text import LyricDocument, LyricImportError, import_lyrics
 
@@ -277,7 +278,7 @@ class GenerationSettingsPanel(QWidget):
         self.source_collection.blockSignals(False)
         self.source_tag.blockSignals(False)
 
-    def _select_source_assets(self, library: MediaLibrary) -> list:
+    def _select_source_assets(self, library: MediaLibrary) -> list[MediaAsset]:
         """Apply the selected collection and tag as intersecting source filters."""
         collection_id = self.source_collection.currentData()
         tag = self.source_tag.currentData()
