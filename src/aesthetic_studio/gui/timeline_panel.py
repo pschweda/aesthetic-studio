@@ -96,7 +96,8 @@ class TimelineEditorPanel(QWidget):
 
         self.status = QLabel(
             "Duration changes ripple subsequent clips. Start-time edits adjust the preceding clip. "
-            "Reordering moves unlocked clips within unlocked neighbors; locked clips are fixed boundaries. "
+            "Reordering moves unlocked clips within unlocked neighbors; "
+            "locked clips are fixed boundaries. "
             "Source files are never modified.",
             self,
         )
