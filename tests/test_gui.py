@@ -182,7 +182,8 @@ def test_generation_panel_creates_and_saves_timeline(
     library.save(library_path)
 
     lyrics_path = tmp_path / "generated-lyrics.txt"
-    lyrics_path.write_text("A simple lyric line\n", encoding="utf-8")
+    lyrics_path.write_text("A simple lyric line
+", encoding="utf-8")
     output_path = tmp_path / "generated.json"
     panel = GenerationSettingsPanel(library_path)
     panel.lyric_path.setText(str(lyrics_path))
@@ -414,7 +415,9 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
 
     lyric_path = tmp_path / "sync-lyrics.lrc"
     lyric_path.write_text(
-        "[00:02.10]First phrase\n[00:04.20]Second phrase\n",
+        "[00:02.10]First phrase
+[00:04.20]Second phrase
+",
         encoding="utf-8",
     )
     output_path = tmp_path / "gui-synced.json"
@@ -1237,4 +1240,107 @@ def test_graphical_timeline_scales_clips_and_selects_them(application) -> None:
     assert selected.count() == 1
     assert selected.at(0)[0] == timeline.items[1].item_id
     canvas.close()
-\n"""Direct graphical timeline interaction coverage."""\n\ndef test_graphical_timeline_drag_emits_reorder_and_resize_requests(application) -> None:\n    from PySide6.QtCore import QPoint, Qt\n    from PySide6.QtTest import QSignalSpy, QTest\n\n    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas\n\n    timeline = Timeline(\n        name="Direct manipulation",\n        items=[\n            TimelineItem(\n                source_path="first.png",\n                kind=TimelineItemKind.IMAGE,\n                start_seconds=0,\n                duration_seconds=2,\n            ),\n            TimelineItem(\n                source_path="second.png",\n                kind=TimelineItemKind.IMAGE,\n                start_seconds=2,\n                duration_seconds=2,\n            ),\n        ],\n    )\n    canvas = TimelineCanvas()\n    canvas.set_timeline(timeline)\n    canvas.show()\n    application.processEvents()\n\n    reordered = QSignalSpy(canvas.clips_reorder_requested)\n    duration_changed = QSignalSpy(canvas.clip_duration_requested)\n    start_changed = QSignalSpy(canvas.clip_start_requested)\n    first = canvas.clip_geometry(timeline.items[0].item_id)\n    second = canvas.clip_geometry(timeline.items[1].item_id)\n    assert first is not None and second is not None\n\n    start = QPoint(first[0] + first[2] // 2, first[1] + first[3] // 2)\n    end = QPoint(second[0] + second[2] // 2 + 20, second[1] + second[3] // 2)\n    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)\n    QTest.mouseMove(canvas, end, 50)\n    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)\n    assert reordered.count() == 1\n    assert reordered.at(0)[0] == [timeline.items[1].item_id, timeline.items[0].item_id]\n\n    right_edge = QPoint(first[0] + first[2] - 2, first[1] + first[3] // 2)\n    wider_edge = QPoint(right_edge.x() + round(canvas._scale * 0.5), right_edge.y())\n    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=right_edge)\n    QTest.mouseMove(canvas, wider_edge, 50)\n    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=wider_edge)\n    assert duration_changed.count() == 1\n    assert duration_changed.at(0) == [timeline.items[0].item_id, 2.5]\n\n    left_edge = QPoint(second[0] + 2, second[1] + second[3] // 2)\n    earlier_edge = QPoint(left_edge.x() - round(canvas._scale * 0.5), left_edge.y())\n    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=left_edge)\n    QTest.mouseMove(canvas, earlier_edge, 50)\n    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=earlier_edge)\n    assert start_changed.count() == 1\n    assert start_changed.at(0) == [timeline.items[1].item_id, 1.5]\n    canvas.close()\n\n\ndef test_graphical_timeline_edits_preserve_locked_clip_boundaries(application) -> None:\n    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel\n\n    items = [\n        TimelineItem(\n            source_path=f"clip-{index}.png",\n            kind=TimelineItemKind.IMAGE,\n            start_seconds=index * 2,\n            duration_seconds=2,\n            locked=index == 2,\n        )\n        for index in range(3)\n    ]\n    panel = TimelineEditorPanel()\n    panel.set_timeline(Timeline(name="Locked boundary", items=items))\n\n    panel._apply_canvas_duration(items[1].item_id, 3.0)\n    assert panel.timeline.items[1].duration_seconds == 2\n    assert "locked" in panel.status.text().lower()\n\n    panel._apply_canvas_start_time(items[1].item_id, 2.5)\n    assert panel.timeline.items[1].start_seconds == 2\n    assert "locked" in panel.status.text().lower()\n\n    panel._apply_drag_order(\n        [items[1].item_id, items[0].item_id, items[2].item_id], items[1].item_id\n    )\n    assert [clip.item_id for clip in panel.timeline.items] == [\n        items[1].item_id, items[0].item_id, items[2].item_id\n    ]\n    assert panel.timeline.items[2].locked\n\n    panel._apply_drag_order(\n        [items[1].item_id, items[2].item_id, items[0].item_id], items[0].item_id\n    )\n    assert [clip.item_id for clip in panel.timeline.items] == [\n        items[1].item_id, items[0].item_id, items[2].item_id\n    ]\n    assert "locked boundaries" in panel.status.text().lower()\n    panel.close()\n
+
+"""Direct graphical timeline interaction coverage."""
+
+def test_graphical_timeline_drag_emits_reorder_and_resize_requests(application) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QSignalSpy, QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = Timeline(
+        name="Direct manipulation",
+        items=[
+            TimelineItem(
+                source_path="first.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=2,
+            ),
+            TimelineItem(
+                source_path="second.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=2,
+                duration_seconds=2,
+            ),
+        ],
+    )
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    canvas.show()
+    application.processEvents()
+
+    reordered = QSignalSpy(canvas.clips_reorder_requested)
+    duration_changed = QSignalSpy(canvas.clip_duration_requested)
+    start_changed = QSignalSpy(canvas.clip_start_requested)
+    first = canvas.clip_geometry(timeline.items[0].item_id)
+    second = canvas.clip_geometry(timeline.items[1].item_id)
+    assert first is not None and second is not None
+
+    start = QPoint(first[0] + first[2] // 2, first[1] + first[3] // 2)
+    end = QPoint(second[0] + second[2] // 2 + 20, second[1] + second[3] // 2)
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(canvas, end, 50)
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+    assert reordered.count() == 1
+    assert reordered.at(0)[0] == [timeline.items[1].item_id, timeline.items[0].item_id]
+
+    right_edge = QPoint(first[0] + first[2] - 2, first[1] + first[3] // 2)
+    wider_edge = QPoint(right_edge.x() + round(canvas._scale * 0.5), right_edge.y())
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=right_edge)
+    QTest.mouseMove(canvas, wider_edge, 50)
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=wider_edge)
+    assert duration_changed.count() == 1
+    assert duration_changed.at(0) == [timeline.items[0].item_id, 2.5]
+
+    left_edge = QPoint(second[0] + 2, second[1] + second[3] // 2)
+    earlier_edge = QPoint(left_edge.x() - round(canvas._scale * 0.5), left_edge.y())
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=left_edge)
+    QTest.mouseMove(canvas, earlier_edge, 50)
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=earlier_edge)
+    assert start_changed.count() == 1
+    assert start_changed.at(0) == [timeline.items[1].item_id, 1.5]
+    canvas.close()
+
+
+def test_graphical_timeline_edits_preserve_locked_clip_boundaries(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    items = [
+        TimelineItem(
+            source_path=f"clip-{index}.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=index * 2,
+            duration_seconds=2,
+            locked=index == 2,
+        )
+        for index in range(3)
+    ]
+    panel = TimelineEditorPanel()
+    panel.set_timeline(Timeline(name="Locked boundary", items=items))
+
+    panel._apply_canvas_duration(items[1].item_id, 3.0)
+    assert panel.timeline.items[1].duration_seconds == 2
+    assert "locked" in panel.status.text().lower()
+
+    panel._apply_canvas_start_time(items[1].item_id, 2.5)
+    assert panel.timeline.items[1].start_seconds == 2
+    assert "locked" in panel.status.text().lower()
+
+    panel._apply_drag_order(
+        [items[1].item_id, items[0].item_id, items[2].item_id], items[1].item_id
+    )
+    assert [clip.item_id for clip in panel.timeline.items] == [
+        items[1].item_id, items[0].item_id, items[2].item_id
+    ]
+    assert panel.timeline.items[2].locked
+
+    panel._apply_drag_order(
+        [items[1].item_id, items[2].item_id, items[0].item_id], items[0].item_id
+    )
+    assert [clip.item_id for clip in panel.timeline.items] == [
+        items[1].item_id, items[0].item_id, items[2].item_id
+    ]
+    assert "locked boundaries" in panel.status.text().lower()
+    panel.close()
