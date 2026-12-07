@@ -75,6 +75,7 @@ class MediaLibrary:
                     asset,
                     tags=list(dict.fromkeys([*existing.tags, *asset.tags])),
                     enabled=existing.enabled,
+                    selection_weight=existing.selection_weight,
                 )
             self.assets[asset.asset_id] = asset
         return added

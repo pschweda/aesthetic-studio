@@ -90,6 +90,39 @@ def test_media_browser_saves_normalized_tags_for_selected_asset(
     browser.close()
 
 
+def test_media_browser_edits_and_persists_selection_weight(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+
+    library_path, thumbnails = _make_library(tmp_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+    selected = next(
+        browser.asset_list.item(row)
+        for row in range(browser.asset_list.count())
+        if "night-sky.png" in browser.asset_list.item(row).text()
+    )
+    browser.asset_list.setCurrentItem(selected)
+
+    assert browser.selection_weight_spin.isEnabled()
+    assert browser.selection_weight_spin.value() == 1.0
+    browser.selection_weight_spin.setValue(2.75)
+    browser.save_weight_button.click()
+
+    restored = MediaLibrary.load(library_path)
+    asset = next(
+        item for item in restored.assets.values()
+        if item.filename == "night-sky.png"
+    )
+    assert asset.selection_weight == pytest.approx(2.75)
+    assert "Weight 2.75" in next(
+        browser.asset_list.item(row).text()
+        for row in range(browser.asset_list.count())
+        if "night-sky.png" in browser.asset_list.item(row).text()
+    )
+    browser.close()
+
+
 def test_collection_filter_and_membership_actions(application, tmp_path: Path, monkeypatch) -> None:
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 

@@ -9,6 +9,7 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
     QInputDialog,
@@ -132,6 +133,26 @@ class MediaLibraryBrowser(QWidget):
         tag_layout.addWidget(self.save_tags_button)
         layout.addLayout(tag_layout)
 
+        weight_layout = QHBoxLayout()
+        weight_layout.addWidget(QLabel("Generation selection weight", self))
+        self.selection_weight_spin = QDoubleSpinBox(self)
+        self.selection_weight_spin.setRange(0.01, 100.0)
+        self.selection_weight_spin.setDecimals(2)
+        self.selection_weight_spin.setSingleStep(0.25)
+        self.selection_weight_spin.setValue(1.0)
+        self.selection_weight_spin.setToolTip(
+            "Relative selection probability within the same media type. "
+            "1.0 is the default; 2.0 is twice as likely as 1.0."
+        )
+        self.selection_weight_spin.setEnabled(False)
+        weight_layout.addWidget(self.selection_weight_spin)
+        self.save_weight_button = QPushButton("Save weight", self)
+        self.save_weight_button.setEnabled(False)
+        self.save_weight_button.clicked.connect(self._save_selected_weight)
+        weight_layout.addWidget(self.save_weight_button)
+        weight_layout.addStretch(1)
+        layout.addLayout(weight_layout)
+
         self.status_label = QLabel(self)
         self.status_label.setStyleSheet("color: palette(mid);")
         layout.addWidget(self.status_label)
@@ -241,7 +262,7 @@ class MediaLibraryBrowser(QWidget):
         return (
             f"{asset.filename}\n"
             f"{asset.kind.value.title()} · {dimensions}\n"
-            f"{duration} · {size_mb:.1f} MB · {enabled}"
+            f"{duration} · {size_mb:.1f} MB · {enabled} · Weight {asset.selection_weight:g}"
             + (f"\nTags: {', '.join(asset.tags)}" if asset.tags else "")
         )
 
@@ -381,7 +402,34 @@ class MediaLibraryBrowser(QWidget):
         self.tag_input.setEnabled(asset is not None)
         self.save_tags_button.setEnabled(asset is not None)
         self.tag_input.setText(", ".join(asset.tags) if asset else "")
+        self.selection_weight_spin.setEnabled(asset is not None)
+        self.save_weight_button.setEnabled(asset is not None)
+        self.selection_weight_spin.setValue(asset.selection_weight if asset else 1.0)
         self._update_collection_controls()
+
+    def _save_selected_weight(self) -> None:
+        """Persist the current asset's relative generation selection weight."""
+        current = self.asset_list.currentItem()
+        if current is None:
+            return
+        asset_id = current.data(Qt.ItemDataRole.UserRole)
+        try:
+            library = MediaLibrary.load(self.library_path)
+            asset = library.assets[asset_id]
+            asset.selection_weight = self.selection_weight_spin.value()
+            library.save(self.library_path)
+        except (MediaLibraryError, KeyError) as exc:
+            self.status_label.setText(f"Could not save selection weight: {exc}")
+            return
+        self.reload_library()
+        for row in range(self.asset_list.count()):
+            item = self.asset_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                self.asset_list.setCurrentItem(item)
+                break
+        self.status_label.setText(
+            f"Saved selection weight {asset.selection_weight:g} for {asset.filename}."
+        )
 
     def _save_selected_tags(self) -> None:
         """Persist normalized comma-separated tags for the current asset."""

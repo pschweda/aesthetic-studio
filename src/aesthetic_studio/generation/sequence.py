@@ -187,7 +187,9 @@ def _choose_asset(
         filtered = [asset for asset in available if asset.asset_id not in excluded]
         if filtered:
             available = filtered
-    return rng.choice(available)
+    return rng.choices(
+        available, weights=[asset.selection_weight for asset in available], k=1
+    )[0]
 
 
 def _has_remaining_assets(
@@ -247,7 +249,13 @@ def generate_sequence(
         "settings": asdict(settings),
         "audio_analysis": audio_analysis.to_dict() if audio_analysis is not None else None,
         "assets": sorted(
-            (asset.asset_id, asset.path, asset.kind.value, asset.duration_seconds)
+            (
+                asset.asset_id,
+                asset.path,
+                asset.kind.value,
+                asset.duration_seconds,
+                asset.selection_weight,
+            )
             for asset in (*images, *videos)
         ),
     }
