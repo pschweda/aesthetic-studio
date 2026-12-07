@@ -1076,7 +1076,8 @@ def test_timeline_ctrl_wheel_zoom_keeps_time_under_pointer_fixed(
 def test_dragging_timeline_ruler_scrubs_playhead_continuously(
     application, tmp_path: Path
 ) -> None:
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
     from PySide6.QtTest import QSignalSpy, QTest
 
     from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
@@ -1096,9 +1097,19 @@ def test_dragging_timeline_ruler_scrubs_playhead_continuously(
         canvas, Qt.MouseButton.LeftButton, pos=QPoint(start_x, ruler_y)
     )
     assert panel.timeline_canvas.playhead_seconds == pytest.approx(1.0)
-    QTest.mouseMove(canvas, QPoint(end_x, ruler_y))
+    move_position = QPoint(end_x, ruler_y)
+    move_event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(move_position),
+        QPointF(move_position),
+        QPointF(canvas.mapToGlobal(move_position)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    application.sendEvent(canvas, move_event)
     QTest.mouseRelease(
-        canvas, Qt.MouseButton.LeftButton, pos=QPoint(end_x, ruler_y)
+        canvas, Qt.MouseButton.LeftButton, pos=move_position
     )
 
     assert panel.timeline_canvas.playhead_seconds == pytest.approx(5.0)
