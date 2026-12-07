@@ -52,3 +52,36 @@ def test_library_rejects_unknown_schema_version(tmp_path: Path) -> None:
         assert "Unsupported media library schema version" in str(exc)
     else:
         raise AssertionError("Expected unsupported schema version to fail.")
+
+
+
+def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (80, 45)).save(image_path)
+    scanned = probe_media(image_path)
+    library = MediaLibrary()
+    library.add_assets([scanned])
+    library.assets[scanned.asset_id].tags = ["night", "ambient"]
+    library.assets[scanned.asset_id].enabled = False
+
+    refreshed = probe_media(image_path)
+    assert library.add_assets([refreshed]) == 0
+
+    preserved = library.assets[scanned.asset_id]
+    assert preserved.tags == ["night", "ambient"]
+    assert preserved.enabled is False
+
+
+def test_rescan_merges_new_tags_without_duplicates(tmp_path: Path) -> None:
+    image_path = tmp_path / "cover.png"
+    Image.new("RGB", (80, 45)).save(image_path)
+    scanned = probe_media(image_path)
+    library = MediaLibrary()
+    library.add_assets([scanned])
+    library.assets[scanned.asset_id].tags = ["night", "ambient"]
+
+    refreshed = probe_media(image_path)
+    refreshed.tags = ["ambient", "dreamy"]
+    library.add_assets([refreshed])
+
+    assert library.assets[scanned.asset_id].tags == ["night", "ambient", "dreamy"]
