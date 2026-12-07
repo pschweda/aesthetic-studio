@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import floor, log10
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -136,6 +137,21 @@ class TimelineCanvas(QWidget):
             return
         self._drag_current_x += delta_x
         self.update()
+
+    def _ruler_tick_interval(self) -> float:
+        """Choose a readable time interval based on the current horizontal scale."""
+        target_interval = 72.0 / max(self._scale, 0.001)
+        magnitude = 10 ** floor(log10(target_interval))
+        normalized = target_interval / magnitude
+        if normalized <= 1:
+            multiplier = 1
+        elif normalized <= 2:
+            multiplier = 2
+        elif normalized <= 5:
+            multiplier = 5
+        else:
+            multiplier = 10
+        return multiplier * magnitude
 
     def _x_to_time(self, x: float) -> float:
         return min(
@@ -336,7 +352,7 @@ class TimelineCanvas(QWidget):
             return
 
         duration = self._timeline_duration
-        interval = 1 if duration <= 20 else 5 if duration <= 100 else 10
+        interval = self._ruler_tick_interval()
         painter.setPen(QPen(muted, 1))
         painter.drawLine(
             self.LEFT_GUTTER,

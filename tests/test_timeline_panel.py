@@ -1029,6 +1029,25 @@ def test_timeline_follow_playhead_keeps_playhead_visible_and_can_be_disabled(
 
 
 
+def test_timeline_ruler_tick_interval_adapts_to_zoom(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    canvas = TimelineCanvas()
+    canvas.set_timeline(_timeline(tmp_path))
+
+    assert canvas._ruler_tick_interval() == pytest.approx(1.0)
+
+    canvas.set_zoom(0.05)
+    assert canvas._ruler_tick_interval() == pytest.approx(20.0)
+
+    canvas.set_zoom(8.0)
+    assert canvas._ruler_tick_interval() == pytest.approx(0.2)
+
+    canvas.close()
+
+
 def test_timeline_ctrl_wheel_zoom_keeps_time_under_pointer_fixed(
     application, tmp_path: Path
 ) -> None:
