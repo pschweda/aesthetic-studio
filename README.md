@@ -66,7 +66,20 @@ Run lint checks:
 ruff check .
 ```
 
-## Launch the desktop application\n\nInstall the optional GUI dependency and launch the desktop shell:\n\n```powershell\npython -m pip install -e ".[gui]"\naesthetic-studio-gui\n```\n\nThe initial GUI supports creating, opening and saving timeline projects. The CLI remains available for media scanning, generation, refinement and rendering while the graphical workflow is developed incrementally.\n\n## Scan a media folder
+## Launch the desktop application
+
+On Windows, double-click **Start Aesthetic Studio.bat** in the repository folder. The launcher creates the local Python 3.11 virtual environment if needed, synchronizes the GUI and audio-analysis dependencies, and starts the desktop application. It uses paths relative to the launcher, so it continues to work when the repository folder is moved. Because the project is installed in editable mode, application code updates are picked up automatically; the launcher also checks dependencies each time it starts.
+
+FFmpeg and FFprobe must be installed separately and available on PATH for media probing and rendering. The launcher warns if either executable is missing.
+
+For manual setup, install the GUI and optional audio-analysis dependencies and launch the application:
+
+```powershell
+python -m pip install -e ".[gui,audio-analysis]"
+aesthetic-studio-gui
+```
+
+## Scan a media folder
 
 ```powershell
 aesthetic-studio scan "E:\Aesthetic\material"
