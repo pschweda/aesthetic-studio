@@ -209,14 +209,6 @@ class GenerationSettingsPanel(QWidget):
         self.video_ratio.setSuffix("%")
         form.addRow("Video share", self.video_ratio)
 
-        self.category_mix = QLineEdit(self)
-        self.category_mix.setObjectName("generationCategoryMix")
-        self.category_mix.setPlaceholderText("Optional: Nature=50, Abstract=30, Anime=20")
-        self.category_mix.setToolTip(
-            "Optional target category mix by item count. Leave empty for unrestricted selection."
-        )
-        form.addRow("Category mix (%)", self.category_mix)
-
         self.visual_coherence = self._double_spin(0, 0, 1, 0.05, 2)
         self.visual_coherence.setToolTip(
             "Prefer assets with similar brightness and color distribution to the previous clip. "
@@ -316,27 +308,6 @@ class GenerationSettingsPanel(QWidget):
         self.apply_profile_button.setEnabled(has_profiles)
         self.delete_profile_button.setEnabled(has_profiles)
 
-    def _selected_category_weights(self) -> tuple[tuple[str, float], ...]:
-        """Parse category target percentages from the editable mix field."""
-        raw = self.category_mix.text().strip()
-        if not raw:
-            return ()
-        values: list[tuple[str, float]] = []
-        for entry in raw.split(","):
-            if "=" not in entry:
-                raise SequenceGenerationError(
-                    "Category mix entries must use CATEGORY=WEIGHT, separated by commas."
-                )
-            category, weight_text = entry.rsplit("=", 1)
-            try:
-                weight = float(weight_text.strip())
-            except ValueError as exc:
-                raise SequenceGenerationError(
-                    f"Invalid category mix weight in '{entry}'."
-                ) from exc
-            values.append((category.strip(), weight))
-        return tuple(values)
-
     def _current_profile(self, name: str) -> GenerationProfile:
         """Build a reusable profile from the current generation controls."""
         settings = SequenceSettings(
@@ -346,7 +317,6 @@ class GenerationSettingsPanel(QWidget):
             image_max_seconds=self.image_max.value(),
             video_ratio=self.video_ratio.value() / 100,
             visual_coherence_weight=self.visual_coherence.value(),
-            category_weights=self._selected_category_weights(),
             no_repeat_window=self.no_repeat.value(),
             max_asset_reuses=self.max_reuses.value() or None,
             seed=self.seed.value(),
@@ -431,9 +401,6 @@ class GenerationSettingsPanel(QWidget):
         )
         for control, value in controls:
             control.setValue(value)
-        self.category_mix.setText(", ".join(
-            f"{category}={weight * 100:g}" for category, weight in settings.category_weights
-        ))
         self.fit_mode.setCurrentText(settings.fit_mode)
         self.motion.setCurrentText(settings.image_motion)
         self.project_name.setText(settings.project_name)
@@ -848,7 +815,6 @@ class GenerationSettingsPanel(QWidget):
                 image_max_seconds=self.image_max.value(),
                 video_ratio=self.video_ratio.value() / 100,
                 visual_coherence_weight=self.visual_coherence.value(),
-                category_weights=self._selected_category_weights(),
                 no_repeat_window=self.no_repeat.value(),
                 max_asset_reuses=self.max_reuses.value() or None,
                 seed=self.seed.value(),
