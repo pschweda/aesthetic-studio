@@ -182,8 +182,7 @@ def test_generation_panel_creates_and_saves_timeline(
     library.save(library_path)
 
     lyrics_path = tmp_path / "generated-lyrics.txt"
-    lyrics_path.write_text("A simple lyric line
-", encoding="utf-8")
+    lyrics_path.write_text("A simple lyric line\n", encoding="utf-8")
     output_path = tmp_path / "generated.json"
     panel = GenerationSettingsPanel(library_path)
     panel.lyric_path.setText(str(lyrics_path))
@@ -415,9 +414,7 @@ def test_generation_panel_passes_audio_analysis_to_sequence_generator(
 
     lyric_path = tmp_path / "sync-lyrics.lrc"
     lyric_path.write_text(
-        "[00:02.10]First phrase
-[00:04.20]Second phrase
-",
+        "[00:02.10]First phrase\n[00:04.20]Second phrase\n",
         encoding="utf-8",
     )
     output_path = tmp_path / "gui-synced.json"
@@ -1241,7 +1238,6 @@ def test_graphical_timeline_scales_clips_and_selects_them(application) -> None:
     assert selected.at(0)[0] == timeline.items[1].item_id
     canvas.close()
 
-"""Direct graphical timeline interaction coverage."""
 
 def test_graphical_timeline_drag_emits_reorder_and_resize_requests(application) -> None:
     from PySide6.QtCore import QPoint, Qt
