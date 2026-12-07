@@ -120,6 +120,12 @@ class MainWindow(QMainWindow):
         )
         self.text_panel.timeline_changed.connect(self._on_timeline_changed)
         self.lyrics_panel.timeline_changed.connect(self._on_timeline_changed)
+        self.text_panel.overlay_focus_requested.connect(
+            self.timeline_panel.focus_text_overlay
+        )
+        self.lyrics_panel.overlay_focus_requested.connect(
+            self.timeline_panel.focus_text_overlay
+        )
         self.tabs.addTab(self.media_browser, "Media library")
         self.tabs.addTab(self.generation_panel, "Generate")
         self.tabs.addTab(self.audio_sync_panel, "Audio sync")
