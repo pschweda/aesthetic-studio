@@ -88,6 +88,13 @@ class MediaLibraryBrowser(QWidget):
         self.category_filter_combo.addItem("All categories", "all")
         self.category_filter_combo.currentIndexChanged.connect(self._populate_assets)
         metadata_filters.addWidget(self.category_filter_combo)
+        metadata_filters.addWidget(QLabel("Collection match", self))
+        self.collection_match_mode = QComboBox(self)
+        self.collection_match_mode.setObjectName("mediaCollectionMatchMode")
+        self.collection_match_mode.addItem("Any", "any")
+        self.collection_match_mode.addItem("All", "all")
+        self.collection_match_mode.currentIndexChanged.connect(self._populate_assets)
+        metadata_filters.addWidget(self.collection_match_mode)
 
         metadata_filters.addWidget(QLabel("Availability", self))
         self.availability_filter_combo = QComboBox(self)
@@ -100,6 +107,12 @@ class MediaLibraryBrowser(QWidget):
         metadata_filters.addWidget(self.availability_filter_combo)
         metadata_filters.addStretch(1)
         layout.addLayout(metadata_filters)
+
+        self.collection_filter_list = QListWidget(self)
+        self.collection_filter_list.setObjectName("mediaCollectionFilterList")
+        self.collection_filter_list.setMaximumHeight(72)
+        self.collection_filter_list.itemChanged.connect(self._populate_assets)
+        layout.addWidget(self.collection_filter_list)
 
         collection_layout = QHBoxLayout()
         self.create_collection_button = QPushButton("New collection", self)
@@ -209,12 +222,14 @@ class MediaLibraryBrowser(QWidget):
     def reload_library(self) -> None:
         """Reload assets and collections from the selected JSON library."""
         previous_collection = self.collection_combo.currentData()
+        selected_filter_collections = self._selected_filter_collections()
         try:
             library = MediaLibrary.load(self.library_path)
         except MediaLibraryError as exc:
             self._assets = []
             self._collections = {}
             self._populate_collections()
+            self._populate_collection_filter_list()
             self._populate_categories()
             self._populate_assets()
             self.status_label.setText(f"Could not load media library: {exc}")
@@ -236,6 +251,7 @@ class MediaLibraryBrowser(QWidget):
         }
         self.library_label.setText(f"Library: {self.library_path}")
         self._populate_collections(previous_collection)
+        self._populate_collection_filter_list(selected_filter_collections)
         self._populate_categories()
         self._populate_assets()
 
@@ -255,6 +271,31 @@ class MediaLibraryBrowser(QWidget):
         self.category_filter_combo.setCurrentIndex(index if index >= 0 else 0)
         self.category_filter_combo.blockSignals(False)
 
+    def _selected_filter_collections(self) -> tuple[str, ...]:
+        """Return checked collection IDs used by the multi-collection browser filter."""
+        return tuple(
+            self.collection_filter_list.item(index).data(Qt.ItemDataRole.UserRole)
+            for index in range(self.collection_filter_list.count())
+            if self.collection_filter_list.item(index).checkState() == Qt.CheckState.Checked
+        )
+
+    def _populate_collection_filter_list(
+        self, selected_ids: tuple[str, ...] = ()
+    ) -> None:
+        """Refresh checkable collection filters while preserving valid selections."""
+        self.collection_filter_list.blockSignals(True)
+        self.collection_filter_list.clear()
+        selected = set(selected_ids)
+        for collection_id, name in self._collections.items():
+            item = QListWidgetItem(name, self.collection_filter_list)
+            item.setData(Qt.ItemDataRole.UserRole, collection_id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                Qt.CheckState.Checked if collection_id in selected
+                else Qt.CheckState.Unchecked
+            )
+        self.collection_filter_list.blockSignals(False)
+
     def _populate_collections(self, selected_id: str | None = None) -> None:
         self.collection_combo.blockSignals(True)
         self.collection_combo.clear()
@@ -270,25 +311,37 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.clear()
         selected_kind = self.filter_combo.currentData()
         selected_collection = self.collection_combo.currentData()
+        selected_filter_collections = self._selected_filter_collections()
         selected_category = self.category_filter_combo.currentData()
         selected_availability = self.availability_filter_combo.currentData()
         query_terms = self.search_input.text().casefold().split()
-        collection_asset_ids: set[str] | None = None
-        if selected_collection != "all":
+        selected_collection_ids = tuple(
+            value for value in (selected_collection, *selected_filter_collections)
+            if value and value != "all"
+        )
+        collection_asset_sets: list[set[str]] = []
+        if selected_collection_ids:
             try:
                 library = MediaLibrary.load(self.library_path)
-                collection = library.collections.get(selected_collection)
-                collection_asset_ids = set(collection.asset_ids) if collection else set()
+                for collection_id in dict.fromkeys(selected_collection_ids):
+                    collection = library.collections.get(collection_id)
+                    collection_asset_sets.append(
+                        set(collection.asset_ids) if collection else set()
+                    )
             except MediaLibraryError:
-                collection_asset_ids = set()
+                collection_asset_sets = [set()]
 
         visible_assets = [
             asset
             for asset in self._assets
             if (selected_kind == "all" or asset.kind.value == selected_kind)
             and (
-                collection_asset_ids is None
-                or asset.asset_id in collection_asset_ids
+                not collection_asset_sets
+                or (
+                    all(asset.asset_id in ids for ids in collection_asset_sets)
+                    if self.collection_match_mode.currentData() == "all"
+                    else any(asset.asset_id in ids for ids in collection_asset_sets)
+                )
             )
             and (selected_category == "all" or asset.category == selected_category)
             and (
