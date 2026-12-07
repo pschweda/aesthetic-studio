@@ -44,10 +44,10 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Persist named collections with stable IDs and asset membership; schema version 1 libraries migrate automatically when loaded.
 - Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
-Current limitations: collection filtering is limited to one collection at a time; generation source pools cannot yet be restricted by collection or tag. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and one tag simultaneously, with both filters applied as an intersection. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
-- Generate deterministic mixed-media timelines from enabled library assets.
+- Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by a selected collection and tag.
 - Choose random valid in-points for video clips and independent duration ranges for images and videos.
 - Configure target video share, no-repeat windows and optional per-asset reuse limits.
 - Match the sequence to the requested duration, including final partial segments.
@@ -107,7 +107,7 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 2 - Improve media organization
 - Extend filtering and search across collections and additional metadata fields.
-- Make generation source pools configurable by collection/tag.
+- Extend generation source filters to support more advanced multi-tag rules and reusable presets.
 - Keep organization metadata persistent and non-destructive.
 
 ### Priority 3 - Make generation more intentional
