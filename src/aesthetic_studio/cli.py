@@ -70,8 +70,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "analyze-visuals", help="Analyze brightness and color descriptors for visual assets."
     )
     visual_parser.add_argument("--library", default=".local/media-library.json")
-    visual_parser.add_argument("--ffmpeg", help="Explicit FFmpeg executable path for video sampling.")
-    visual_parser.add_argument("--force", action="store_true", help="Re-analyze assets with current descriptors.")
+    visual_parser.add_argument(
+        "--ffmpeg", help="Explicit FFmpeg executable path for video sampling."
+    )
+    visual_parser.add_argument(
+        "--force", action="store_true", help="Re-analyze assets with current descriptors."
+    )
     visual_parser.add_argument("--json", action="store_true")
 
     validate_parser = commands.add_parser(
@@ -376,7 +380,9 @@ def _run_analyze_visuals(args: argparse.Namespace) -> int:
             skipped.append({"asset_id": asset.asset_id, "path": asset.path, "reason": "not_visual"})
             continue
         if not args.force and asset.visual_analysis_version == VISUAL_ANALYSIS_VERSION:
-            skipped.append({"asset_id": asset.asset_id, "path": asset.path, "reason": "already_analyzed"})
+            skipped.append(
+                {"asset_id": asset.asset_id, "path": asset.path, "reason": "already_analyzed"}
+            )
             continue
         try:
             descriptor = analyze_visual_asset(asset, ffmpeg_path=args.ffmpeg)
