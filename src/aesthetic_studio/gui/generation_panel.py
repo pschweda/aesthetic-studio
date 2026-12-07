@@ -88,11 +88,18 @@ class GenerationSettingsPanel(QWidget):
             Path(profile_path) if profile_path is not None
             else self.library_path.parent / "generation-profiles.json"
         )
-        self._profile_store = GenerationProfileStore.load(self.profile_path)
+        self._profile_load_error: str | None = None
+        try:
+            self._profile_store = GenerationProfileStore.load(self.profile_path)
+        except GenerationProfileError as exc:
+            self._profile_store = GenerationProfileStore(self.profile_path)
+            self._profile_load_error = str(exc)
         self._analysis_thread: AudioAnalysisThread | None = None
         self._build_layout()
         self._refresh_source_filters()
         self._refresh_profiles()
+        if self._profile_load_error:
+            self._report_profile_error(self._profile_load_error)
 
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
@@ -109,6 +116,7 @@ class GenerationSettingsPanel(QWidget):
         self.profile_combo.setObjectName("generationProfile")
         profile_row.addWidget(self.profile_combo, 1)
         self.save_profile_button = QPushButton("Save current…", self)
+        self.save_profile_button.setEnabled(self._profile_load_error is None)
         self.save_profile_button.clicked.connect(self._prompt_save_profile)
         profile_row.addWidget(self.save_profile_button)
         self.apply_profile_button = QPushButton("Apply", self)
@@ -318,11 +326,19 @@ class GenerationSettingsPanel(QWidget):
 
     def save_profile(self, name: str) -> bool:
         """Persist the current generation controls as a named profile."""
+        if self._profile_load_error is not None:
+            self._report_profile_error(
+                "The existing profile file could not be loaded. Resolve that file before saving profiles."
+            )
+            return False
+        profile: GenerationProfile | None = None
         try:
             profile = self._current_profile(name)
             self._profile_store.add(profile)
             self._profile_store.save()
         except (GenerationProfileError, SequenceGenerationError, OSError, ValueError) as exc:
+            if profile is not None:
+                self._profile_store.delete(profile.profile_id)
             self._report_profile_error(str(exc))
             return False
         self._refresh_profiles(profile.profile_id)
@@ -409,11 +425,14 @@ class GenerationSettingsPanel(QWidget):
 
     def delete_profile(self, profile_id: str) -> bool:
         """Delete and persist one profile."""
-        if not self._profile_store.delete(profile_id):
+        profile = self._profile_store.profiles.get(profile_id)
+        if profile is None:
             return False
+        self._profile_store.delete(profile_id)
         try:
             self._profile_store.save()
         except GenerationProfileError as exc:
+            self._profile_store.profiles[profile_id] = profile
             self._report_profile_error(str(exc))
             return False
         self._refresh_profiles()
