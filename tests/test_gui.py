@@ -354,6 +354,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
 
     panel.video_ratio.setValue(35)
+    panel.visual_coherence.setValue(0.65)
     panel.video_min.setValue(1.0)
     panel.video_max.setValue(3.0)
     panel.image_min.setValue(4.0)
@@ -383,6 +384,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert len(stored.profiles) == 1
     profile = next(iter(stored.profiles.values()))
     assert profile.settings.video_ratio == pytest.approx(0.35)
+    assert profile.settings.visual_coherence_weight == pytest.approx(0.65)
     assert profile.settings.image_motion == "zoom-in"
     assert profile.settings.seed == 1234
     assert profile.settings.sync_event_types == (
@@ -398,6 +400,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert profile.visual_fade_out_seconds == pytest.approx(0.8)
 
     panel.video_ratio.setValue(90)
+    panel.visual_coherence.setValue(0.1)
     panel.motion.setCurrentText("pan-left")
     panel.seed.setValue(999)
     panel.sync_to_audio.setChecked(False)
@@ -406,6 +409,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("all"))
     assert panel.apply_selected_profile()
     assert panel.video_ratio.value() == 35
+    assert panel.visual_coherence.value() == pytest.approx(0.65)
     assert panel.motion.currentText() == "zoom-in"
     assert panel.fit_mode.currentText() == "contain"
     assert panel.seed.value() == 1234
