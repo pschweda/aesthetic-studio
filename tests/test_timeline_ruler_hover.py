@@ -4,19 +4,28 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+qt_core = pytest.importorskip("PySide6.QtCore")
+qt_test = pytest.importorskip("PySide6.QtTest")
+qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+QPoint = qt_core.QPoint
+QTest = qt_test.QTest
+QApplication = qt_widgets.QApplication
 
 from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
 
-def test_timeline_ruler_hover_shows_exact_time(application=None) -> None:
+def _application():
+    return QApplication.instance() or QApplication([])
+
+
+def test_timeline_ruler_hover_shows_exact_time() -> None:
     """The ruler tooltip reports the pointer's timeline position."""
-    application = application or QApplication.instance() or QApplication([])
+    application = _application()
     canvas = TimelineCanvas()
     canvas.set_timeline(
         Timeline(
@@ -47,6 +56,7 @@ def test_timeline_ruler_hover_shows_exact_time(application=None) -> None:
 
 def test_timeline_ruler_hover_time_tracks_zoom_and_clamps_to_duration() -> None:
     """Hover conversion remains accurate at other zoom levels and boundaries."""
+    _application()
     canvas = TimelineCanvas()
     canvas.set_timeline(
         Timeline(
