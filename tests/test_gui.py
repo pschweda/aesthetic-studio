@@ -1502,7 +1502,11 @@ def test_audio_sync_event_editor_adds_corrects_and_deletes_events(application) -
     panel.event_time.setValue(3.0)
     panel.event_type.setCurrentIndex(panel.event_type.findData(SyncEventType.ONSET))
     panel.add_manual_event()
-    manual = next(event for event in panel.analysis.events if event.source is SyncEventSource.MANUAL)
+    manual = next(
+        event
+        for event in panel.analysis.events
+        if event.source is SyncEventSource.MANUAL
+    )
     assert manual.time_seconds == pytest.approx(3.0)
 
     manual_row = next(
@@ -1565,7 +1569,11 @@ def test_generation_panel_accepts_corrected_analysis_for_matching_track(
         lambda *args, **kwargs: None,
     )
     called = {}
-    monkeypatch.setattr(panel, "_complete_generation", lambda *args: called.setdefault("args", args))
+    monkeypatch.setattr(
+        panel,
+        "_complete_generation",
+        lambda *args: called.setdefault("args", args),
+    )
     panel.generate()
     assert called["args"][2].events[0].time_seconds == pytest.approx(1.5)
     panel.close()
