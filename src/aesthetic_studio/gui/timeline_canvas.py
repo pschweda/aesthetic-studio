@@ -647,11 +647,18 @@ class TimelineCanvas(QWidget):
             return
         mode = self._drag_mode
         item_id = self._drag_item_id
-        delta_seconds = (event.position().x() - self._drag_start_x) / self._scale
+        release_x = event.position().x()
+        self._drag_current_x = release_x
+        reorder_preview = self._drag_reorder_preview() if mode == "move" else None
+        delta_seconds = (release_x - self._drag_start_x) / self._scale
         self._drag_mode = None
         self._drag_item_id = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
+        if mode == "move" and reorder_preview is not None and not reorder_preview[1]:
+            self.setToolTip("Cannot move a clip across a locked boundary.")
+            event.accept()
+            return
         if abs(delta_seconds) < 0.01:
             self.timeline_seek_requested.emit(self._x_to_time(event.position().x()))
             event.accept()
