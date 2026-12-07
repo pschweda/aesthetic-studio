@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +28,15 @@ class MediaLibrary:
         """Insert or update assets by stable ID; return the number of new records."""
         added = 0
         for asset in assets:
-            if asset.asset_id not in self.assets:
+            existing = self.assets.get(asset.asset_id)
+            if existing is None:
                 added += 1
+            else:
+                asset = replace(
+                    asset,
+                    tags=list(dict.fromkeys([*existing.tags, *asset.tags])),
+                    enabled=existing.enabled,
+                )
             self.assets[asset.asset_id] = asset
         return added
 

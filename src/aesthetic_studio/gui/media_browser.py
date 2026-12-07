@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -56,6 +57,11 @@ class MediaLibraryBrowser(QWidget):
         toolbar.addWidget(self.filter_combo)
         self.filter_combo.currentIndexChanged.connect(self._populate_assets)
 
+        self.search_input = QLineEdit(self)
+        self.search_input.setPlaceholderText("Search filenames and tags…")
+        self.search_input.textChanged.connect(self._populate_assets)
+        toolbar.addWidget(self.search_input)
+
         self.library_button = QPushButton("Choose library…", self)
         self.library_button.clicked.connect(self._choose_library)
         toolbar.addWidget(self.library_button)
@@ -81,6 +87,18 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.setSpacing(8)
         self.asset_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         layout.addWidget(self.asset_list, 1)
+        self.asset_list.currentItemChanged.connect(self._selection_changed)
+
+        tag_layout = QHBoxLayout()
+        self.tag_input = QLineEdit(self)
+        self.tag_input.setPlaceholderText("Tags, separated by commas")
+        self.tag_input.setEnabled(False)
+        tag_layout.addWidget(self.tag_input, 1)
+        self.save_tags_button = QPushButton("Save tags", self)
+        self.save_tags_button.setEnabled(False)
+        self.save_tags_button.clicked.connect(self._save_selected_tags)
+        tag_layout.addWidget(self.save_tags_button)
+        layout.addLayout(tag_layout)
 
         self.status_label = QLabel(self)
         self.status_label.setStyleSheet("color: palette(mid);")
@@ -110,10 +128,16 @@ class MediaLibraryBrowser(QWidget):
     def _populate_assets(self, *_args: object) -> None:
         self.asset_list.clear()
         selected_kind = self.filter_combo.currentData()
+        query = self.search_input.text().strip().casefold()
         visible_assets = [
             asset
             for asset in self._assets
-            if selected_kind == "all" or asset.kind.value == selected_kind
+            if (selected_kind == "all" or asset.kind.value == selected_kind)
+            and (
+                not query
+                or query in asset.filename.casefold()
+                or any(query in tag.casefold() for tag in asset.tags)
+            )
         ]
 
         for asset in visible_assets:
@@ -149,11 +173,58 @@ class MediaLibraryBrowser(QWidget):
             f"{asset.filename}\n"
             f"{asset.kind.value.title()} · {dimensions}\n"
             f"{duration} · {size_mb:.1f} MB · {enabled}"
+            + (f"\nTags: {', '.join(asset.tags)}" if asset.tags else "")
         )
 
     def _thumbnail_path(self, asset: MediaAsset) -> Path:
         safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", asset.asset_id)
         return self.thumbnail_dir / f"{safe_id}_320x320.jpg"
+
+
+    def _selection_changed(
+        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+    ) -> None:
+        """Load the selected asset's tags into the editor."""
+        asset_id = current.data(Qt.ItemDataRole.UserRole) if current else None
+        asset = next((item for item in self._assets if item.asset_id == asset_id), None)
+        self.tag_input.setEnabled(asset is not None)
+        self.save_tags_button.setEnabled(asset is not None)
+        self.tag_input.setText(", ".join(asset.tags) if asset else "")
+
+    def _save_selected_tags(self) -> None:
+        """Persist normalized comma-separated tags for the selected asset."""
+        current = self.asset_list.currentItem()
+        if current is None:
+            return
+        asset_id = current.data(Qt.ItemDataRole.UserRole)
+        asset = next((item for item in self._assets if item.asset_id == asset_id), None)
+        if asset is None:
+            return
+        tags: list[str] = []
+        seen: set[str] = set()
+        for raw_tag in self.tag_input.text().split(","):
+            tag = raw_tag.strip()
+            key = tag.casefold()
+            if tag and key not in seen:
+                tags.append(tag)
+                seen.add(key)
+        asset.tags = tags
+        try:
+            library = MediaLibrary.load(self.library_path)
+            library.assets[asset.asset_id] = asset
+            library.save(self.library_path)
+        except MediaLibraryError as exc:
+            self.status_label.setText(f"Could not save tags: {exc}")
+            return
+        self._populate_assets()
+        for row in range(self.asset_list.count()):
+            item = self.asset_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                self.asset_list.setCurrentItem(item)
+                break
+        self.status_label.setText(
+            f"Saved {len(tags)} tag(s) for {asset.filename}."
+        )
 
     def _choose_library(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(

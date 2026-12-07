@@ -45,7 +45,7 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Validate missing/empty files and detect selected metadata or file-size inconsistencies.
 - Keep source media and generated output outside version control.
 
-Current limitations: named collections, mood/theme tags, rich search, visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: named collections, visual metadata analysis and preview proxies are not yet part of the complete library workflow. User-managed tags and filename/tag search are available in the desktop browser. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
 
@@ -122,8 +122,7 @@ The following order is a proposed development sequence. Individual items should 
 ### Priority 2 - Improve media organization
 
 - Add named collections or equivalent reusable asset groupings.
-- Add user-managed tags for themes and moods.
-- Add practical filtering and search across filenames, media types, collections and tags.
+- Extend filtering and search across collections and additional metadata fields.
 - Make generation source pools configurable by collection/tag.
 - Keep organization metadata persistent and non-destructive.
 
