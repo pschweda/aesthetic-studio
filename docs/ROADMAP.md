@@ -113,7 +113,7 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 3 - Make generation more intentional
 - Explore lightweight visual descriptors such as brightness, dominant color and color distribution. (Initial deterministic, versioned analysis and library persistence implemented; sequence-aware use remains.)
-- Use those descriptors to support more coherent sequencing and avoid abrupt visual changes. (Implemented: optional seeded brightness/color-distribution-aware candidate weighting in the sequence engine, CLI and GUI; dominant-color labels remain available for future scoring.)
+- Use those descriptors to support more coherent sequencing and avoid abrupt visual changes. (Implemented: optional seeded brightness/color-distribution-aware candidate weighting and a CLI evaluation report comparing adjacent-clip continuity across projects.)
 - Make any automated visual scoring explainable and optional; retain deterministic generation through explicit seeds.
 
 ### Priority 4 - Expand transitions and visual treatments
