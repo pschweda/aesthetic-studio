@@ -129,11 +129,14 @@ def evaluate_visual_sequence(
         asset_by_path[asset.path] = asset
 
     items = sorted(timeline.items, key=lambda item: (item.start_seconds, item.end_seconds))
-    possible = max(0, len(items) - 1)
     distances: list[float] = []
-    for previous, current in zip(items, items[1:]):
-        if not math.isclose(previous.end_seconds, current.start_seconds, abs_tol=1e-6):
-            continue
+    contiguous_pairs = [
+        (previous, current)
+        for previous, current in zip(items, items[1:])
+        if math.isclose(previous.end_seconds, current.start_seconds, abs_tol=1e-6)
+    ]
+    possible = len(contiguous_pairs)
+    for previous, current in contiguous_pairs:
         previous_asset = (
             asset_by_id.get(previous.asset_id) if previous.asset_id else None
         ) or asset_by_path.get(previous.source_path)
