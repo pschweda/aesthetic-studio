@@ -287,6 +287,23 @@ class TimelineEditorPanel(QWidget):
         if self.follow_playhead.isChecked():
             self._ensure_playhead_visible()
 
+    def _ensure_clip_visible(self, item_id: str) -> None:
+        """Reveal a selected clip without moving clips already inside the viewport."""
+        geometry = self.timeline_canvas.clip_geometry(item_id)
+        viewport_width = self.timeline_scroll.viewport().width()
+        if geometry is None or viewport_width <= 0:
+            return
+        left, _top, width, _height = geometry
+        right = left + width
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_left = scrollbar.value()
+        viewport_right = viewport_left + viewport_width
+        margin = min(48, viewport_width // 4)
+        if left < viewport_left + margin:
+            scrollbar.setValue(round(left - margin))
+        elif right > viewport_right - margin:
+            scrollbar.setValue(round(right - viewport_width + margin))
+
     def _ensure_playhead_visible(self) -> None:
         """Scroll only when the playhead approaches a horizontal viewport edge."""
         canvas = self.timeline_canvas
@@ -528,6 +545,7 @@ class TimelineEditorPanel(QWidget):
             return
         self._selected_item_id = item_id
         self.timeline_canvas.set_selected_item(item_id)
+        self._ensure_clip_visible(item_id)
         self.selected_label.setText(
             f"{clip.kind.value.title()} · {Path(clip.source_path).name}\n"
             f"Start {clip.start_seconds:.3f} s · End {clip.end_seconds:.3f} s · "
