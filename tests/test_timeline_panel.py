@@ -907,6 +907,14 @@ def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     QTest.mouseMove(canvas, QPoint(x, top + height // 2))
 
     assert canvas.cursor().shape() == Qt.CursorShape.ForbiddenCursor
-    assert "resize is unavailable" in canvas.toolTip().lower()
+    tooltip = canvas.toolTip()
+    assert "resize is unavailable" in tooltip.lower()
+    explanation = (
+        "Left-edge resize is unavailable"
+        if edge == "left"
+        else "Right-edge resize is unavailable"
+    )
+    assert f"\\n{explanation}" in tooltip
+    assert f"\\\\n{explanation}" not in tooltip
 
     canvas.close()
