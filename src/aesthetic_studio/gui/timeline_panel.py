@@ -267,6 +267,11 @@ class TimelineEditorPanel(QWidget):
         for worker in list(self._waveform_threads):
             worker.wait(5000)
 
+    def closeEvent(self, event) -> None:
+        """Stop background waveform decoding before the panel is destroyed."""
+        self.wait_for_waveform()
+        super().closeEvent(event)
+
     def _populate(self) -> None:
         self.table.blockSignals(True)
         self.table.setRowCount(0)
