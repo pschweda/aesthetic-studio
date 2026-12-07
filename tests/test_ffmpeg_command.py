@@ -137,6 +137,53 @@ def test_builds_visual_fade_in_and_out_filters(tmp_path: Path, monkeypatch) -> N
     assert command.duration_seconds == 2
 
 
+def test_visual_treatments_add_color_blur_and_grain_filters(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "treated.jpg")
+    timeline = Timeline(
+        items=[image],
+        color_brightness=0.1,
+        color_contrast=1.2,
+        color_saturation=0.8,
+        color_gamma=1.1,
+        blur_sigma=2.5,
+        grain_strength=24,
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(timeline, tmp_path / "treated.mp4")
+
+    assert "eq=brightness=0.1:contrast=1.2:saturation=0.8:gamma=1.1" in command.filter_complex
+    assert "gblur=sigma=2.5" in command.filter_complex
+    assert "noise=alls=24:allf=t+u" in command.filter_complex
+
+
+def test_neutral_visual_treatments_do_not_add_effect_filters(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "neutral.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(Timeline(items=[image]), tmp_path / "neutral.mp4")
+
+    assert "eq=brightness=" not in command.filter_complex
+    assert "gblur=" not in command.filter_complex
+    assert "noise=" not in command.filter_complex
+
+
+def test_renderer_rejects_out_of_range_visual_treatments(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "invalid.jpg")
+    timeline = Timeline(items=[image])
+    timeline.grain_strength = 101
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    with pytest.raises(FFmpegRenderError, match="grain_strength"):
+        build_ffmpeg_command(timeline, tmp_path / "invalid.mp4")
+
+
 def test_image_zoom_in_uses_zoompan_filter(tmp_path: Path, monkeypatch) -> None:
     image = make_image(tmp_path / "still.jpg")
     image.image_motion = "zoom-in"
