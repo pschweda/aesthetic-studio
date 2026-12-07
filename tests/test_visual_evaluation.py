@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from aesthetic_studio.generation.visual_evaluation import (
@@ -140,3 +141,43 @@ def test_no_measurable_transitions_returns_null_statistics(tmp_path: Path) -> No
     assert metrics.measured_transition_count == 0
     assert metrics.mean_distance is None
     assert metrics.descriptor_coverage == 0
+
+
+
+def test_evaluation_reports_asset_diversity_and_reuse(tmp_path: Path) -> None:
+    assets = [
+        make_asset(tmp_path, "a", 0.1, 0),
+        make_asset(tmp_path, "b", 0.2, 1),
+        make_asset(tmp_path, "c", 0.3, 2),
+    ]
+
+    metrics = evaluate_visual_sequence(make_timeline("a", "b", "a", "c"), assets)
+
+    assert metrics.unique_asset_count == 3
+    assert metrics.unique_asset_ratio == 0.75
+    assert metrics.repeated_item_count == 1
+    assert metrics.max_asset_use_count == 2
+    expected_entropy = -(0.5 * math.log(0.5) + 2 * 0.25 * math.log(0.25))
+    assert math.isclose(
+        metrics.normalized_asset_entropy,
+        expected_entropy / math.log(3),
+    )
+
+
+def test_asset_entropy_is_zero_for_empty_or_single_asset_sequences(
+    tmp_path: Path,
+) -> None:
+    asset = make_asset(tmp_path, "only", 0.2, 1)
+
+    empty_metrics = evaluate_visual_sequence(Timeline(), [asset])
+    repeated_metrics = evaluate_visual_sequence(
+        make_timeline("only", "only", "only"), [asset]
+    )
+
+    assert empty_metrics.unique_asset_count == 0
+    assert empty_metrics.normalized_asset_entropy == 0
+    assert repeated_metrics.unique_asset_count == 1
+    assert repeated_metrics.unique_asset_ratio == 1 / 3
+    assert repeated_metrics.repeated_item_count == 2
+    assert repeated_metrics.max_asset_use_count == 3
+    assert repeated_metrics.normalized_asset_entropy == 0

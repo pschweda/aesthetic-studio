@@ -68,6 +68,11 @@ def test_benchmark_visual_coherence_generates_weight_sweep(
     assert all(row["metrics"]["measured_transition_count"] > 0 for row in report["results"])
     assert report["results"][0]["improvement_percent"] == 0
     assert report["results"][0]["mean_distance_change"] == 0
+    assert all(
+        "unique_asset_count" in row["metrics"]
+        and "normalized_asset_entropy" in row["metrics"]
+        for row in report["results"]
+    )
 
 
 def test_benchmark_visual_coherence_requires_zero_baseline(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from statistics import fmean, median
@@ -27,6 +28,11 @@ class VisualSequenceMetrics:
     median_distance: float | None
     p95_distance: float | None
     max_distance: float | None
+    unique_asset_count: int
+    unique_asset_ratio: float
+    repeated_item_count: int
+    max_asset_use_count: int
+    normalized_asset_entropy: float
 
     def to_dict(self) -> dict[str, int | float | None]:
         """Return JSON-compatible metrics."""
@@ -149,6 +155,21 @@ def evaluate_visual_sequence(
             distances.append(_distance(first, second))
 
     measured = len(distances)
+    asset_counts = Counter(item.asset_id or item.source_path for item in items)
+    unique_asset_count = len(asset_counts)
+    entropy = (
+        -sum(
+            (count / len(items)) * math.log(count / len(items))
+            for count in asset_counts.values()
+        )
+        if items
+        else 0.0
+    )
+    normalized_entropy = (
+        entropy / math.log(unique_asset_count)
+        if unique_asset_count > 1
+        else 0.0
+    )
     return VisualSequenceMetrics(
         item_count=len(items),
         possible_transition_count=possible,
@@ -158,6 +179,11 @@ def evaluate_visual_sequence(
         median_distance=median(distances) if distances else None,
         p95_distance=_percentile(distances, 0.95) if distances else None,
         max_distance=max(distances) if distances else None,
+        unique_asset_count=unique_asset_count,
+        unique_asset_ratio=unique_asset_count / len(items) if items else 0.0,
+        repeated_item_count=len(items) - unique_asset_count,
+        max_asset_use_count=max(asset_counts.values(), default=0),
+        normalized_asset_entropy=normalized_entropy,
     )
 
 
