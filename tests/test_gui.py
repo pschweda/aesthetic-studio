@@ -339,8 +339,16 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     from aesthetic_studio.generation import GenerationProfileStore
 
     library_path = tmp_path / "media-library.json"
+    from PIL import Image
+
     library = MediaLibrary()
+    image_path = tmp_path / "night-visual.png"
+    Image.new("RGB", (320, 180), "navy").save(image_path)
+    tagged_asset = _asset("night-visual", image_path, MediaKind.IMAGE)
+    tagged_asset.tags = ["Night", "Dreamy"]
+    library.add_assets([tagged_asset])
     collection = library.create_collection("Night visuals")
+    library.add_assets_to_collection(collection.collection_id, ["night-visual"])
     library.save(library_path)
     profile_path = tmp_path / "generation-profiles.json"
     panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
