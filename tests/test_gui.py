@@ -339,6 +339,45 @@ def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     panel.close()
 
 
+def test_generation_panel_filters_across_multiple_collections(
+    application, tmp_path: Path
+) -> None:
+    library_path = tmp_path / "library.json"
+    library = MediaLibrary()
+    first_path = tmp_path / "first.png"
+    second_path = tmp_path / "second.png"
+    both_path = tmp_path / "both.png"
+    for asset_id, path in (
+        ("first-only", first_path),
+        ("second-only", second_path),
+        ("both", both_path),
+    ):
+        Image.new("RGB", (32, 18), "navy").save(path)
+        library.add_assets([_asset(asset_id, path, MediaKind.IMAGE)])
+    first = library.create_collection("First")
+    second = library.create_collection("Second")
+    library.add_assets_to_collection(first.collection_id, ["first-only", "both"])
+    library.add_assets_to_collection(second.collection_id, ["second-only", "both"])
+    library.save(library_path)
+
+    panel = GenerationSettingsPanel(library_path)
+    panel._set_selected_additional_collections(
+        (first.collection_id, second.collection_id)
+    )
+    panel.source_collection_mode.setCurrentIndex(
+        panel.source_collection_mode.findData("any")
+    )
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {
+        "first-only", "second-only", "both"
+    }
+
+    panel.source_collection_mode.setCurrentIndex(
+        panel.source_collection_mode.findData("all")
+    )
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {"both"}
+    panel.close()
+
+
 def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     application, tmp_path: Path
 ) -> None:
