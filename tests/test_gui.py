@@ -1166,6 +1166,8 @@ def test_timeline_panel_loads_and_caches_soundtrack_waveform(
     assert panel.waveform._data is waveform
     assert calls == [str(soundtrack)]
 
+    panel.wait_for_waveform()
+    application.processEvents()
     panel.close()
 
 
