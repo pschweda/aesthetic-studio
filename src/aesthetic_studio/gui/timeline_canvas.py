@@ -272,6 +272,28 @@ class TimelineCanvas(QWidget):
             half_height = max(1, round(amplitude * (self.AUDIO_HEIGHT / 2 - 5)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
 
+    def text_overlay_geometry(self, overlay_id: str):
+        """Return the painted rectangle for a timed text overlay, if present."""
+        if self.timeline is None:
+            return None
+        overlay = next(
+            (
+                item for item in self.timeline.text_overlays
+                if item.overlay_id == overlay_id
+            ),
+            None,
+        )
+        if overlay is None:
+            return None
+        left = max(self.LEFT_GUTTER, self._time_x(overlay.start_seconds))
+        right = min(
+            self.width() - self.RIGHT_GUTTER,
+            self._time_x(overlay.end_seconds),
+        )
+        if right <= left:
+            return None
+        return left, self.TEXT_TOP + 3, max(3, right - left), self.TEXT_HEIGHT - 6
+
     def _paint_text_overlays(self, painter: QPainter, timeline: Timeline) -> None:
         """Draw timed text and lyric overlays as compact blocks on their own track."""
         track_left = self.LEFT_GUTTER
