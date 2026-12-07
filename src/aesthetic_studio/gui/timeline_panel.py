@@ -89,7 +89,7 @@ class TimelineEditorPanel(QWidget):
         self.timeline: Timeline | None = None
         self._selected_item_id: str | None = None
         self._waveform_revision = 0
-        self._waveform_threads: list[WaveformAnalysisThread] = []
+        self._waveform_thread: WaveformAnalysisThread | None = None
         self._waveform_cache: dict[tuple[str, int, int], WaveformData] = {}
         self._build_layout()
 
@@ -196,6 +196,11 @@ class TimelineEditorPanel(QWidget):
         """Load the first soundtrack waveform asynchronously and cache its envelope."""
         self._waveform_revision += 1
         revision = self._waveform_revision
+        previous_worker = self._waveform_thread
+        self._waveform_thread = None
+        if previous_worker is not None and previous_worker.isRunning():
+            previous_worker.cancel()
+            previous_worker.wait(5000)
         self.waveform.clear()
         if self.timeline is None or not self.timeline.audio_tracks:
             self.waveform_status.setText("No soundtrack is assigned to this project.")
@@ -221,7 +226,7 @@ class TimelineEditorPanel(QWidget):
             f"Decoding waveform for {source.name} in the background…"
         )
         worker = WaveformAnalysisThread(str(source), self)
-        self._waveform_threads.append(worker)
+        self._waveform_thread = worker
         worker.waveform_ready.connect(
             lambda data, current=revision, key=cache_key, active_track=track: (
                 self._apply_waveform(data, current, key, active_track)
@@ -230,9 +235,7 @@ class TimelineEditorPanel(QWidget):
         worker.waveform_failed.connect(
             lambda message, current=revision: self._waveform_failed(message, current)
         )
-        worker.finished.connect(
-            lambda current_worker=worker: self._waveform_thread_finished(current_worker)
-        )
+        worker.finished.connect(self._waveform_thread_finished)
         worker.start()
 
     def _apply_waveform(
@@ -255,17 +258,21 @@ class TimelineEditorPanel(QWidget):
         if revision == self._waveform_revision:
             self.waveform_status.setText(f"Waveform unavailable: {message}")
 
-    def _waveform_thread_finished(self, worker: WaveformAnalysisThread) -> None:
-        if worker in self._waveform_threads:
-            self._waveform_threads.remove(worker)
-        worker.deleteLater()
+    def _waveform_thread_finished(self) -> None:
+        """Release a completed waveform worker."""
+        worker = self.sender()
+        if worker is self._waveform_thread:
+            self._waveform_thread = None
+        if isinstance(worker, WaveformAnalysisThread):
+            worker.deleteLater()
 
     def wait_for_waveform(self) -> None:
-        """Wait for active waveform decoders before the window is destroyed."""
-        for worker in list(self._waveform_threads):
+        """Stop an active waveform decoder before the window is destroyed."""
+        worker = self._waveform_thread
+        if worker is not None:
             worker.cancel()
-        for worker in list(self._waveform_threads):
             worker.wait(5000)
+            self._waveform_thread = None
 
     def closeEvent(self, event) -> None:
         """Stop background waveform decoding before the panel is destroyed."""
