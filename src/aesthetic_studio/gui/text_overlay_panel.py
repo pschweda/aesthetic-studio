@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -54,7 +55,14 @@ class TextOverlayEditorPanel(QWidget):
         self._connect_preview_inputs()
 
     def _build_layout(self) -> None:
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea(self)
+        scroll.setObjectName("textOverlayScrollArea")
+        scroll.setWidgetResizable(True)
+        content = QWidget(self)
+        root = QVBoxLayout(content)
+        outer.addWidget(scroll)
+        scroll.setWidget(content)
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)

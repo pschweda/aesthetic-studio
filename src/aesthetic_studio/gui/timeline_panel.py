@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
@@ -196,6 +197,20 @@ class TimelineEditorPanel(QWidget):
         self.duration.setSingleStep(0.25)
         self.duration.setSuffix(" s")
         inspector.addRow("Duration", self.duration)
+
+        self.fit_mode = QComboBox(self)
+        self.fit_mode.setObjectName("timelineClipFitMode")
+        self.fit_mode.addItems(["cover", "contain", "stretch"])
+        self.fit_mode.setToolTip(
+            "How this clip is fitted to the project frame: crop to fill, "
+            "fit inside, or distort to fill."
+        )
+        inspector.addRow("Asset sizing", self.fit_mode)
+        self.apply_fit_button = QPushButton("Apply sizing", self)
+        self.apply_fit_button.setEnabled(False)
+        self.apply_fit_button.clicked.connect(self.apply_fit_mode)
+        inspector.addRow(self.apply_fit_button)
+
 
         self.start_time = QDoubleSpinBox(self)
         self.start_time.setRange(0.0, 86400)
@@ -609,6 +624,7 @@ class TimelineEditorPanel(QWidget):
             )
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
+            self.apply_fit_button.setEnabled(False)
             self.apply_start_button.setEnabled(False)
             self.lock_button.setEnabled(False)
             self.move_up_button.setEnabled(False)
@@ -630,6 +646,8 @@ class TimelineEditorPanel(QWidget):
             f"{'Locked' if clip.locked else 'Unlocked'}"
         )
         self.duration.setValue(clip.duration_seconds)
+        self.fit_mode.setCurrentText(clip.fit_mode)
+        self.apply_fit_button.setEnabled(True)
         self.apply_button.setEnabled(True)
         self.lock_button.setEnabled(True)
         self.lock_button.setText("Unlock clip" if clip.locked else "Lock clip")
@@ -929,6 +947,29 @@ class TimelineEditorPanel(QWidget):
         self._select_item(selected_item_id)
         state = "locked" if selected.locked else "unlocked"
         self.status.setText(f"Clip {state}. Its timing and source are unchanged.")
+        self.timeline_changed.emit(updated)
+
+    def apply_fit_mode(self) -> None:
+        """Change the selected clip's sizing mode without altering other project settings."""
+        if self.timeline is None or self._selected_item_id is None:
+            return
+        selected = self._selected_item_id
+        try:
+            updated_items = [
+                replace(item, fit_mode=self.fit_mode.currentText())
+                if item.item_id == selected else item
+                for item in self.timeline.items
+            ]
+            updated = replace(self.timeline, items=updated_items)
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not update asset sizing: {exc}")
+            return
+        self.timeline = updated
+        self._populate()
+        self._select_item(selected)
+        self.status.setText(
+            f"Updated selected clip sizing to '{self.fit_mode.currentText()}'."
+        )
         self.timeline_changed.emit(updated)
 
     def apply_duration(self) -> None:

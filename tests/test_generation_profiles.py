@@ -218,3 +218,9 @@ def test_profile_round_trip_preserves_category_mix_settings() -> None:
     restored = GenerationProfile.from_dict(profile.to_dict())
 
     assert restored.settings.category_weights == (("Nature", 0.7), ("Abstract", 0.3))
+
+def test_profile_round_trip_preserves_custom_output_resolution() -> None:
+    profile = make_profile(settings=SequenceSettings(width=1080, height=1920))
+    restored = GenerationProfile.from_dict(profile.to_dict())
+    assert restored.settings.width == 1080
+    assert restored.settings.height == 1920

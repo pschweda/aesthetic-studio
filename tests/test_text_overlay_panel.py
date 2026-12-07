@@ -333,3 +333,19 @@ def test_text_panel_rejects_fade_durations_longer_than_overlay(application) -> N
     assert panel.table.rowCount() == 0
     assert "cannot exceed the overlay duration" in panel.status.text()
     panel.close()
+
+def test_text_panel_scrolls_when_all_editor_controls_do_not_fit(application) -> None:
+    from PySide6.QtWidgets import QScrollArea
+
+    panel = TextOverlayEditorPanel()
+    panel.resize(700, 500)
+    panel.set_timeline(_timeline())
+    panel.show()
+    application.processEvents()
+
+    scroll = panel.findChild(QScrollArea, "textOverlayScrollArea")
+    assert scroll is not None
+    assert scroll.verticalScrollBar().maximum() > 0
+    scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+    assert scroll.verticalScrollBar().value() > 0
+    panel.close()
