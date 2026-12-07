@@ -151,12 +151,41 @@ def test_collections_persist_with_stable_membership(tmp_path: Path) -> None:
     assert restored.collections["night"].asset_ids == [second.asset_id, first.asset_id]
 
 
+def test_legacy_asset_records_default_selection_weight_to_one(tmp_path: Path) -> None:
+    asset = _make_asset(tmp_path)
+    record = asset.to_dict()
+    record.pop("selection_weight")
+    path = tmp_path / "legacy-asset.json"
+    path.write_text(
+        json.dumps({"schema_version": 2, "assets": [record], "collections": []}),
+        encoding="utf-8",
+    )
+
+    restored = MediaLibrary.load(path)
+
+    assert restored.assets[asset.asset_id].selection_weight == 1.0
+
+
+@pytest.mark.parametrize("weight", [0, -1, float("nan"), float("inf"), True, "2"])
+def test_media_asset_rejects_invalid_selection_weight(tmp_path: Path, weight) -> None:
+    asset = _make_asset(tmp_path)
+    with pytest.raises(ValueError, match="selection_weight"):
+        type(asset)(
+            asset_id=asset.asset_id,
+            path=asset.path,
+            kind=asset.kind,
+            file_size_bytes=asset.file_size_bytes,
+            selection_weight=weight,
+        )
+
+
 def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
     scanned = _make_asset(tmp_path)
     library = MediaLibrary()
     library.add_assets([scanned])
     library.assets[scanned.asset_id].tags = ["night", "ambient"]
     library.assets[scanned.asset_id].enabled = False
+    library.assets[scanned.asset_id].selection_weight = 3.5
 
     refreshed = _make_asset(tmp_path)
     assert library.add_assets([refreshed]) == 0
@@ -164,6 +193,7 @@ def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
     preserved = library.assets[scanned.asset_id]
     assert preserved.tags == ["night", "ambient"]
     assert preserved.enabled is False
+    assert preserved.selection_weight == 3.5
 
 
 def test_rescan_merges_new_tags_without_duplicates(tmp_path: Path) -> None:
