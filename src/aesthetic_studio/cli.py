@@ -8,6 +8,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
+from statistics import mean, median, pstdev
 
 from aesthetic_studio.audio import (
     AudioAnalysisDependencyError,
@@ -102,6 +103,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     benchmark_parser.add_argument("--library", default=".local/media-library.json")
     benchmark_parser.add_argument("--seed", type=int, default=0)
+    benchmark_parser.add_argument(
+        "--seeds",
+        help="Optional comma-separated list of random seeds for an aggregated benchmark.",
+    )
     benchmark_parser.add_argument("--video-ratio", type=float, default=0.5)
     benchmark_parser.add_argument("--video-min", type=float, default=0.5)
     benchmark_parser.add_argument("--video-max", type=float, default=2.0)
@@ -373,12 +378,42 @@ def _parse_visual_coherence_weights(value: str) -> list[float]:
     return weights
 
 
+def _parse_visual_coherence_seeds(value: str) -> list[int]:
+    try:
+        seeds = [int(part.strip()) for part in value.split(",")]
+    except ValueError as exc:
+        raise VisualCoherenceEvaluationError(
+            "--seeds must be a comma-separated list of integers."
+        ) from exc
+    if not seeds:
+        raise VisualCoherenceEvaluationError("--seeds must contain at least one seed.")
+    if len(seeds) != len(set(seeds)):
+        raise VisualCoherenceEvaluationError("--seeds cannot contain duplicate values.")
+    return seeds
+
+
+def _average_visual_metrics(reports: list[dict]) -> dict:
+    averaged = {}
+    for key in reports[0]:
+        values = [
+            report[key]
+            for report in reports
+            if isinstance(report[key], (int, float)) and not isinstance(report[key], bool)
+        ]
+        averaged[key] = mean(values) if values else None
+    return averaged
+
+
 def _run_benchmark_visual_coherence(args: argparse.Namespace) -> int:
     try:
         weights = _parse_visual_coherence_weights(args.weights)
+        seeds = (
+            _parse_visual_coherence_seeds(args.seeds)
+            if args.seeds is not None
+            else [args.seed]
+        )
         library = _load_library(args.library)
         assets = list(library.assets.values())
-        timelines = {}
         settings = SequenceSettings(
             video_min_seconds=args.video_min,
             video_max_seconds=args.video_max,
@@ -389,34 +424,87 @@ def _run_benchmark_visual_coherence(args: argparse.Namespace) -> int:
             max_asset_reuses=args.max_asset_reuses,
             seed=args.seed,
         )
-        for weight in weights:
-            weighted_settings = replace(settings, visual_coherence_weight=weight)
-            timelines[weight] = generate_sequence(
-                assets, args.duration, weighted_settings
-            )
-        baseline = timelines[0.0]
-        baseline_metrics = evaluate_visual_sequence(baseline, assets)
+        runs = []
+        for seed in seeds:
+            seeded_settings = replace(settings, seed=seed)
+            timelines = {}
+            for weight in weights:
+                weighted_settings = replace(
+                    seeded_settings, visual_coherence_weight=weight
+                )
+                timelines[weight] = generate_sequence(
+                    assets, args.duration, weighted_settings
+                )
+            baseline = timelines[0.0]
+            baseline_metrics = evaluate_visual_sequence(baseline, assets)
+            seed_results = []
+            for weight in weights:
+                metrics = evaluate_visual_sequence(timelines[weight], assets)
+                comparison = compare_visual_coherence(
+                    baseline, timelines[weight], assets
+                )
+                seed_results.append({
+                    "weight": weight,
+                    "metrics": metrics.to_dict(),
+                    "improvement_percent": comparison.improvement_percent,
+                    "mean_distance_change": comparison.mean_distance_change,
+                })
+            runs.append({
+                "seed": seed,
+                "baseline_metrics": baseline_metrics.to_dict(),
+                "results": seed_results,
+            })
+
+        baseline_metrics = _average_visual_metrics(
+            [run["baseline_metrics"] for run in runs]
+        )
         results = []
         for weight in weights:
-            metrics = evaluate_visual_sequence(timelines[weight], assets)
-            comparison = compare_visual_coherence(
-                baseline, timelines[weight], assets
-            )
+            seed_results = [
+                next(row for row in run["results"] if row["weight"] == weight)
+                for run in runs
+            ]
+            improvements = [
+                row["improvement_percent"]
+                for row in seed_results
+                if row["improvement_percent"] is not None
+            ]
+            distance_changes = [
+                row["mean_distance_change"]
+                for row in seed_results
+                if row["mean_distance_change"] is not None
+            ]
             results.append({
                 "weight": weight,
-                "metrics": metrics.to_dict(),
-                "improvement_percent": comparison.improvement_percent,
-                "mean_distance_change": comparison.mean_distance_change,
+                "metrics": _average_visual_metrics(
+                    [row["metrics"] for row in seed_results]
+                ),
+                "improvement_percent": mean(improvements) if improvements else None,
+                "improvement_median_percent": (
+                    median(improvements) if improvements else None
+                ),
+                "improvement_stddev_percent": (
+                    pstdev(improvements) if len(improvements) > 1 else 0.0
+                ),
+                "mean_distance_change": (
+                    mean(distance_changes) if distance_changes else None
+                ),
+                "seed_results": [
+                    {"seed": run["seed"], **row}
+                    for run, row in zip(runs, seed_results, strict=True)
+                ],
             })
         report = {
             "duration_seconds": args.duration,
-            "seed": args.seed,
+            "seed": seeds[0] if len(seeds) == 1 else None,
+            "seeds": seeds,
             "baseline_weight": 0.0,
-            "baseline_metrics": baseline_metrics.to_dict(),
+            "baseline_metrics": baseline_metrics,
             "results": results,
             "interpretation": (
                 "Positive improvement means lower mean adjacent visual distance "
-                "than the weight-0 baseline."
+                "than the weight-0 baseline. Aggregate improvements are averaged "
+                "across seeds; standard deviation describes variation between seeds."
             ),
         }
     except (
@@ -432,19 +520,23 @@ def _run_benchmark_visual_coherence(args: argparse.Namespace) -> int:
     else:
         print(
             f"Visual-coherence benchmark: {args.duration:.2f}s, "
-            f"seed {args.seed}; baseline weight 0"
+            f"{len(seeds)} seed(s) {seeds}; baseline weight 0"
         )
         for result in results:
-            mean = result["metrics"]["mean_distance"]
-            mean_text = f"{mean:.4f}" if mean is not None else "unavailable"
+            distance = result["metrics"]["mean_distance"]
+            distance_text = (
+                f"{distance:.4f}" if distance is not None else "unavailable"
+            )
             improvement = result["improvement_percent"]
             improvement_text = (
-                f"{improvement:+.2f}%" if improvement is not None else "unavailable"
+                f"{improvement:+.2f}% ± "
+                f"{result['improvement_stddev_percent']:.2f}%"
+                if improvement is not None else "unavailable"
             )
             coverage = result["metrics"]["descriptor_coverage"]
             print(
-                f"Weight {result['weight']:.2f}: mean distance {mean_text}; "
-                f"improvement {improvement_text}; coverage {coverage:.1%}"
+                f"Weight {result['weight']:.2f}: mean distance {distance_text}; "
+                f"mean improvement {improvement_text}; coverage {coverage:.1%}"
             )
     return 0
 

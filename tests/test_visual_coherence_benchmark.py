@@ -91,3 +91,64 @@ def test_benchmark_visual_coherence_requires_zero_baseline(
     output = capsys.readouterr().out
     assert exit_code == 1
     assert "--weights must include 0 as the baseline" in output
+
+
+
+def test_benchmark_visual_coherence_aggregates_multiple_seeds(
+    tmp_path: Path, capsys
+) -> None:
+    library_path = _write_library(tmp_path)
+
+    exit_code = main(
+        [
+            "benchmark-visual-coherence",
+            "--duration",
+            "8",
+            "--library",
+            str(library_path),
+            "--weights",
+            "0,0.5,1",
+            "--seeds",
+            "17,23,41",
+            "--image-min",
+            "1",
+            "--image-max",
+            "1",
+            "--video-ratio",
+            "0",
+            "--json",
+        ]
+    )
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["seed"] is None
+    assert report["seeds"] == [17, 23, 41]
+    assert [row["weight"] for row in report["results"]] == [0, 0.5, 1]
+    assert all(len(row["seed_results"]) == 3 for row in report["results"])
+    assert report["results"][0]["improvement_percent"] == 0
+    assert report["results"][0]["improvement_stddev_percent"] == 0
+    assert all(row["metrics"]["descriptor_coverage"] == 1 for row in report["results"])
+
+
+def test_benchmark_visual_coherence_rejects_duplicate_seeds(
+    tmp_path: Path, capsys
+) -> None:
+    library_path = _write_library(tmp_path)
+
+    exit_code = main(
+        [
+            "benchmark-visual-coherence",
+            "--duration",
+            "5",
+            "--library",
+            str(library_path),
+            "--seeds",
+            "17,17",
+            "--json",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert exit_code == 1
+    assert "--seeds cannot contain duplicate values" in output
