@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -41,6 +42,18 @@ class MediaAsset:
     has_audio: bool = False
     tags: list[str] = field(default_factory=list)
     enabled: bool = True
+    selection_weight: float = 1.0
+
+    def __post_init__(self) -> None:
+        """Validate the relative probability weight used during generation."""
+        weight = self.selection_weight
+        if (
+            isinstance(weight, bool)
+            or not isinstance(weight, (int, float))
+            or not math.isfinite(weight)
+            or weight <= 0
+        ):
+            raise ValueError("selection_weight must be finite and greater than zero.")
 
     @property
     def filename(self) -> str:
@@ -64,5 +77,6 @@ class MediaAsset:
     def from_dict(cls, data: dict[str, Any]) -> MediaAsset:
         """Restore an asset from its JSON-compatible representation."""
         values = dict(data)
+        values.setdefault("selection_weight", 1.0)
         values["kind"] = MediaKind(values["kind"])
         return cls(**values)
