@@ -12,8 +12,6 @@ from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItem
 
 
 def test_evaluate_visual_coherence_command_reports_comparison(tmp_path: Path, capsys) -> None:
-    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
-
     assets = {}
     for asset_id, brightness, hue_bin in (
         ("dark", 0.1, 0),
