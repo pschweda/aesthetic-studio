@@ -296,6 +296,104 @@ def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     panel.close()
 
 
+def test_generation_panel_saves_applies_and_deletes_generation_profiles(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.generation import GenerationProfileStore
+
+    library_path = tmp_path / "media-library.json"
+    library = MediaLibrary()
+    collection = library.create_collection("Night visuals")
+    library.save(library_path)
+    profile_path = tmp_path / "generation-profiles.json"
+    panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
+
+    panel.video_ratio.setValue(35)
+    panel.video_min.setValue(1.0)
+    panel.video_max.setValue(3.0)
+    panel.image_min.setValue(4.0)
+    panel.image_max.setValue(8.0)
+    panel.motion.setCurrentText("zoom-in")
+    panel.fit_mode.setCurrentText("contain")
+    panel.seed.setValue(1234)
+    panel.no_repeat.setValue(4)
+    panel.max_reuses.setValue(3)
+    panel.sync_to_audio.setChecked(True)
+    panel.sync_event_mode.setCurrentIndex(4)
+    panel.audio_volume.setValue(0.7)
+    panel.audio_fade_in.setValue(1.5)
+    panel.visual_fade_out.setValue(0.8)
+    panel.source_collection.setCurrentIndex(
+        panel.source_collection.findData(collection.collection_id)
+    )
+    panel.music_path.setText("current-song.wav")
+    panel.lyric_path.setText("current-lyrics.lrc")
+    panel.duration.setValue(91)
+    panel.output_path.setText("custom-output.json")
+
+    assert panel.save_profile("Night drive")
+    stored = GenerationProfileStore.load(profile_path)
+    assert len(stored.profiles) == 1
+    profile = next(iter(stored.profiles.values()))
+    assert profile.settings.video_ratio == pytest.approx(0.35)
+    assert profile.settings.image_motion == "zoom-in"
+    assert profile.settings.seed == 1234
+    assert profile.settings.sync_event_types == (
+        panel_module.SyncEventType.BEAT,
+        panel_module.SyncEventType.ONSET,
+        panel_module.SyncEventType.LYRIC_PHRASE,
+    )
+    assert profile.source_collection_id == collection.collection_id
+    assert profile.sync_to_audio
+    assert profile.audio_volume == pytest.approx(0.7)
+    assert profile.visual_fade_out_seconds == pytest.approx(0.8)
+
+    panel.video_ratio.setValue(90)
+    panel.motion.setCurrentText("pan-left")
+    panel.seed.setValue(999)
+    panel.sync_to_audio.setChecked(False)
+    panel.source_collection.setCurrentIndex(0)
+    assert panel.apply_selected_profile()
+    assert panel.video_ratio.value() == 35
+    assert panel.motion.currentText() == "zoom-in"
+    assert panel.fit_mode.currentText() == "contain"
+    assert panel.seed.value() == 1234
+    assert panel.sync_to_audio.isChecked()
+    assert panel.source_collection.currentData() == collection.collection_id
+    assert panel.music_path.text() == "current-song.wav"
+    assert panel.lyric_path.text() == "current-lyrics.lrc"
+    assert panel.duration.value() == 91
+    assert panel.output_path.text() == "custom-output.json"
+
+    profile_id = panel.profile_combo.currentData()
+    assert panel.delete_profile(profile_id)
+    assert not GenerationProfileStore.load(profile_path).profiles
+    assert panel.profile_combo.count() == 1
+    assert not panel.apply_profile_button.isEnabled()
+    panel.close()
+
+
+def test_generation_panel_rejects_duplicate_profile_names(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    messages = []
+    monkeypatch.setattr(
+        QMessageBox, "critical",
+        lambda parent, title, message: messages.append((title, message)),
+    )
+    panel = GenerationSettingsPanel(
+        tmp_path / "missing-library.json",
+        profile_path=tmp_path / "profiles.json",
+    )
+    assert panel.save_profile("Study mix")
+    assert not panel.save_profile("study MIX")
+    assert len(panel._profile_store.profiles) == 1
+    assert "already exists" in messages[0][1]
+    panel.close()
+
+
 def test_generation_panel_uses_requested_music_folder_as_default() -> None:
     assert str(panel_module.DEFAULT_MUSIC_DIRECTORY) == r"E:\Aesthetic\music"
 
