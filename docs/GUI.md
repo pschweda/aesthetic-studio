@@ -58,6 +58,7 @@ The **Render** tab renders the active project through the existing FFmpeg render
 - The render timeout defaults to no time limit; enter a positive number of seconds to enforce one.
 - Rendering runs on a background Qt thread so the interface remains responsive.
 - An indeterminate activity bar is shown while rendering. It intentionally does not display a percentage because the current renderer does not expose frame-level progress.
+- Choose **Cancel render** or **Cancel preview** to stop an active FFmpeg task. Cancellation terminates the encoder, removes its temporary output and preserves any previously completed export. Soundtrack analysis itself finishes before cancellation takes effect if it is already running.
 - On success, the application reports the verified MP4 path, duration, resolution, file size and soundtrack presence. On failure, the renderer's diagnostic message is shown in the tab.
 
 Enable **Use soundtrack energy to drive image zoom and pan** to make moving still-image clips respond to the selected soundtrack. This option requires exactly one soundtrack and the optional audio-analysis dependency (`python -m pip install -e ".[audio-analysis]"`). The renderer analyzes relative RMS energy in the background, then applies the resulting motion curves to zoom/pan clips fully covered by the soundtrack. Static images and video clips are not modified.
@@ -67,7 +68,7 @@ Enable **Use soundtrack energy to drive image zoom and pan** to make moving stil
 - **Audio response** offers energy-only mode (the default), a weighted combination of energy and detected beats/transients, or beat/transient events only. Event modes use librosa's beat tracker and onset detector; downbeats are not inferred by the current detector.
 - Combined and event-only modes compute RMS energy and beat/onset events from one decoded mono waveform, avoiding a second full soundtrack decode. Analysis and rendering run in the same background worker. Missing optional dependencies or invalid soundtrack coverage are reported as render errors; ordinary rendering remains available with the option disabled.
 
-FFmpeg and FFprobe must both be installed and available on `PATH`. This stage does not provide in-app video playback or render cancellation. Timed text overlays are supported by the renderer and can be authored in the Text tab.
+FFmpeg and FFprobe must both be installed and available on `PATH`. In-app playback preview and render cancellation are supported. Timed text overlays are supported by the renderer and can be authored in the Text tab.
 
 
 ## Text overlays
