@@ -393,7 +393,9 @@ class TimelineEditorPanel(QWidget):
         self._populate()
         self._selected_item_id = moved_item_id
         self._select_item(moved_item_id)
-        self.status.setText("Reordered clip by drag and drop; visual clips were retimed in sequence.")
+        self.status.setText(
+            "Reordered clip by drag and drop; visual clips were retimed in sequence."
+        )
         self.timeline_changed.emit(updated)
 
     def _update_move_buttons(self) -> None:
