@@ -268,6 +268,7 @@ class MainWindow(QMainWindow):
             self.generation_panel.wait_for_analysis()
             self.lyrics_panel.wait_for_alignment()
             self.render_panel.wait_for_render()
+            self.timeline_panel.wait_for_waveform()
             event.accept()
         else:
             event.ignore()

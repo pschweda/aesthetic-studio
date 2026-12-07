@@ -222,7 +222,7 @@ Implemented on `feat/gui-render-controls`: adds a Render tab for the active time
 
 ### M5.5 — Timeline overview and duration editing
 
-Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering is implemented on `feat/gui-timeline-drag-drop-reordering`, and direct start-time editing is implemented on `feat/gui-timeline-start-time-editing`. In-app playback preview is implemented on `feat/gui-in-app-playback-preview`; waveform display remains future work.
+Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timeline tab with an ordered clip table and selected-clip inspector. Users can change a clip's duration; later visual clips ripple by the same time difference. The active project and render panel stay synchronized, and edits are marked unsaved. Drag-and-drop reordering is implemented on `feat/gui-timeline-drag-drop-reordering`, and direct start-time editing is implemented on `feat/gui-timeline-start-time-editing`. In-app playback preview is implemented on `feat/gui-in-app-playback-preview`; soundtrack waveform display is implemented on `feat/gui-audio-waveform-display`.
 
 
 ### M5.6 — GUI clip lock controls

@@ -20,6 +20,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.waveform import (
+    AudioWaveformWidget,
+    WaveformAnalysisThread,
+    WaveformData,
+)
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineValidationError
 
 
@@ -83,6 +88,9 @@ class TimelineEditorPanel(QWidget):
         super().__init__(parent)
         self.timeline: Timeline | None = None
         self._selected_item_id: str | None = None
+        self._waveform_revision = 0
+        self._waveform_thread: WaveformAnalysisThread | None = None
+        self._waveform_cache: dict[tuple[str, int, int], WaveformData] = {}
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -90,6 +98,14 @@ class TimelineEditorPanel(QWidget):
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
+
+        self.waveform_heading = QLabel("Soundtrack waveform", self)
+        root.addWidget(self.waveform_heading)
+        self.waveform = AudioWaveformWidget(self)
+        root.addWidget(self.waveform)
+        self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
+        self.waveform_status.setWordWrap(True)
+        root.addWidget(self.waveform_status)
 
         self.table = _ReorderableTimelineTable(0, 7, self)
         self.table.setHorizontalHeaderLabels(
@@ -167,6 +183,7 @@ class TimelineEditorPanel(QWidget):
         """Display a new active timeline."""
         self.timeline = timeline
         self._selected_item_id = None
+        self._refresh_waveform()
         self._populate()
         self.selected_label.setText("Select a clip to inspect it.")
         self.apply_button.setEnabled(False)
@@ -174,6 +191,93 @@ class TimelineEditorPanel(QWidget):
         self.lock_button.setEnabled(False)
         self.move_up_button.setEnabled(False)
         self.move_down_button.setEnabled(False)
+
+    def _refresh_waveform(self) -> None:
+        """Load the first soundtrack waveform asynchronously and cache its envelope."""
+        self._waveform_revision += 1
+        revision = self._waveform_revision
+        previous_worker = self._waveform_thread
+        self._waveform_thread = None
+        if previous_worker is not None and previous_worker.isRunning():
+            previous_worker.cancel()
+            previous_worker.wait(5000)
+        self.waveform.clear()
+        if self.timeline is None or not self.timeline.audio_tracks:
+            self.waveform_status.setText("No soundtrack is assigned to this project.")
+            return
+
+        track = self.timeline.audio_tracks[0]
+        source = Path(track.source_path).expanduser()
+        try:
+            stat = source.stat()
+            cache_key = (str(source.resolve()), stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            cache_key = (str(source), -1, -1)
+        self.waveform_status.setText(
+            f"{source.name} · starts at {track.start_seconds:.2f} s · "
+            f"{track.duration_seconds:.2f} s"
+        )
+        cached = self._waveform_cache.get(cache_key)
+        if cached is not None:
+            self.waveform.set_track(track, self.timeline.duration_seconds, cached)
+            return
+
+        self.waveform_status.setText(
+            f"Decoding waveform for {source.name} in the background…"
+        )
+        worker = WaveformAnalysisThread(str(source), self)
+        self._waveform_thread = worker
+        worker.waveform_ready.connect(
+            lambda data, current=revision, key=cache_key, active_track=track: (
+                self._apply_waveform(data, current, key, active_track)
+            )
+        )
+        worker.waveform_failed.connect(
+            lambda message, current=revision: self._waveform_failed(message, current)
+        )
+        worker.finished.connect(self._waveform_thread_finished)
+        worker.start()
+
+    def _apply_waveform(
+        self,
+        data: WaveformData,
+        revision: int,
+        cache_key: tuple[str, int, int],
+        track,
+    ) -> None:
+        if revision != self._waveform_revision or self.timeline is None:
+            return
+        self._waveform_cache[cache_key] = data
+        self.waveform.set_track(track, self.timeline.duration_seconds, data)
+        self.waveform_status.setText(
+            f"{Path(track.source_path).name} · waveform ready · "
+            f"{data.duration_seconds:.1f} s source audio"
+        )
+
+    def _waveform_failed(self, message: str, revision: int) -> None:
+        if revision == self._waveform_revision:
+            self.waveform_status.setText(f"Waveform unavailable: {message}")
+
+    def _waveform_thread_finished(self) -> None:
+        """Release a completed waveform worker."""
+        worker = self.sender()
+        if worker is self._waveform_thread:
+            self._waveform_thread = None
+        if isinstance(worker, WaveformAnalysisThread):
+            worker.deleteLater()
+
+    def wait_for_waveform(self) -> None:
+        """Stop an active waveform decoder before the window is destroyed."""
+        worker = self._waveform_thread
+        if worker is not None:
+            worker.cancel()
+            worker.wait(5000)
+            self._waveform_thread = None
+
+    def closeEvent(self, event) -> None:
+        """Stop background waveform decoding before the panel is destroyed."""
+        self.wait_for_waveform()
+        super().closeEvent(event)
 
     def _populate(self) -> None:
         self.table.blockSignals(True)
