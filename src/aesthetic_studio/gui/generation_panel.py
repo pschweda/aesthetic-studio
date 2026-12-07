@@ -208,6 +208,13 @@ class GenerationSettingsPanel(QWidget):
         self.video_ratio.setSuffix("%")
         form.addRow("Video share", self.video_ratio)
 
+        self.visual_coherence = self._double_spin(0, 0, 1, 0.05, 2)
+        self.visual_coherence.setToolTip(
+            "Prefer assets with similar brightness and color distribution to the previous clip. "
+            "Requires current visual descriptors; 0 disables the feature."
+        )
+        form.addRow("Visual coherence", self.visual_coherence)
+
         self.video_min = self._double_spin(0.5, 0.01, 120, 0.1)
         self.video_max = self._double_spin(2, 0.01, 120, 0.1)
         form.addRow("Video segment min (s)", self.video_min)
@@ -308,6 +315,7 @@ class GenerationSettingsPanel(QWidget):
             image_min_seconds=self.image_min.value(),
             image_max_seconds=self.image_max.value(),
             video_ratio=self.video_ratio.value() / 100,
+            visual_coherence_weight=self.visual_coherence.value(),
             no_repeat_window=self.no_repeat.value(),
             max_asset_reuses=self.max_reuses.value() or None,
             seed=self.seed.value(),
@@ -377,6 +385,7 @@ class GenerationSettingsPanel(QWidget):
             (self.image_min, settings.image_min_seconds),
             (self.image_max, settings.image_max_seconds),
             (self.video_ratio, settings.video_ratio * 100),
+            (self.visual_coherence, settings.visual_coherence_weight),
             (self.no_repeat, settings.no_repeat_window),
             (self.max_reuses, settings.max_asset_reuses or 0),
             (self.seed, settings.seed),
@@ -821,6 +830,7 @@ class GenerationSettingsPanel(QWidget):
                 image_min_seconds=self.image_min.value(),
                 image_max_seconds=self.image_max.value(),
                 video_ratio=self.video_ratio.value() / 100,
+                visual_coherence_weight=self.visual_coherence.value(),
                 no_repeat_window=self.no_repeat.value(),
                 max_asset_reuses=self.max_reuses.value() or None,
                 seed=self.seed.value(),

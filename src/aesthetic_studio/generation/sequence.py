@@ -12,7 +12,11 @@ from pathlib import Path
 
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEventType
 from aesthetic_studio.audio.sync import SyncPlanningError, plan_sync_cuts
-from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.media.models import (
+    VISUAL_DESCRIPTOR_VERSION,
+    MediaAsset,
+    MediaKind,
+)
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
 
@@ -45,6 +49,7 @@ class SequenceSettings:
     sync_interval_seconds: float = 1.5
     sync_tolerance_seconds: float = 0.15
     sync_min_gap_seconds: float = 0.25
+    visual_coherence_weight: float = 0.0
     sync_event_types: tuple[SyncEventType, ...] = (
         SyncEventType.BEAT,
         SyncEventType.ONSET,
@@ -66,6 +71,15 @@ class SequenceSettings:
                 raise SequenceGenerationError(f"{name} must be a number.")
             if not math.isfinite(value) or value <= 0:
                 raise SequenceGenerationError(f"{name} must be finite and greater than zero.")
+        if (
+            isinstance(self.visual_coherence_weight, bool)
+            or not isinstance(self.visual_coherence_weight, (int, float))
+            or not math.isfinite(self.visual_coherence_weight)
+            or not 0 <= self.visual_coherence_weight <= 1
+        ):
+            raise SequenceGenerationError(
+                "visual_coherence_weight must be between 0 and 1."
+            )
         if (
             isinstance(self.sync_tolerance_seconds, bool)
             or not isinstance(self.sync_tolerance_seconds, (int, float))
@@ -163,6 +177,53 @@ def _usable_assets(assets: Iterable[MediaAsset]) -> tuple[list[MediaAsset], list
     return images, videos
 
 
+def _visual_descriptor(asset: MediaAsset) -> tuple[float, tuple[float, ...]] | None:
+    """Return a validated current-version descriptor, or None when unavailable."""
+    brightness = asset.visual_brightness
+    distribution = asset.visual_color_distribution
+    if asset.visual_analysis_version != VISUAL_DESCRIPTOR_VERSION:
+        return None
+    if (
+        isinstance(brightness, bool)
+        or not isinstance(brightness, (int, float))
+        or not math.isfinite(brightness)
+        or not 0 <= brightness <= 1
+        or not isinstance(distribution, list)
+        or len(distribution) != 9
+    ):
+        return None
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+        for value in distribution
+    ):
+        return None
+    total = sum(distribution)
+    if total <= 0:
+        return None
+    normalized = tuple(value / total for value in distribution)
+    return float(brightness), normalized
+
+
+def _visual_distance(
+    first: tuple[float, tuple[float, ...]],
+    second: tuple[float, tuple[float, ...]],
+) -> float:
+    """Return a 0-1 distance combining luminance and hue-distribution change."""
+    brightness_distance = abs(first[0] - second[0])
+    divergence = 0.0
+    for left, right in zip(first[1], second[1], strict=True):
+        midpoint = (left + right) / 2
+        if left > 0:
+            divergence += 0.5 * left * math.log2(left / midpoint)
+        if right > 0:
+            divergence += 0.5 * right * math.log2(right / midpoint)
+    color_distance = math.sqrt(max(0.0, min(1.0, divergence)))
+    return 0.5 * brightness_distance + 0.5 * color_distance
+
+
 def _choose_asset(
     candidates: list[MediaAsset],
     recent_ids: list[str],
@@ -170,6 +231,8 @@ def _choose_asset(
     rng: random.Random,
     repeat_window: int,
     max_reuses: int | None,
+    previous_asset: MediaAsset | None = None,
+    visual_coherence_weight: float = 0.0,
 ) -> MediaAsset:
     available = candidates
     if max_reuses is not None:
@@ -187,9 +250,18 @@ def _choose_asset(
         filtered = [asset for asset in available if asset.asset_id not in excluded]
         if filtered:
             available = filtered
-    return rng.choices(
-        available, weights=[asset.selection_weight for asset in available], k=1
-    )[0]
+    previous_descriptor = (
+        _visual_descriptor(previous_asset) if previous_asset is not None else None
+    )
+    weights = []
+    for asset in available:
+        weight = asset.selection_weight
+        candidate_descriptor = _visual_descriptor(asset)
+        if previous_descriptor is not None and candidate_descriptor is not None:
+            distance = _visual_distance(previous_descriptor, candidate_descriptor)
+            weight *= math.exp(-4.0 * visual_coherence_weight * distance)
+        weights.append(weight)
+    return rng.choices(available, weights=weights, k=1)[0]
 
 
 def _has_remaining_assets(
@@ -241,6 +313,7 @@ def generate_sequence(
     items: list[TimelineItem] = []
     recent_ids: list[str] = []
     usage_counts: dict[str, int] = {}
+    previous_asset: MediaAsset | None = None
     elapsed = 0.0
     video_elapsed = 0.0
     identity_payload = {
@@ -255,6 +328,10 @@ def generate_sequence(
                 asset.kind.value,
                 asset.duration_seconds,
                 asset.selection_weight,
+                asset.visual_analysis_version,
+                asset.visual_brightness,
+                tuple(asset.visual_dominant_colors),
+                tuple(asset.visual_color_distribution),
             )
             for asset in (*images, *videos)
         ),
@@ -328,6 +405,7 @@ def generate_sequence(
             asset = _choose_asset(
                 eligible_videos, recent_ids, usage_counts, rng,
                 settings.no_repeat_window, settings.max_asset_reuses,
+                previous_asset, settings.visual_coherence_weight,
             )
             source_duration = float(asset.duration_seconds)
             if audio_analysis is not None:
@@ -343,6 +421,7 @@ def generate_sequence(
             asset = _choose_asset(
                 images, recent_ids, usage_counts, rng,
                 settings.no_repeat_window, settings.max_asset_reuses,
+                previous_asset, settings.visual_coherence_weight,
             )
             if audio_analysis is not None:
                 segment_duration = segment_duration_target
@@ -389,6 +468,7 @@ def generate_sequence(
             )
         )
         recent_ids.append(asset.asset_id)
+        previous_asset = asset
         usage_counts[asset.asset_id] = usage_counts.get(asset.asset_id, 0) + 1
         elapsed += segment_duration
         if item_kind is TimelineItemKind.VIDEO:

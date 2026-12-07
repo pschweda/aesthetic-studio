@@ -12,6 +12,7 @@ from aesthetic_studio.media.library import MediaLibrary
 library = MediaLibrary.load(".local/media-library.json")
 settings = SequenceSettings(
     video_ratio=0.8,
+    visual_coherence_weight=0.5,
     video_min_seconds=0.5,
     video_max_seconds=1.8,
     image_min_seconds=2.0,
@@ -40,7 +41,7 @@ timeline.save(".local/projects/visual-sequence.json")
 ## CLI
 
 ```powershell
-aesthetic-studio generate --duration 60 --video-ratio 0.5 --seed 42
+aesthetic-studio generate --duration 60 --video-ratio 0.5 --visual-coherence-weight 0.5 --seed 42
 
 # Optional audio-driven synchronization (requires: python -m pip install -e ".[audio-analysis]")
 aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --sync-to-audio --sync-interval 1.5 --sync-tolerance 0.18 --sync-min-gap 0.5 --seed 42
@@ -66,6 +67,9 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 - The no-repeat window excludes recently used assets when alternatives exist. If the eligible pool is smaller than the window, reuse is allowed rather than failing generation.
 - The last item is shortened to end exactly at the requested target duration.
 - The seed determines the random choices and stable generated identifiers. The same ordered library, seed and settings produce the same serialized timeline.
+- `visual_coherence_weight` (0-1, default 0) adjusts candidate probabilities to prefer brightness and hue distributions similar to the previously selected asset. The distance combines normalized luminance difference and the square root of Jensen-Shannon divergence between the nine-bucket color distributions; the selection multiplier is `exp(-4 × weight × distance)`. Existing per-asset selection weights are multiplied by this factor.
+- Visual coherence only affects a candidate when both the previously selected asset and candidate have valid descriptors for the current descriptor version. Missing, stale or malformed descriptors leave the original selection probabilities unchanged. Dominant-color labels are retained as metadata but are not yet used in this first scoring model.
+- The default weight of zero preserves existing selection behavior. The option is available in the Python API, CLI and desktop generation panel, and is stored in reusable generation profiles.
 - When an `AudioAnalysis` is supplied to `generate_sequence`, each visual segment ends at a detected beat/onset when one falls within the configured tolerance. `sync_interval_seconds` defines the regular requested cut interval.
 - In synchronized mode, planned sync intervals replace the independent image/video duration ranges. This makes the visual boundaries follow the selected musical events rather than the normal randomized duration ranges.
 - A synchronized video segment is only assigned to a source video long enough to contain the full segment. If no eligible video is available, an image is used when possible; generation fails clearly if no image fallback exists.

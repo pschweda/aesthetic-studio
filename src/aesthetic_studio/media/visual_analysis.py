@@ -10,9 +10,13 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, ImageStat, UnidentifiedImageError
 
-from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.media.models import (
+    VISUAL_DESCRIPTOR_VERSION,
+    MediaAsset,
+    MediaKind,
+)
 
-VISUAL_ANALYSIS_VERSION = 1
+VISUAL_ANALYSIS_VERSION = VISUAL_DESCRIPTOR_VERSION
 _DEFAULT_SAMPLE_SIZE = (256, 256)
 _HUE_BINS = 8
 _NEUTRAL_SATURATION_THRESHOLD = 38

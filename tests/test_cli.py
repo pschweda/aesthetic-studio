@@ -851,6 +851,7 @@ def test_generate_command_syncs_to_detected_soundtrack_events(
         "generate", "--audio", str(music_path), "--sync-to-audio",
         "--sync-interval", "2", "--sync-tolerance", "0.2",
         "--sync-min-gap", "0.5", "--video-ratio", "0",
+        "--visual-coherence-weight", "0.65",
         "--library", str(library_path), "--output", str(output_path), "--json",
     ])
 
@@ -861,6 +862,7 @@ def test_generate_command_syncs_to_detected_soundtrack_events(
     assert report["audio_sync_enabled"] is True
     assert report["audio_sync_tempo_bpm"] == 120
     assert report["audio_sync_event_count"] == 2
+    assert report["visual_coherence_weight"] == pytest.approx(0.65)
     assert [item.duration_seconds for item in timeline.items] == pytest.approx(
         [1.9, 2.2, 1.9]
     )

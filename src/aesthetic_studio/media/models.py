@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 
+VISUAL_DESCRIPTOR_VERSION = 1
+
+
 class MediaKind(StrEnum):
     """Supported media categories understood by the ingestion layer."""
 

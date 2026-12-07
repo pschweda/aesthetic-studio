@@ -127,6 +127,12 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--image-max", type=float, default=5.0)
     generate_parser.add_argument("--no-repeat-window", type=int, default=1)
     generate_parser.add_argument(
+        "--visual-coherence-weight",
+        type=float,
+        default=0.0,
+        help="Prefer assets visually similar to the previous clip (0 disables; 1 is strongest).",
+    )
+    generate_parser.add_argument(
         "--max-asset-reuses",
         type=int,
         help="Maximum number of times one source asset may appear; unlimited by default.",
@@ -495,6 +501,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             image_max_seconds=args.image_max,
             video_ratio=args.video_ratio,
             no_repeat_window=args.no_repeat_window,
+            visual_coherence_weight=args.visual_coherence_weight,
             max_asset_reuses=args.max_asset_reuses,
             seed=args.seed,
             width=args.width,
@@ -555,6 +562,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "visual_fade_out_seconds": args.visual_fade_out,
         "image_motion": args.image_motion,
         "max_asset_reuses": settings.max_asset_reuses,
+        "visual_coherence_weight": settings.visual_coherence_weight,
         "audio_sync_enabled": audio_analysis is not None,
         "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
         "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
