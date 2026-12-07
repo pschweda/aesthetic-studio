@@ -67,7 +67,9 @@ class MediaLibraryBrowser(QWidget):
         toolbar.addWidget(self.collection_combo)
 
         self.search_input = QLineEdit(self)
-        self.search_input.setPlaceholderText("Search filename, path, tags, codec, format, dimensions, duration…")
+        self.search_input.setPlaceholderText(
+            "Search filename, path, tags, codec, format, dimensions, duration…"
+        )
         self.search_input.textChanged.connect(self._populate_assets)
         toolbar.addWidget(self.search_input, 1)
 
@@ -92,7 +94,9 @@ class MediaLibraryBrowser(QWidget):
         self.availability_filter_combo.addItem("Any status", "all")
         self.availability_filter_combo.addItem("Enabled only", "enabled")
         self.availability_filter_combo.addItem("Disabled only", "disabled")
-        self.availability_filter_combo.currentIndexChanged.connect(self._populate_assets)
+        self.availability_filter_combo.currentIndexChanged.connect(
+            self._populate_assets
+        )
         metadata_filters.addWidget(self.availability_filter_combo)
         metadata_filters.addStretch(1)
         layout.addLayout(metadata_filters)
