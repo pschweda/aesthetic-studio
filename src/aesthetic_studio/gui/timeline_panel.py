@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
@@ -91,6 +91,10 @@ class TimelineEditorPanel(QWidget):
         self._waveform_revision = 0
         self._waveform_thread: WaveformAnalysisThread | None = None
         self._waveform_cache: dict[tuple[str, int, int], WaveformData] = {}
+        self._drag_auto_scroll_direction = 0
+        self._drag_auto_scroll_timer = QTimer(self)
+        self._drag_auto_scroll_timer.setInterval(30)
+        self._drag_auto_scroll_timer.timeout.connect(self._auto_scroll_timeline)
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -137,6 +141,10 @@ class TimelineEditorPanel(QWidget):
             self._apply_canvas_duration
         )
         self.timeline_canvas.clip_start_requested.connect(self._apply_canvas_start_time)
+        self.timeline_canvas.drag_position_changed.connect(
+            self._on_canvas_drag_position
+        )
+        self.timeline_canvas.drag_finished.connect(self._on_canvas_drag_finished)
         self.timeline_scroll.setWidget(self.timeline_canvas)
         root.addWidget(self.timeline_scroll)
         self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
@@ -219,6 +227,45 @@ class TimelineEditorPanel(QWidget):
         self.set_playhead_seconds(seconds)
         self.preview_seek_requested.emit(seconds)
 
+    def _on_canvas_drag_position(self, canvas_x: float) -> None:
+        """Start edge scrolling while a clip is being dragged near the viewport edge."""
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_x = canvas_x - scrollbar.value()
+        viewport_width = self.timeline_scroll.viewport().width()
+        edge_margin = 36
+        direction = 0
+        if (
+            viewport_x >= viewport_width - edge_margin
+            and scrollbar.value() < scrollbar.maximum()
+        ):
+            direction = 1
+        elif viewport_x <= edge_margin and scrollbar.value() > scrollbar.minimum():
+            direction = -1
+        self._drag_auto_scroll_direction = direction
+        if direction:
+            if not self._drag_auto_scroll_timer.isActive():
+                self._drag_auto_scroll_timer.start()
+        else:
+            self._drag_auto_scroll_timer.stop()
+
+    def _auto_scroll_timeline(self) -> None:
+        """Scroll in small steps and advance the canvas-space drag pointer equally."""
+        if not self._drag_auto_scroll_direction:
+            self._drag_auto_scroll_timer.stop()
+            return
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        previous_value = scrollbar.value()
+        scrollbar.setValue(previous_value + self._drag_auto_scroll_direction * 12)
+        delta = scrollbar.value() - previous_value
+        if not delta:
+            self._on_canvas_drag_finished()
+            return
+        self.timeline_canvas.shift_drag_pointer(delta)
+
+    def _on_canvas_drag_finished(self) -> None:
+        self._drag_auto_scroll_direction = 0
+        self._drag_auto_scroll_timer.stop()
+
     def set_playhead_seconds(self, seconds: float) -> None:
         self.timeline_canvas.set_playhead_seconds(seconds)
 
@@ -278,6 +325,7 @@ class TimelineEditorPanel(QWidget):
 
     def set_timeline(self, timeline: Timeline) -> None:
         """Display a new active timeline."""
+        self._on_canvas_drag_finished()
         self.timeline = timeline
         self._selected_item_id = None
         self.timeline_canvas.set_selected_item(None)
