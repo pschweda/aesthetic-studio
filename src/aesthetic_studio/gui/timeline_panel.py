@@ -191,6 +191,7 @@ class TimelineEditorPanel(QWidget):
         """Display a new active timeline."""
         self.timeline = timeline
         self._selected_item_id = None
+        self.timeline_canvas.set_selected_item(None)
         self.timeline_canvas.set_timeline(timeline)
         self._refresh_waveform()
         self._populate()
