@@ -37,7 +37,8 @@ The original MVP and most of the core creative workflow are implemented. The rem
 ### Media library
 - Scan folders and persist a media library with stable asset IDs and normalized metadata.
 - Generate and cache image/video thumbnails.
-- Filter the desktop library by visual media type and refresh it after scanning.
+- Filter the desktop library by visual media type, category and enabled/disabled status; combine these filters with collection selection.
+- Search filenames, paths, categories, tags and stored technical metadata with multi-term AND matching.
 - Validate missing/empty files and detect selected metadata or file-size inconsistencies.
 - Keep source media and generated output outside version control.
 - User-managed tags and filename/tag search are available in the desktop browser.
