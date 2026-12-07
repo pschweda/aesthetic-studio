@@ -44,8 +44,10 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Filter the desktop library by visual media type and refresh it after scanning.
 - Validate missing/empty files and detect selected metadata or file-size inconsistencies.
 - Keep source media and generated output outside version control.
+- User-managed tags and filename/tag search are available in the desktop browser.
+- Persist named collections with stable IDs and asset membership; schema version 1 libraries migrate automatically when loaded.
 
-Current limitations: named collections, visual metadata analysis and preview proxies are not yet part of the complete library workflow. User-managed tags and filename/tag search are available in the desktop browser. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: the desktop browser does not yet expose collection management or collection-based filtering. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
 
@@ -121,7 +123,7 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 2 - Improve media organization
 
-- Add named collections or equivalent reusable asset groupings.
+- Add named collections or equivalent reusable asset groupings. **The collection persistence/domain layer is now implemented; the desktop collection-management workflow remains.**
 - Extend filtering and search across collections and additional metadata fields.
 - Make generation source pools configurable by collection/tag.
 - Keep organization metadata persistent and non-destructive.
