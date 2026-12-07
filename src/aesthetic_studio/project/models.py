@@ -293,13 +293,13 @@ class Timeline:
     width: int = 1920
     height: int = 1080
     frame_rate: float = 30.0
-    transition_duration_seconds: float = 0.0
     items: list[TimelineItem] = field(default_factory=list)
     audio_tracks: list[AudioTrack] = field(default_factory=list)
     text_overlays: list[TextOverlay] = field(default_factory=list)
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = TIMELINE_SCHEMA_VERSION
     lyrics: LyricDocument | None = None
+    transition_duration_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -313,12 +313,6 @@ class Timeline:
             "transition_duration_seconds",
             minimum=0,
         )
-        if self.transition_duration_seconds and len(self.items) > 1:
-            shortest_item = min(item.duration_seconds for item in self.items)
-            if self.transition_duration_seconds >= shortest_item:
-                raise TimelineValidationError(
-                    "transition_duration_seconds must be shorter than every visual item."
-                )
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
