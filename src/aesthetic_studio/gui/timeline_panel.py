@@ -310,7 +310,7 @@ class TimelineEditorPanel(QWidget):
             scrollbar.setValue(round(right - viewport_width + margin))
 
     def _ensure_overlay_visible(self, overlay_id: str) -> None:
-        """Reveal a selected text overlay without recentering an already visible one."""
+        """Reveal a selected text overlay on both axes without recentering it."""
         geometry = self.timeline_canvas.text_overlay_geometry(overlay_id)
         viewport_width = self.timeline_scroll.viewport().width()
         if geometry is None or viewport_width <= 0:
@@ -354,7 +354,7 @@ class TimelineEditorPanel(QWidget):
             scrollbar.setValue(round(playhead_x - viewport_width + edge_margin))
 
     def focus_text_overlay(self, overlay_id: str) -> bool:
-        """Select an overlay, move the playhead to it and reveal it horizontally."""
+        """Select an overlay, move the playhead and reveal its lane and timing."""
         if self.timeline is None:
             return False
         overlay = next(
