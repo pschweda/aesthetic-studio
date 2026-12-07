@@ -1074,13 +1074,12 @@ def test_render_panel_generates_temporary_preview_and_clears_it_on_project_chang
     assert preview_path.is_file()
     assert preview_path.name == "preview.mp4"
     assert preview_path != Path(panel.output_path.text())
-    assert calls == [
-        (
-            timeline,
-            str(preview_path),
-            {"overwrite": False, "timeout_seconds": None},
-        )
-    ]
+    assert len(calls) == 1
+    assert calls[0][0] is timeline
+    assert calls[0][1] == str(preview_path)
+    assert calls[0][2]["overwrite"] is False
+    assert calls[0][2]["timeout_seconds"] is None
+    assert callable(calls[0][2]["cancel_check"])
     assert panel.player.source().toLocalFile() == str(preview_path)
     assert panel.play_button.isEnabled()
     assert panel.render_button.isEnabled()
