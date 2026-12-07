@@ -156,6 +156,30 @@ def _build_parser() -> argparse.ArgumentParser:
         "--transition-duration", type=float, default=0.0,
         help="Crossfade adjacent visual items over this many seconds; zero keeps hard cuts.",
     )
+    generate_parser.add_argument(
+        "--color-brightness", type=float, default=0.0,
+        help="Color brightness adjustment (-1 to 1; zero is neutral).",
+    )
+    generate_parser.add_argument(
+        "--color-contrast", type=float, default=1.0,
+        help="Color contrast multiplier (0 to 2; one is neutral).",
+    )
+    generate_parser.add_argument(
+        "--color-saturation", type=float, default=1.0,
+        help="Color saturation multiplier (0 to 3; one is neutral).",
+    )
+    generate_parser.add_argument(
+        "--color-gamma", type=float, default=1.0,
+        help="Color gamma adjustment (0.1 to 10; one is neutral).",
+    )
+    generate_parser.add_argument(
+        "--blur", dest="blur_sigma", type=float, default=0.0,
+        help="Gaussian blur sigma (0 disables blur; maximum 10).",
+    )
+    generate_parser.add_argument(
+        "--grain", dest="grain_strength", type=float, default=0.0,
+        help="Temporal film grain strength (0 disables grain; maximum 100).",
+    )
     generate_parser.add_argument("--library", default=".local/media-library.json")
     generate_parser.add_argument(
         "--collection", help="Restrict sources to a collection name or ID."
@@ -827,6 +851,12 @@ def _run_generate(args: argparse.Namespace) -> int:
             fit_mode=args.fit_mode,
             image_motion=args.image_motion,
             transition_duration_seconds=args.transition_duration,
+            color_brightness=args.color_brightness,
+            color_contrast=args.color_contrast,
+            color_saturation=args.color_saturation,
+            color_gamma=args.color_gamma,
+            blur_sigma=args.blur_sigma,
+            grain_strength=args.grain_strength,
             sync_interval_seconds=args.sync_interval,
             sync_tolerance_seconds=args.sync_tolerance,
             sync_min_gap_seconds=args.sync_min_gap,
@@ -880,6 +910,12 @@ def _run_generate(args: argparse.Namespace) -> int:
         "visual_fade_out_seconds": args.visual_fade_out,
         "image_motion": args.image_motion,
         "transition_duration_seconds": timeline.transition_duration_seconds,
+        "color_brightness": timeline.color_brightness,
+        "color_contrast": timeline.color_contrast,
+        "color_saturation": timeline.color_saturation,
+        "color_gamma": timeline.color_gamma,
+        "blur_sigma": timeline.blur_sigma,
+        "grain_strength": timeline.grain_strength,
         "max_asset_reuses": settings.max_asset_reuses,
         "visual_coherence_weight": settings.visual_coherence_weight,
         "source_collection": args.collection,
