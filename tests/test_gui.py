@@ -1175,6 +1175,65 @@ def test_timeline_panel_explains_when_no_soundtrack_is_assigned(application) -> 
     panel.set_timeline(Timeline(name="No soundtrack"))
 
     assert "No soundtrack" in panel.waveform_status.text()
-    assert panel.waveform._data is None
+    assert panel.timeline_canvas.waveform_data is None
 
     panel.close()
+
+
+def test_graphical_timeline_scales_clips_and_selects_them(application) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QSignalSpy, QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = Timeline(
+        name="Graphical timeline",
+        items=[
+            TimelineItem(
+                source_path="first.png",
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+            ),
+            TimelineItem(
+                source_path="second.mp4",
+                kind=TimelineItemKind.VIDEO,
+                start_seconds=3,
+                duration_seconds=2,
+            ),
+        ],
+        audio_tracks=[
+            AudioTrack(
+                source_path="music.wav",
+                start_seconds=1,
+                source_in_seconds=0.25,
+                duration_seconds=4,
+            )
+        ],
+    )
+    canvas = TimelineCanvas()
+    selected = QSignalSpy(canvas.clip_selected)
+    canvas.set_timeline(timeline)
+    canvas.show()
+    application.processEvents()
+
+    first = canvas.clip_geometry(timeline.items[0].item_id)
+    second = canvas.clip_geometry(timeline.items[1].item_id)
+    assert first is not None
+    assert second is not None
+    assert first[0] < second[0]
+    assert first[0] + first[2] == second[0]
+    audio_start_x = canvas.LEFT_GUTTER + round(
+        timeline.audio_tracks[0].start_seconds * canvas._scale
+    )
+    assert first[0] < audio_start_x < second[0]
+
+    x, y, width, height = second
+    QTest.mouseClick(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x + width // 2, y + height // 2),
+    )
+    assert selected.count() == 1
+    assert selected.at(0)[0] == timeline.items[1].item_id
+    canvas.close()
