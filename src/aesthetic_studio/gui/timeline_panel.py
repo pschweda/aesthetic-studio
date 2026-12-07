@@ -14,17 +14,15 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from aesthetic_studio.gui.waveform import (
-    AudioWaveformWidget,
-    WaveformAnalysisThread,
-    WaveformData,
-)
+from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+from aesthetic_studio.gui.waveform import WaveformAnalysisThread, WaveformData
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineValidationError
 
 
@@ -99,10 +97,20 @@ class TimelineEditorPanel(QWidget):
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
 
-        self.waveform_heading = QLabel("Soundtrack waveform", self)
-        root.addWidget(self.waveform_heading)
-        self.waveform = AudioWaveformWidget(self)
-        root.addWidget(self.waveform)
+        self.timeline_heading = QLabel("Graphical timeline", self)
+        root.addWidget(self.timeline_heading)
+        self.timeline_scroll = QScrollArea(self)
+        self.timeline_scroll.setWidgetResizable(False)
+        self.timeline_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.timeline_scroll.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.timeline_canvas = TimelineCanvas(self.timeline_scroll)
+        self.timeline_canvas.clip_selected.connect(self._select_item)
+        self.timeline_scroll.setWidget(self.timeline_canvas)
+        root.addWidget(self.timeline_scroll)
         self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
         self.waveform_status.setWordWrap(True)
         root.addWidget(self.waveform_status)
@@ -183,6 +191,8 @@ class TimelineEditorPanel(QWidget):
         """Display a new active timeline."""
         self.timeline = timeline
         self._selected_item_id = None
+        self.timeline_canvas.set_selected_item(None)
+        self.timeline_canvas.set_timeline(timeline)
         self._refresh_waveform()
         self._populate()
         self.selected_label.setText("Select a clip to inspect it.")
@@ -201,7 +211,7 @@ class TimelineEditorPanel(QWidget):
         if previous_worker is not None and previous_worker.isRunning():
             previous_worker.cancel()
             previous_worker.wait(5000)
-        self.waveform.clear()
+        self.timeline_canvas.set_waveform_data(None)
         if self.timeline is None or not self.timeline.audio_tracks:
             self.waveform_status.setText("No soundtrack is assigned to this project.")
             return
@@ -219,7 +229,7 @@ class TimelineEditorPanel(QWidget):
         )
         cached = self._waveform_cache.get(cache_key)
         if cached is not None:
-            self.waveform.set_track(track, self.timeline.duration_seconds, cached)
+            self.timeline_canvas.set_waveform_data(cached)
             return
 
         self.waveform_status.setText(
@@ -248,7 +258,7 @@ class TimelineEditorPanel(QWidget):
         if revision != self._waveform_revision or self.timeline is None:
             return
         self._waveform_cache[cache_key] = data
-        self.waveform.set_track(track, self.timeline.duration_seconds, data)
+        self.timeline_canvas.set_waveform_data(data)
         self.waveform_status.setText(
             f"{Path(track.source_path).name} · waveform ready · "
             f"{data.duration_seconds:.1f} s source audio"
@@ -288,6 +298,7 @@ class TimelineEditorPanel(QWidget):
             self.table.blockSignals(False)
             return
 
+        self.timeline_canvas.set_timeline(timeline)
         self.summary.setText(
             f"{timeline.name} · {len(timeline.items)} visual clips · "
             f"{timeline.duration_seconds:.2f} s total · "
@@ -319,6 +330,7 @@ class TimelineEditorPanel(QWidget):
         rows = self.table.selectionModel().selectedRows()
         if not rows or self.timeline is None:
             self._selected_item_id = None
+            self.timeline_canvas.set_selected_item(None)
             self.selected_label.setText("Select a clip to inspect it.")
             self.apply_button.setEnabled(False)
             self.apply_start_button.setEnabled(False)
@@ -332,6 +344,7 @@ class TimelineEditorPanel(QWidget):
         if clip is None:
             return
         self._selected_item_id = item_id
+        self.timeline_canvas.set_selected_item(item_id)
         self.selected_label.setText(
             f"{clip.kind.value.title()} · {Path(clip.source_path).name}\n"
             f"Start {clip.start_seconds:.3f} s · End {clip.end_seconds:.3f} s · "

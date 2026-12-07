@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
-from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 
@@ -138,69 +137,3 @@ class WaveformAnalysisThread(QThread):
         except Exception as exc:
             if not self._cancel_event.is_set():
                 self.waveform_failed.emit(str(exc))
-
-
-class AudioWaveformWidget(QWidget):
-    """Draw a soundtrack segment aligned to the project timeline."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setMinimumHeight(76)
-        self.setMaximumHeight(110)
-        self.setToolTip("Audio waveform aligned to the project timeline")
-        self._data: WaveformData | None = None
-        self._start_seconds = 0.0
-        self._source_in_seconds = 0.0
-        self._duration_seconds = 0.0
-        self._timeline_duration = 0.0
-
-    def set_track(self, track, timeline_duration: float, data: WaveformData) -> None:
-        self._data = data
-        self._start_seconds = track.start_seconds
-        self._source_in_seconds = track.source_in_seconds
-        self._duration_seconds = track.duration_seconds
-        self._timeline_duration = max(timeline_duration, track.end_seconds, 0.001)
-        self.update()
-
-    def clear(self) -> None:
-        self._data = None
-        self.update()
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.fillRect(self.rect(), self.palette().base())
-        bounds = self.rect().adjusted(8, 8, -8, -8)
-        center_y = bounds.center().y()
-        painter.setPen(QPen(self.palette().mid().color(), 1))
-        painter.drawLine(bounds.left(), center_y, bounds.right(), center_y)
-        if self._data is None or not self._data.peaks or self._timeline_duration <= 0:
-            return
-
-        left = bounds.left() + round(
-            bounds.width() * self._start_seconds / self._timeline_duration
-        )
-        right = bounds.left() + round(
-            bounds.width()
-            * (self._start_seconds + self._duration_seconds)
-            / self._timeline_duration
-        )
-        left = max(bounds.left(), min(bounds.right(), left))
-        right = max(left, min(bounds.right(), right))
-        if right <= left:
-            return
-
-        color = self.palette().highlight().color()
-        color.setAlpha(210)
-        painter.setPen(QPen(color, 1))
-        peak_count = len(self._data.peaks)
-        for x in range(left, right + 1):
-            fraction = (x - left) / max(1, right - left)
-            source_time = self._source_in_seconds + fraction * self._duration_seconds
-            index = min(
-                peak_count - 1,
-                max(0, int(source_time * self._data.samples_per_second)),
-            )
-            amplitude = self._data.peaks[index]
-            half_height = max(1, round(amplitude * (bounds.height() / 2)))
-            painter.drawLine(x, center_y - half_height, x, center_y + half_height)
