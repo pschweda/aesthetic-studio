@@ -28,6 +28,8 @@ class GenerationProfile:
     profile_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     source_collection_id: str = "all"
     source_tag: str = "all"
+    source_tags: tuple[str, ...] = ()
+    source_tag_mode: str = "all"
     sync_to_audio: bool = False
     audio_volume: float = 1.0
     audio_fade_in_seconds: float = 0.0
@@ -46,6 +48,15 @@ class GenerationProfile:
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise GenerationProfileError(f"{field_name} must be a non-empty string.")
+        if not isinstance(self.source_tags, tuple) or any(
+            not isinstance(tag, str) or not tag.strip() for tag in self.source_tags
+        ):
+            raise GenerationProfileError("source_tags must be a tuple of non-empty strings.")
+        normalized_tags = [tag.strip().casefold() for tag in self.source_tags]
+        if len(normalized_tags) != len(set(normalized_tags)):
+            raise GenerationProfileError("source_tags must not contain duplicates.")
+        if self.source_tag_mode not in ("all", "any"):
+            raise GenerationProfileError("source_tag_mode must be 'all' or 'any'.")
         if not isinstance(self.sync_to_audio, bool):
             raise GenerationProfileError("sync_to_audio must be a boolean.")
         for field_name, minimum, maximum in (
@@ -81,6 +92,8 @@ class GenerationProfile:
             "settings": settings,
             "source_collection_id": self.source_collection_id,
             "source_tag": self.source_tag,
+            "source_tags": list(self.source_tags),
+            "source_tag_mode": self.source_tag_mode,
             "sync_to_audio": self.sync_to_audio,
             "audio_volume": self.audio_volume,
             "audio_fade_in_seconds": self.audio_fade_in_seconds,
@@ -104,6 +117,8 @@ class GenerationProfile:
                 settings=SequenceSettings(**settings_data),
                 source_collection_id=data.get("source_collection_id", "all"),
                 source_tag=data.get("source_tag", "all"),
+                source_tags=tuple(data.get("source_tags", ())),
+                source_tag_mode=data.get("source_tag_mode", "all"),
                 sync_to_audio=data.get("sync_to_audio", False),
                 audio_volume=data.get("audio_volume", 1.0),
                 audio_fade_in_seconds=data.get("audio_fade_in_seconds", 0.0),
