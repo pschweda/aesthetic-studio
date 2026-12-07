@@ -56,6 +56,8 @@ def test_profile_round_trip_preserves_generation_settings() -> None:
         SyncEventType.LYRIC_PHRASE,
     )
     assert restored.source_collection_id == "collection-1"
+    assert restored.source_collection_ids == ()
+    assert restored.source_collection_mode == "any"
     assert restored.source_tag == "night"
     assert restored.source_tags == ("night", "dreamy")
     assert restored.source_tag_mode == "any"
@@ -154,6 +156,25 @@ def test_legacy_profile_without_multi_tag_fields_remains_compatible() -> None:
     assert restored.source_tag == "night"
     assert restored.source_tags == ()
     assert restored.source_tag_mode == "all"
+
+
+def test_profile_round_trip_preserves_multiple_collection_filters() -> None:
+    profile = make_profile(
+        source_collection_ids=("collection-2", "collection-3"),
+        source_collection_mode="all",
+    )
+
+    restored = GenerationProfile.from_dict(profile.to_dict())
+
+    assert restored.source_collection_ids == ("collection-2", "collection-3")
+    assert restored.source_collection_mode == "all"
+
+
+def test_profile_rejects_duplicate_collection_ids_and_unknown_mode() -> None:
+    with pytest.raises(GenerationProfileError, match="source_collection_ids"):
+        make_profile(source_collection_ids=("Night", "night"))
+    with pytest.raises(GenerationProfileError, match="source_collection_mode"):
+        make_profile(source_collection_mode="xor")
 
 
 def test_profile_rejects_duplicate_tags_and_unknown_match_mode() -> None:
