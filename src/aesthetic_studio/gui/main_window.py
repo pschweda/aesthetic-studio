@@ -106,6 +106,9 @@ class MainWindow(QMainWindow):
         )
         self.lyrics_panel = LyricsEditorPanel(parent=self.tabs)
         self.render_panel = RenderSettingsPanel(parent=self.tabs)
+        self.render_panel.project_settings_changed.connect(
+            self._on_render_settings_changed
+        )
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
         )
@@ -157,6 +160,16 @@ class MainWindow(QMainWindow):
         self._dirty = False
         self._refresh_project_summary()
         self.statusBar().showMessage(f"Generated and saved {path}", 8000)
+
+    def _on_render_settings_changed(self, timeline: Timeline) -> None:
+        """Mark project render-setting edits as unsaved without resetting the panel."""
+        self.project = timeline
+        self._dirty = True
+        self._update_project_labels()
+        self._update_window_title()
+        self.statusBar().showMessage(
+            "Render settings changed; save the project to keep these edits."
+        )
 
     def _on_timeline_changed(self, timeline: Timeline) -> None:
         self.project = timeline
