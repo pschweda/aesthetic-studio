@@ -619,3 +619,29 @@ def test_non_overlapping_text_overlays_share_a_timeline_lane(
     assert canvas.AUDIO_TOP == canvas.AUDIO_TOP_BASE
 
     canvas.close()
+
+
+def test_compact_timeline_clips_use_numbered_labels_and_full_hover_details(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = _timeline(tmp_path)
+    timeline.items[1].locked = True
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+
+    assert canvas._clip_display_label(timeline.items[0], 1, 120) == "first.png"
+    assert canvas._clip_display_label(timeline.items[1], 2, 60) == "#2"
+    assert canvas._clip_display_label(timeline.items[1], 2, 18) == ""
+
+    tooltip = canvas._clip_tooltip(timeline.items[1], 2)
+    assert "Clip 2: second.mp4" in tooltip
+    assert "Type: Video" in tooltip
+    assert "Start: 2.000 s" in tooltip
+    assert "Duration: 3.000 s" in tooltip
+    assert "End: 5.000 s" in tooltip
+    assert "Status: Locked" in tooltip
+    assert "Source in-point: 1.000 s" in tooltip
+
+    canvas.close()
