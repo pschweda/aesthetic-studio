@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import math
-from dataclasses import asdict, dataclass
-from statistics import fmean, median
 from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+import math
+from statistics import fmean, median
 
 from aesthetic_studio.media.models import VISUAL_DESCRIPTOR_VERSION, MediaAsset
 from aesthetic_studio.project.models import Timeline
