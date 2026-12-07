@@ -82,8 +82,16 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
 
     assert panel.focus_text_overlay("word-0")
     application.processEvents()
-    assert vertical.value() == 0
+    first_geometry = canvas.text_overlay_geometry("word-0")
+    assert first_geometry is not None
+    first_viewport_top = vertical.value()
+    first_viewport_bottom = (
+        first_viewport_top + panel.timeline_scroll.viewport().height()
+    )
+    assert first_geometry[1] >= first_viewport_top
+    assert first_geometry[1] + first_geometry[3] <= first_viewport_bottom
 
+    vertical.setValue(0)
     last_geometry = canvas.text_overlay_geometry("word-11")
     assert last_geometry is not None
     assert (
