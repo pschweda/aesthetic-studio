@@ -889,9 +889,8 @@ def test_timeline_canvas_does_not_start_resize_at_locked_boundary(
 def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     application, tmp_path: Path, edge: str, locked_index: int
 ) -> None:
-    from PySide6.QtCore import QPoint
+    from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtCore import Qt
 
     from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
 
