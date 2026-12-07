@@ -918,3 +918,68 @@ def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     assert f"\\n{explanation}" not in tooltip
 
     canvas.close()
+
+
+
+def test_timeline_drag_auto_scrolls_at_right_viewport_edge(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.resize(700, 600)
+    panel.set_timeline(_timeline(tmp_path))
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    assert scrollbar.maximum() > 0
+    scrollbar.setValue(20)
+    canvas = panel.timeline_canvas
+    canvas._drag_mode = "move"
+    canvas._drag_item_id = "first"
+    canvas._drag_current_x = 500
+
+    pointer_x = scrollbar.value() + panel.timeline_scroll.viewport().width() - 5
+    panel._on_canvas_drag_position(pointer_x)
+    previous_scroll = scrollbar.value()
+    previous_pointer = canvas._drag_current_x
+    panel._auto_scroll_timeline()
+
+    assert scrollbar.value() > previous_scroll
+    assert canvas._drag_current_x == previous_pointer + scrollbar.value() - previous_scroll
+
+    panel._on_canvas_drag_finished()
+    assert not panel._drag_auto_scroll_timer.isActive()
+    panel.close()
+
+
+def test_timeline_drag_auto_scrolls_at_left_viewport_edge(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.resize(700, 600)
+    panel.set_timeline(_timeline(tmp_path))
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    assert scrollbar.maximum() > 0
+    scrollbar.setValue(min(40, scrollbar.maximum()))
+    canvas = panel.timeline_canvas
+    canvas._drag_mode = "resize-left"
+    canvas._drag_item_id = "second"
+    canvas._drag_current_x = scrollbar.value() + 5
+
+    panel._on_canvas_drag_position(scrollbar.value() + 5)
+    previous_scroll = scrollbar.value()
+    previous_pointer = canvas._drag_current_x
+    panel._auto_scroll_timeline()
+
+    assert scrollbar.value() < previous_scroll
+    assert canvas._drag_current_x == previous_pointer + scrollbar.value() - previous_scroll
+
+    panel._on_canvas_drag_finished()
+    panel.close()
