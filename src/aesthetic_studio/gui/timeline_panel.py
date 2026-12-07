@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
@@ -20,6 +21,57 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineValidationError
+
+
+class _ReorderableTimelineTable(QTableWidget):
+    """Table that supports internal row moves without crossing locked clips."""
+
+    rows_reordered = Signal(object, str)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        selected_rows = self.selectionModel().selectedRows()
+        if len(selected_rows) != 1:
+            event.ignore()
+            return
+        source_row = selected_rows[0].row()
+        target_row = self.indexAt(event.position().toPoint()).row()
+        if target_row < 0:
+            target_row = self.rowCount() - 1
+        if source_row == target_row:
+            event.ignore()
+            return
+
+        source_item = self.item(source_row, 0)
+        target_item = self.item(target_row, 0)
+        if (
+            source_item is None
+            or target_item is None
+            or source_item.data(Qt.ItemDataRole.UserRole + 1)
+            or target_item.data(Qt.ItemDataRole.UserRole + 1)
+        ):
+            event.ignore()
+            return
+
+        lower, upper = sorted((source_row, target_row))
+        if any(
+            self.item(row, 0).data(Qt.ItemDataRole.UserRole + 1)
+            for row in range(lower + 1, upper)
+        ):
+            event.ignore()
+            return
+
+        moved_item_id = source_item.data(Qt.ItemDataRole.UserRole)
+        previous_ids = [
+            self.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            for row in range(self.rowCount())
+        ]
+        super().dropEvent(event)
+        ordered_ids = [
+            self.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            for row in range(self.rowCount())
+        ]
+        if ordered_ids != previous_ids:
+            self.rows_reordered.emit(ordered_ids, moved_item_id)
 
 
 class TimelineEditorPanel(QWidget):
@@ -39,13 +91,20 @@ class TimelineEditorPanel(QWidget):
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
 
-        self.table = QTableWidget(0, 7, self)
+        self.table = _ReorderableTimelineTable(0, 7, self)
         self.table.setHorizontalHeaderLabels(
             ["#", "Type", "Source", "Start (s)", "Duration (s)", "End (s)", "Locked"]
         )
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setDragEnabled(True)
+        self.table.setAcceptDrops(True)
+        self.table.setDropIndicatorShown(True)
+        self.table.setDragDropMode(QTableWidget.DragDropMode.InternalMove)
+        self.table.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.table.setDragDropOverwriteMode(False)
+        self.table.rows_reordered.connect(self._apply_drag_order)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemSelectionChanged.connect(self._selection_changed)
         root.addWidget(self.table, 1)
@@ -146,6 +205,7 @@ class TimelineEditorPanel(QWidget):
                 cell = QTableWidgetItem(value)
                 if column == 0:
                     cell.setData(Qt.ItemDataRole.UserRole, clip.item_id)
+                    cell.setData(Qt.ItemDataRole.UserRole + 1, clip.locked)
                 self.table.setItem(row, column, cell)
             self.table.item(row, 2).setToolTip(clip.source_path)
         self.table.resizeColumnsToContents()
@@ -269,6 +329,72 @@ class TimelineEditorPanel(QWidget):
         self._select_item(selected_item_id)
         self.status.setText(
             f"Moved clip boundary to {new_start:.3f} s by adjusting the preceding clip."
+        )
+        self.timeline_changed.emit(updated)
+
+    def _apply_drag_order(self, item_ids: list[str], moved_item_id: str) -> None:
+        """Apply a table drag order while keeping locked clips at fixed indices."""
+        if self.timeline is None:
+            return
+        current_items = {item.item_id: item for item in self.timeline.items}
+        if len(item_ids) != len(current_items) or set(item_ids) != set(current_items):
+            self._populate()
+            return
+        if any(
+            item.locked and item_ids[index] != item.item_id
+            for index, item in enumerate(self.timeline.items)
+        ):
+            self._populate()
+            self.status.setText("Locked clips are fixed boundaries and cannot be crossed.")
+            return
+
+        original_segments = {}
+        segment_index = 0
+        for item in self.timeline.items:
+            if item.locked:
+                segment_index += 1
+            else:
+                original_segments[item.item_id] = segment_index
+        proposed_segment = 0
+        for item_id in item_ids:
+            item = current_items[item_id]
+            if item.locked:
+                proposed_segment += 1
+            elif original_segments[item_id] != proposed_segment:
+                self._populate()
+                self.status.setText("Clips cannot be reordered across locked boundaries.")
+                return
+
+        cursor = 0.0
+        reordered = []
+        for item_id in item_ids:
+            item = current_items[item_id]
+            reordered.append(replace(item, start_seconds=cursor))
+            cursor += item.duration_seconds
+        try:
+            updated = Timeline(
+                name=self.timeline.name,
+                width=self.timeline.width,
+                height=self.timeline.height,
+                frame_rate=self.timeline.frame_rate,
+                items=reordered,
+                audio_tracks=list(self.timeline.audio_tracks),
+                text_overlays=list(self.timeline.text_overlays),
+                lyrics=self.timeline.lyrics,
+                project_id=self.timeline.project_id,
+                schema_version=self.timeline.schema_version,
+            )
+        except (TimelineValidationError, ValueError) as exc:
+            self._populate()
+            self.status.setText(f"Could not reorder clips: {exc}")
+            return
+
+        self.timeline = updated
+        self._populate()
+        self._selected_item_id = moved_item_id
+        self._select_item(moved_item_id)
+        self.status.setText(
+            "Reordered clip by drag and drop; visual clips were retimed in sequence."
         )
         self.timeline_changed.emit(updated)
 
