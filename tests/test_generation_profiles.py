@@ -24,6 +24,7 @@ def make_profile(**overrides) -> GenerationProfile:
         "settings": SequenceSettings(
             seed=42,
             video_ratio=0.25,
+            visual_coherence_weight=0.65,
             image_motion="zoom-in",
             sync_event_types=(SyncEventType.BEAT, SyncEventType.LYRIC_PHRASE),
         ),
@@ -49,6 +50,7 @@ def test_profile_round_trip_preserves_generation_settings() -> None:
 
     assert restored == profile
     assert restored.settings.seed == 42
+    assert restored.settings.visual_coherence_weight == pytest.approx(0.65)
     assert restored.settings.sync_event_types == (
         SyncEventType.BEAT,
         SyncEventType.LYRIC_PHRASE,
