@@ -236,11 +236,10 @@ def test_generation_panel_filters_sources_by_collection_and_tag(
     output_path = tmp_path / "filtered-generation.json"
     panel = GenerationSettingsPanel(library_path)
     assert panel.source_collection.findData(collection.collection_id) >= 0
-    assert panel.source_tag.findData("night") >= 0
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
-    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel._set_selected_source_tags(("night",))
     panel.duration.setValue(2)
     panel.video_ratio.setValue(0)
     panel.image_min.setValue(2)
@@ -253,6 +252,44 @@ def test_generation_panel_filters_sources_by_collection_and_tag(
     assert generated.items
     assert {item.asset_id for item in generated.items} == {"night-image"}
     assert "Generated" in panel.status_label.text()
+    panel.close()
+
+
+def test_generation_panel_supports_and_or_multi_tag_matching(
+    application, tmp_path: Path
+) -> None:
+    from PIL import Image
+
+    library_path = tmp_path / "multi-tag-library.json"
+    library = MediaLibrary()
+    records = (
+        ("both", ("Night", "Dreamy")),
+        ("night-only", ("Night",)),
+        ("dreamy-only", ("Dreamy",)),
+        ("neither", ("Day",)),
+    )
+    for asset_id, tags in records:
+        image_path = tmp_path / f"{asset_id}.png"
+        Image.new("RGB", (320, 180), "navy").save(image_path)
+        asset = _asset(asset_id, image_path, MediaKind.IMAGE)
+        asset.tags = list(tags)
+        library.add_assets([asset])
+    library.save(library_path)
+
+    panel = GenerationSettingsPanel(library_path)
+    panel._set_selected_source_tags(("dreamy", "night"))
+
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {"both"}
+
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {
+        "both", "night-only", "dreamy-only"
+    }
+
+    panel._set_selected_source_tags(())
+    assert {asset.asset_id for asset in panel._select_source_assets(library)} == {
+        "both", "night-only", "dreamy-only", "neither"
+    }
     panel.close()
 
 
@@ -286,7 +323,7 @@ def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
-    panel.source_tag.setCurrentIndex(panel.source_tag.findData("night"))
+    panel._set_selected_source_tags(("night",))
     panel.duration.setValue(2)
     panel.generate()
 
@@ -302,8 +339,16 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     from aesthetic_studio.generation import GenerationProfileStore
 
     library_path = tmp_path / "media-library.json"
+    from PIL import Image
+
     library = MediaLibrary()
+    image_path = tmp_path / "night-visual.png"
+    Image.new("RGB", (320, 180), "navy").save(image_path)
+    tagged_asset = _asset("night-visual", image_path, MediaKind.IMAGE)
+    tagged_asset.tags = ["Night", "Dreamy"]
+    library.add_assets([tagged_asset])
     collection = library.create_collection("Night visuals")
+    library.add_assets_to_collection(collection.collection_id, ["night-visual"])
     library.save(library_path)
     profile_path = tmp_path / "generation-profiles.json"
     panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
@@ -326,6 +371,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
+    panel._set_selected_source_tags(("dreamy", "night"))
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
     panel.music_path.setText("current-song.wav")
     panel.lyric_path.setText("current-lyrics.lrc")
     panel.duration.setValue(91)
@@ -344,6 +391,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
         panel_module.SyncEventType.LYRIC_PHRASE,
     )
     assert profile.source_collection_id == collection.collection_id
+    assert profile.source_tags == ("dreamy", "night")
+    assert profile.source_tag_mode == "any"
     assert profile.sync_to_audio
     assert profile.audio_volume == pytest.approx(0.7)
     assert profile.visual_fade_out_seconds == pytest.approx(0.8)
@@ -353,6 +402,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.seed.setValue(999)
     panel.sync_to_audio.setChecked(False)
     panel.source_collection.setCurrentIndex(0)
+    panel._set_selected_source_tags(())
+    panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("all"))
     assert panel.apply_selected_profile()
     assert panel.video_ratio.value() == 35
     assert panel.motion.currentText() == "zoom-in"
@@ -360,6 +411,8 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert panel.seed.value() == 1234
     assert panel.sync_to_audio.isChecked()
     assert panel.source_collection.currentData() == collection.collection_id
+    assert panel._selected_source_tags() == ("dreamy", "night")
+    assert panel.source_tag_mode.currentData() == "any"
     assert panel.music_path.text() == "current-song.wav"
     assert panel.lyric_path.text() == "current-lyrics.lrc"
     assert panel.duration.value() == 91

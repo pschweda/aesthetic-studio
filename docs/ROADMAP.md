@@ -45,10 +45,10 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Set relative generation-selection weights per asset or apply one weight to multiple selected assets in the desktop browser; weights persist across rescans and influence seeded generation.
 - Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
-Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and one tag simultaneously, with both filters applied as an intersection. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and multiple tags simultaneously. Tag matching supports AND (all selected tags) and OR (any selected tag), and the collection filter intersects with the tag result. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
-- Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by a selected collection and tag.
+- Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by a selected collection and multiple tags using AND/OR matching.
 - Choose random valid in-points for video clips and independent duration ranges for images and videos.
 - Configure target video share, no-repeat windows and optional per-asset reuse limits.
 - Match the sequence to the requested duration, including final partial segments.
@@ -108,7 +108,7 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 2 - Improve media organization
 - Extend filtering and search across collections and additional metadata fields.
-- Extend generation source filters to support more advanced multi-tag rules.
+- Extend generation source filters to support more advanced multi-tag rules. (Implemented: multiple checked tags with AND/OR matching and saved-profile support.)
 - Keep organization metadata persistent and non-destructive.
 
 ### Priority 3 - Make generation more intentional

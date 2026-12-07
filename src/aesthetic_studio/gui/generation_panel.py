@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Slot
+from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -145,10 +147,16 @@ class GenerationSettingsPanel(QWidget):
         self.source_collection.addItem("All collections", "all")
         form.addRow("Source collection", self.source_collection)
 
-        self.source_tag = QComboBox(self)
-        self.source_tag.setObjectName("generationSourceTag")
-        self.source_tag.addItem("All tags", "all")
-        form.addRow("Source tag", self.source_tag)
+        self.source_tags = QListWidget(self)
+        self.source_tags.setObjectName("generationSourceTags")
+        self.source_tags.setMinimumHeight(90)
+        self.source_tags.setMaximumHeight(130)
+        form.addRow("Source tags", self.source_tags)
+        self.source_tag_mode = QComboBox(self)
+        self.source_tag_mode.setObjectName("generationSourceTagMode")
+        self.source_tag_mode.addItem("Match all selected tags (AND)", "all")
+        self.source_tag_mode.addItem("Match any selected tag (OR)", "any")
+        form.addRow("Tag matching", self.source_tag_mode)
 
         self.sync_to_audio = QCheckBox("Align visual cuts to selected audio events", self)
         self.sync_to_audio.setObjectName("syncToAudio")
@@ -315,7 +323,9 @@ class GenerationSettingsPanel(QWidget):
             name=name,
             settings=settings,
             source_collection_id=self.source_collection.currentData() or "all",
-            source_tag=self.source_tag.currentData() or "all",
+            source_tag="all",
+            source_tags=self._selected_source_tags(),
+            source_tag_mode=self.source_tag_mode.currentData() or "all",
             sync_to_audio=self.sync_to_audio.isChecked(),
             audio_volume=self.audio_volume.value(),
             audio_fade_in_seconds=self.audio_fade_in.value(),
@@ -402,8 +412,12 @@ class GenerationSettingsPanel(QWidget):
         self._refresh_source_filters()
         collection_index = self.source_collection.findData(profile.source_collection_id)
         self.source_collection.setCurrentIndex(collection_index if collection_index >= 0 else 0)
-        tag_index = self.source_tag.findData(profile.source_tag)
-        self.source_tag.setCurrentIndex(tag_index if tag_index >= 0 else 0)
+        profile_tags = profile.source_tags or (
+            (profile.source_tag,) if profile.source_tag != "all" else ()
+        )
+        self._set_selected_source_tags(profile_tags)
+        mode_index = self.source_tag_mode.findData(profile.source_tag_mode)
+        self.source_tag_mode.setCurrentIndex(mode_index if mode_index >= 0 else 0)
         self.status_label.setText(
             f"Applied profile '{profile.name}'. Soundtrack, lyrics, duration "
             "and output path were left unchanged."
@@ -445,6 +459,24 @@ class GenerationSettingsPanel(QWidget):
         self.status_label.setText(f"Generation profile error: {message}")
         QMessageBox.critical(self, "Generation profile error", message)
 
+    def _selected_source_tags(self) -> tuple[str, ...]:
+        """Return checked source tags in stable display order."""
+        return tuple(
+            self.source_tags.item(index).data(Qt.ItemDataRole.UserRole)
+            for index in range(self.source_tags.count())
+            if self.source_tags.item(index).checkState() == Qt.CheckState.Checked
+        )
+
+    def _set_selected_source_tags(self, tags: tuple[str, ...] | list[str]) -> None:
+        """Check the requested tags, ignoring tags absent from the current library."""
+        selected = {tag.strip().casefold() for tag in tags}
+        for index in range(self.source_tags.count()):
+            item = self.source_tags.item(index)
+            value = item.data(Qt.ItemDataRole.UserRole)
+            item.setCheckState(
+                Qt.CheckState.Checked if value in selected else Qt.CheckState.Unchecked
+            )
+
     def _refresh_source_filters(self, library: MediaLibrary | None = None) -> None:
         """Populate collection and tag selectors from the current media library."""
         if library is None:
@@ -454,9 +486,9 @@ class GenerationSettingsPanel(QWidget):
                 library = MediaLibrary()
 
         selected_collection = self.source_collection.currentData()
-        selected_tag = self.source_tag.currentData()
+        selected_tags = self._selected_source_tags()
         self.source_collection.blockSignals(True)
-        self.source_tag.blockSignals(True)
+        self.source_tags.blockSignals(True)
         self.source_collection.clear()
         self.source_collection.addItem("All collections", "all")
         for collection in sorted(
@@ -474,40 +506,45 @@ class GenerationSettingsPanel(QWidget):
                 normalized = tag.strip()
                 if normalized:
                     tags.setdefault(normalized.casefold(), normalized)
-        self.source_tag.clear()
-        self.source_tag.addItem("All tags", "all")
+        self.source_tags.clear()
         for key, label in sorted(tags.items(), key=lambda item: item[1].casefold()):
-            self.source_tag.addItem(label, key)
-        tag_index = self.source_tag.findData(selected_tag)
-        self.source_tag.setCurrentIndex(tag_index if tag_index >= 0 else 0)
+            item = QListWidgetItem(label, self.source_tags)
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+        self._set_selected_source_tags(selected_tags)
         self.source_collection.blockSignals(False)
-        self.source_tag.blockSignals(False)
+        self.source_tags.blockSignals(False)
 
     def _select_source_assets(self, library: MediaLibrary) -> list[MediaAsset]:
-        """Apply the selected collection and tag as intersecting source filters."""
+        """Apply collection and multi-tag filters as an intersection."""
         collection_id = self.source_collection.currentData()
-        tag = self.source_tag.currentData()
+        selected_tags = set(self._selected_source_tags())
+        tag_mode = self.source_tag_mode.currentData() or "all"
         collection_asset_ids = None
         if collection_id != "all":
             collection = library.collections.get(collection_id)
             collection_asset_ids = set(collection.asset_ids) if collection else set()
 
-        selected_assets = [
-            asset
-            for asset in library.assets.values()
-            if (
-                collection_asset_ids is None
-                or asset.asset_id in collection_asset_ids
-            )
-            and (
-                tag == "all"
-                or any(item.strip().casefold() == tag for item in asset.tags)
-            )
-        ]
+        selected_assets = []
+        for asset in library.assets.values():
+            if collection_asset_ids is not None and asset.asset_id not in collection_asset_ids:
+                continue
+            asset_tags = {item.strip().casefold() for item in asset.tags if item.strip()}
+            if selected_tags:
+                matches = (
+                    selected_tags.issubset(asset_tags)
+                    if tag_mode == "all"
+                    else bool(selected_tags.intersection(asset_tags))
+                )
+                if not matches:
+                    continue
+            selected_assets.append(asset)
+
         if not selected_assets:
             raise SequenceGenerationError(
                 "The selected collection and tag combination contains no media assets. "
-                "Choose different filters or return both selectors to All."
+                "Choose different filters or clear some selected tags."
             )
         return selected_assets
 

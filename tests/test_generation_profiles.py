@@ -29,6 +29,8 @@ def make_profile(**overrides) -> GenerationProfile:
         ),
         "source_collection_id": "collection-1",
         "source_tag": "night",
+        "source_tags": ("night", "dreamy"),
+        "source_tag_mode": "any",
         "sync_to_audio": True,
         "audio_volume": 0.8,
         "audio_fade_in_seconds": 2.0,
@@ -53,6 +55,8 @@ def test_profile_round_trip_preserves_generation_settings() -> None:
     )
     assert restored.source_collection_id == "collection-1"
     assert restored.source_tag == "night"
+    assert restored.source_tags == ("night", "dreamy")
+    assert restored.source_tag_mode == "any"
 
 
 def test_profile_rejects_invalid_name_and_filter_values() -> None:
@@ -136,3 +140,22 @@ def test_profile_store_rejects_duplicate_ids_in_file(tmp_path: Path) -> None:
 
     with pytest.raises(GenerationProfileError, match="duplicate IDs"):
         GenerationProfileStore.load(path)
+
+
+def test_legacy_profile_without_multi_tag_fields_remains_compatible() -> None:
+    profile = make_profile().to_dict()
+    profile.pop("source_tags")
+    profile.pop("source_tag_mode")
+
+    restored = GenerationProfile.from_dict(profile)
+
+    assert restored.source_tag == "night"
+    assert restored.source_tags == ()
+    assert restored.source_tag_mode == "all"
+
+
+def test_profile_rejects_duplicate_tags_and_unknown_match_mode() -> None:
+    with pytest.raises(GenerationProfileError, match="duplicates"):
+        make_profile(source_tags=("Night", "night"))
+    with pytest.raises(GenerationProfileError, match="source_tag_mode"):
+        make_profile(source_tag_mode="xor")
