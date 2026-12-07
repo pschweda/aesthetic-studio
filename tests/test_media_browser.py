@@ -106,7 +106,7 @@ def test_collection_filter_and_membership_actions(application, tmp_path: Path, m
     browser.collection_combo.setCurrentIndex(0)
     from PySide6.QtWidgets import QInputDialog
     monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Night scenes", True))
-    browser.asset_list.setCurrentItem(browser.asset_list.item(1))
+    browser.asset_list.setCurrentItem(browser.asset_list.item(0))
     browser.add_to_collection_button.click()
 
     restored = MediaLibrary.load(library_path)
