@@ -82,6 +82,7 @@ class TimelineEditorPanel(QWidget):
 
     timeline_changed = Signal(object)
     preview_seek_requested = Signal(float)
+    text_overlay_selected = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -127,6 +128,9 @@ class TimelineEditorPanel(QWidget):
         )
         self.timeline_canvas = TimelineCanvas(self.timeline_scroll)
         self.timeline_canvas.clip_selected.connect(self._select_item)
+        self.timeline_canvas.text_overlay_selected.connect(
+            self.text_overlay_selected.emit
+        )
         self.timeline_canvas.timeline_seek_requested.connect(self._on_canvas_seek_requested)
         self.timeline_canvas.clips_reorder_requested.connect(self._apply_drag_order)
         self.timeline_canvas.clip_duration_requested.connect(

@@ -16,6 +16,7 @@ class TimelineCanvas(QWidget):
     """Paint a shared time ruler, visual clips and soundtrack waveform."""
 
     clip_selected = Signal(str)
+    text_overlay_selected = Signal(str)
     clips_reorder_requested = Signal(object, str)
     clip_duration_requested = Signal(str, float)
     clip_start_requested = Signal(str, float)
@@ -272,6 +273,19 @@ class TimelineCanvas(QWidget):
             half_height = max(1, round(amplitude * (self.AUDIO_HEIGHT / 2 - 5)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
 
+    def _text_overlay_at(self, x: float, y: float):
+        """Find the topmost timed overlay under a canvas point."""
+        if self.timeline is None:
+            return None
+        for overlay in reversed(self.timeline.text_overlays):
+            geometry = self.text_overlay_geometry(overlay.overlay_id)
+            if geometry is None:
+                continue
+            left, top, width, height = geometry
+            if left <= x <= left + width and top <= y <= top + height:
+                return overlay
+        return None
+
     def text_overlay_geometry(self, overlay_id: str):
         """Return the painted rectangle for a timed text overlay, if present."""
         if self.timeline is None:
@@ -356,6 +370,12 @@ class TimelineCanvas(QWidget):
             return
         x = event.position().x()
         y = event.position().y()
+        overlay_hit = self._text_overlay_at(x, y)
+        if overlay_hit is not None:
+            self.text_overlay_selected.emit(overlay_hit.overlay_id)
+            self.timeline_seek_requested.emit(self._x_to_time(x))
+            event.accept()
+            return
         hit = self._clip_at(x, y)
         if hit is None:
             if (
