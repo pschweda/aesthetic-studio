@@ -269,7 +269,11 @@ def test_generation_panel_rejects_empty_collection_and_tag_intersection(
     library = MediaLibrary()
     asset = _asset("day-only", image_path, MediaKind.IMAGE)
     asset.tags = ["Day"]
-    library.add_assets([asset])
+    night_path = tmp_path / "night-outside.png"
+    Image.new("RGB", (320, 180), "navy").save(night_path)
+    outside = _asset("night-outside", night_path, MediaKind.IMAGE)
+    outside.tags = ["Night"]
+    library.add_assets([asset, outside])
     collection = library.create_collection("Day collection")
     library.add_assets_to_collection(collection.collection_id, ["day-only"])
     library.save(library_path)
