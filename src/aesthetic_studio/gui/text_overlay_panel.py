@@ -57,6 +57,7 @@ class TextOverlayEditorPanel(QWidget):
     def _build_layout(self) -> None:
         outer = QVBoxLayout(self)
         scroll = QScrollArea(self)
+        scroll.setObjectName("textOverlayScrollArea")
         scroll.setWidgetResizable(True)
         content = QWidget(self)
         root = QVBoxLayout(content)
