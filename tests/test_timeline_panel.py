@@ -54,7 +54,6 @@ def _timeline(tmp_path: Path) -> Timeline:
     )
 
 
-
 def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
     application, tmp_path: Path
 ) -> None:
@@ -87,7 +86,10 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
 
     last_geometry = canvas.text_overlay_geometry("word-11")
     assert last_geometry is not None
-    assert last_geometry[1] + last_geometry[3] > panel.timeline_scroll.viewport().height()
+    assert (
+        last_geometry[1] + last_geometry[3]
+        > panel.timeline_scroll.viewport().height()
+    )
     assert panel.focus_text_overlay("word-11")
     application.processEvents()
 
