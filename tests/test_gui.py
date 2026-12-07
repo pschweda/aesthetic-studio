@@ -259,7 +259,9 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
 
     render_calls = []
 
-    def fake_render(received_timeline, output_path, *, overwrite, timeout_seconds, cancel_check=None):
+    def fake_render(
+        received_timeline, output_path, *, overwrite, timeout_seconds, cancel_check=None
+    ):
         render_calls.append(
             (received_timeline, output_path, overwrite, timeout_seconds)
         )
