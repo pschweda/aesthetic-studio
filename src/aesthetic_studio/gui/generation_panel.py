@@ -282,6 +282,19 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Visual fade-out (s)", self.visual_fade_out)
         form.addRow("Crossfade duration (s)", self.transition_duration)
 
+        self.color_brightness = self._double_spin(0, -1, 1, 0.05)
+        self.color_contrast = self._double_spin(1, 0, 2, 0.05)
+        self.color_saturation = self._double_spin(1, 0, 3, 0.05)
+        self.color_gamma = self._double_spin(1, 0.1, 10, 0.05)
+        self.blur_sigma = self._double_spin(0, 0, 10, 0.1)
+        self.grain_strength = self._double_spin(0, 0, 100, 1)
+        form.addRow("Color brightness", self.color_brightness)
+        form.addRow("Color contrast", self.color_contrast)
+        form.addRow("Color saturation", self.color_saturation)
+        form.addRow("Color gamma", self.color_gamma)
+        form.addRow("Gaussian blur (sigma)", self.blur_sigma)
+        form.addRow("Film grain strength", self.grain_strength)
+
         self.project_name = QLineEdit("Generated sequence", self)
         form.addRow("Project name", self.project_name)
 
@@ -365,6 +378,12 @@ class GenerationSettingsPanel(QWidget):
             fit_mode=self.fit_mode.currentText(),
             image_motion=self.motion.currentText(),
             transition_duration_seconds=self.transition_duration.value(),
+            color_brightness=self.color_brightness.value(),
+            color_contrast=self.color_contrast.value(),
+            color_saturation=self.color_saturation.value(),
+            color_gamma=self.color_gamma.value(),
+            blur_sigma=self.blur_sigma.value(),
+            grain_strength=self.grain_strength.value(),
             sync_interval_seconds=self.sync_interval.value(),
             sync_tolerance_seconds=self.sync_tolerance.value(),
             sync_min_gap_seconds=self.sync_min_gap.value(),
@@ -444,6 +463,12 @@ class GenerationSettingsPanel(QWidget):
             (self.visual_fade_in, profile.visual_fade_in_seconds),
             (self.visual_fade_out, profile.visual_fade_out_seconds),
             (self.transition_duration, settings.transition_duration_seconds),
+            (self.color_brightness, settings.color_brightness),
+            (self.color_contrast, settings.color_contrast),
+            (self.color_saturation, settings.color_saturation),
+            (self.color_gamma, settings.color_gamma),
+            (self.blur_sigma, settings.blur_sigma),
+            (self.grain_strength, settings.grain_strength),
         )
         for control, value in controls:
             control.setValue(value)
