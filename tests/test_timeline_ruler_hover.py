@@ -47,9 +47,13 @@ def test_timeline_ruler_hover_shows_exact_time() -> None:
         )
     )
     canvas.show()
+    application.processEvents()
 
     x = canvas.LEFT_GUTTER + round(2.5 * canvas.PIXELS_PER_SECOND)
     y = canvas.TOP + 10
+    # Move away first so an identical global cursor position still emits hover.
+    QTest.mouseMove(canvas, QPoint(0, 0))
+    application.processEvents()
     QTest.mouseMove(canvas, QPoint(x, y))
     application.processEvents()
 
