@@ -405,14 +405,17 @@ class GenerationSettingsPanel(QWidget):
                 analysis_path = self.analysis_path.text().strip()
                 if analysis_path:
                     audio_analysis = AudioAnalysis.load(Path(analysis_path).expanduser())
-                    if Path(audio_analysis.source_path).expanduser().resolve() != Path(music_path).expanduser().resolve():
+                    analysis_source = Path(audio_analysis.source_path).expanduser().resolve()
+                    selected_source = Path(music_path).expanduser().resolve()
+                    if analysis_source != selected_source:
                         raise ValueError(
                             "The corrected analysis belongs to a different soundtrack. "
                             "Choose the matching audio file or analyze this soundtrack again."
                         )
                     if audio_analysis.duration_seconds < target_duration:
                         raise ValueError(
-                            "The corrected analysis is shorter than the requested timeline duration."
+                            "The corrected analysis is shorter than the requested "
+                            "timeline duration."
                         )
                     if lyric_document is not None:
                         audio_analysis = lyric_document.add_to_analysis(audio_analysis)
