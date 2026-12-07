@@ -75,6 +75,12 @@ def test_media_browser_searches_combined_asset_metadata(application, tmp_path: P
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 
     library_path, thumbnails = _make_library(tmp_path)
+    library = MediaLibrary.load(library_path)
+    nature_asset = next(
+        asset for asset in library.assets.values() if asset.category == "Nature"
+    )
+    nature_asset.image_mode = "RGB"
+    library.save(library_path)
     browser = MediaLibraryBrowser(library_path, thumbnails)
 
     browser.search_input.setText("night-sky.png nature ambient 80 rgb")
