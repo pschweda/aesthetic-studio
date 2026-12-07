@@ -603,6 +603,13 @@ class TimelineCanvas(QWidget):
         x = event.position().x()
         if self._drag_mode is not None:
             self._drag_current_x = x
+            reorder_preview = self._drag_reorder_preview()
+            if reorder_preview is not None and not reorder_preview[1]:
+                self.setToolTip(
+                    "Cannot move a clip across a locked boundary."
+                )
+            elif self._drag_mode == "move":
+                self.setToolTip("Release to move the clip to the marked position.")
             self.update()
             event.accept()
             return
