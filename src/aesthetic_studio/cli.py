@@ -21,9 +21,11 @@ from aesthetic_studio.generation import (
     RangeRegenerationError,
     SequenceGenerationError,
     SequenceSettings,
+    compare_visual_coherence,
     generate_sequence,
     regenerate_selected_range,
 )
+from aesthetic_studio.generation.visual_evaluation import VisualCoherenceEvaluationError
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
@@ -77,6 +79,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="Re-analyze assets with current descriptors."
     )
     visual_parser.add_argument("--json", action="store_true")
+
+    evaluation_parser = commands.add_parser(
+        "evaluate-visual-coherence",
+        help="Compare adjacent visual continuity in two generated timeline projects.",
+    )
+    evaluation_parser.add_argument("baseline", help="Baseline timeline project JSON.")
+    evaluation_parser.add_argument("candidate", help="Candidate timeline project JSON.")
+    evaluation_parser.add_argument("--library", default=".local/media-library.json")
+    evaluation_parser.add_argument("--json", action="store_true")
 
     validate_parser = commands.add_parser(
         "validate", help="Check library records against source files."
@@ -276,6 +287,47 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _load_library(path: str) -> MediaLibrary:
     return MediaLibrary.load(path)
+
+
+def _run_evaluate_visual_coherence(args: argparse.Namespace) -> int:
+    try:
+        baseline = Timeline.load(args.baseline)
+        candidate = Timeline.load(args.candidate)
+        library = _load_library(args.library)
+        report = compare_visual_coherence(
+            baseline, candidate, library.assets.values()
+        ).to_dict()
+    except (
+        MediaLibraryError,
+        TimelineFileError,
+        TimelineValidationError,
+        VisualCoherenceEvaluationError,
+        OSError,
+    ) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        for label in ("baseline", "candidate"):
+            metrics = report[label]
+            mean = (
+                f"{metrics['mean_distance']:.4f}"
+                if metrics["mean_distance"] is not None else "unavailable"
+            )
+            print(
+                f"{label.title()}: mean distance {mean}; "
+                f"coverage {metrics['measured_transition_count']}/"
+                f"{metrics['possible_transition_count']} "
+                f"({metrics['descriptor_coverage']:.1%})"
+            )
+        improvement = report["improvement_percent"]
+        if improvement is None:
+            print("Improvement: unavailable (insufficient measurable baseline data).")
+        else:
+            print(f"Mean-distance improvement: {improvement:.2f}%")
+    return 0
 
 
 def _run_scan(args: argparse.Namespace) -> int:
@@ -1015,6 +1067,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_thumbnails(args)
     if args.command == "analyze-visuals":
         return _run_analyze_visuals(args)
+    if args.command == "evaluate-visual-coherence":
+        return _run_evaluate_visual_coherence(args)
     if args.command == "validate":
         return _run_validate(args)
     if args.command == "generate":
