@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QInputDialog,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -36,6 +37,9 @@ from aesthetic_studio.audio import (
     load_music_asset,
 )
 from aesthetic_studio.generation import (
+    GenerationProfile,
+    GenerationProfileError,
+    GenerationProfileStore,
     SequenceGenerationError,
     SequenceSettings,
     generate_sequence,
@@ -76,12 +80,19 @@ class GenerationSettingsPanel(QWidget):
         self,
         library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
+        profile_path: str | Path | None = None,
     ) -> None:
         super().__init__(parent)
         self.library_path = Path(library_path)
+        self.profile_path = (
+            Path(profile_path) if profile_path is not None
+            else self.library_path.parent / "generation-profiles.json"
+        )
+        self._profile_store = GenerationProfileStore.load(self.profile_path)
         self._analysis_thread: AudioAnalysisThread | None = None
         self._build_layout()
         self._refresh_source_filters()
+        self._refresh_profiles()
 
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
@@ -92,6 +103,21 @@ class GenerationSettingsPanel(QWidget):
         content_layout = QVBoxLayout(content)
         group = QGroupBox("Generate a sequence", content)
         form = QFormLayout(group)
+
+        profile_row = QHBoxLayout()
+        self.profile_combo = QComboBox(self)
+        self.profile_combo.setObjectName("generationProfile")
+        profile_row.addWidget(self.profile_combo, 1)
+        self.save_profile_button = QPushButton("Save current…", self)
+        self.save_profile_button.clicked.connect(self._prompt_save_profile)
+        profile_row.addWidget(self.save_profile_button)
+        self.apply_profile_button = QPushButton("Apply", self)
+        self.apply_profile_button.clicked.connect(self.apply_selected_profile)
+        profile_row.addWidget(self.apply_profile_button)
+        self.delete_profile_button = QPushButton("Delete", self)
+        self.delete_profile_button.clicked.connect(self._confirm_delete_profile)
+        profile_row.addWidget(self.delete_profile_button)
+        form.addRow("Generation profile", profile_row)
 
         music_row = QHBoxLayout()
         self.music_path = QLineEdit(self)
@@ -239,6 +265,164 @@ class GenerationSettingsPanel(QWidget):
         )
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
+
+    def _refresh_profiles(self, selected_id: str | None = None) -> None:
+        """Refresh the profile selector while retaining its current selection."""
+        if selected_id is None:
+            selected_id = self.profile_combo.currentData()
+        self.profile_combo.blockSignals(True)
+        self.profile_combo.clear()
+        self.profile_combo.addItem("No profile selected", None)
+        for profile in sorted(
+            self._profile_store.profiles.values(), key=lambda item: item.name.casefold()
+        ):
+            self.profile_combo.addItem(profile.name, profile.profile_id)
+        index = self.profile_combo.findData(selected_id)
+        self.profile_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.profile_combo.blockSignals(False)
+        has_profiles = self.profile_combo.count() > 1
+        self.apply_profile_button.setEnabled(has_profiles)
+        self.delete_profile_button.setEnabled(has_profiles)
+
+    def _current_profile(self, name: str) -> GenerationProfile:
+        """Build a reusable profile from the current generation controls."""
+        settings = SequenceSettings(
+            video_min_seconds=self.video_min.value(),
+            video_max_seconds=self.video_max.value(),
+            image_min_seconds=self.image_min.value(),
+            image_max_seconds=self.image_max.value(),
+            video_ratio=self.video_ratio.value() / 100,
+            no_repeat_window=self.no_repeat.value(),
+            max_asset_reuses=self.max_reuses.value() or None,
+            seed=self.seed.value(),
+            fit_mode=self.fit_mode.currentText(),
+            image_motion=self.motion.currentText(),
+            sync_interval_seconds=self.sync_interval.value(),
+            sync_tolerance_seconds=self.sync_tolerance.value(),
+            sync_min_gap_seconds=self.sync_min_gap.value(),
+            sync_event_types=self._selected_sync_event_types(),
+            project_name=self.project_name.text().strip() or "Generated sequence",
+        )
+        return GenerationProfile(
+            name=name,
+            settings=settings,
+            source_collection_id=self.source_collection.currentData() or "all",
+            source_tag=self.source_tag.currentData() or "all",
+            sync_to_audio=self.sync_to_audio.isChecked(),
+            audio_volume=self.audio_volume.value(),
+            audio_fade_in_seconds=self.audio_fade_in.value(),
+            audio_fade_out_seconds=self.audio_fade_out.value(),
+            visual_fade_in_seconds=self.visual_fade_in.value(),
+            visual_fade_out_seconds=self.visual_fade_out.value(),
+        )
+
+    def save_profile(self, name: str) -> bool:
+        """Persist the current generation controls as a named profile."""
+        try:
+            profile = self._current_profile(name)
+            self._profile_store.add(profile)
+            self._profile_store.save()
+        except (GenerationProfileError, SequenceGenerationError, OSError, ValueError) as exc:
+            self._report_profile_error(str(exc))
+            return False
+        self._refresh_profiles(profile.profile_id)
+        self.status_label.setText(f"Saved generation profile '{profile.name}'.")
+        return True
+
+    def _prompt_save_profile(self) -> None:
+        name, accepted = QInputDialog.getText(
+            self, "Save generation profile", "Profile name:"
+        )
+        if accepted:
+            self.save_profile(name)
+
+    def apply_selected_profile(self) -> bool:
+        """Apply the selected profile without changing soundtrack or output paths."""
+        profile_id = self.profile_combo.currentData()
+        profile = self._profile_store.profiles.get(profile_id)
+        if profile is None:
+            self.status_label.setText("Select a generation profile to apply.")
+            return False
+        settings = profile.settings
+        controls = (
+            (self.video_min, settings.video_min_seconds),
+            (self.video_max, settings.video_max_seconds),
+            (self.image_min, settings.image_min_seconds),
+            (self.image_max, settings.image_max_seconds),
+            (self.video_ratio, settings.video_ratio * 100),
+            (self.no_repeat, settings.no_repeat_window),
+            (self.max_reuses, settings.max_asset_reuses or 0),
+            (self.seed, settings.seed),
+            (self.sync_interval, settings.sync_interval_seconds),
+            (self.sync_tolerance, settings.sync_tolerance_seconds),
+            (self.sync_min_gap, settings.sync_min_gap_seconds),
+            (self.audio_volume, profile.audio_volume),
+            (self.audio_fade_in, profile.audio_fade_in_seconds),
+            (self.audio_fade_out, profile.audio_fade_out_seconds),
+            (self.visual_fade_in, profile.visual_fade_in_seconds),
+            (self.visual_fade_out, profile.visual_fade_out_seconds),
+        )
+        for control, value in controls:
+            control.setValue(value)
+        self.fit_mode.setCurrentText(settings.fit_mode)
+        self.motion.setCurrentText(settings.image_motion)
+        self.project_name.setText(settings.project_name)
+        self.sync_to_audio.setChecked(profile.sync_to_audio)
+        event_choices = (
+            (SyncEventType.BEAT, SyncEventType.ONSET),
+            (SyncEventType.DOWNBEAT,),
+            (SyncEventType.LYRIC_PHRASE,),
+            (SyncEventType.LYRIC_WORD,),
+            (SyncEventType.BEAT, SyncEventType.ONSET, SyncEventType.LYRIC_PHRASE),
+            (SyncEventType.BEAT, SyncEventType.ONSET, SyncEventType.LYRIC_WORD),
+            tuple(SyncEventType),
+        )
+        try:
+            event_index = event_choices.index(tuple(settings.sync_event_types))
+        except ValueError:
+            event_index = 0
+        self.sync_event_mode.setCurrentIndex(event_index)
+        self._refresh_source_filters()
+        collection_index = self.source_collection.findData(profile.source_collection_id)
+        self.source_collection.setCurrentIndex(collection_index if collection_index >= 0 else 0)
+        tag_index = self.source_tag.findData(profile.source_tag)
+        self.source_tag.setCurrentIndex(tag_index if tag_index >= 0 else 0)
+        self.status_label.setText(
+            f"Applied profile '{profile.name}'. Soundtrack, lyrics, duration and output path were left unchanged."
+        )
+        return True
+
+    def _confirm_delete_profile(self) -> None:
+        profile_id = self.profile_combo.currentData()
+        profile = self._profile_store.profiles.get(profile_id)
+        if profile is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Delete generation profile",
+            f"Delete the profile '{profile.name}'?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.delete_profile(profile_id)
+
+    def delete_profile(self, profile_id: str) -> bool:
+        """Delete and persist one profile."""
+        if not self._profile_store.delete(profile_id):
+            return False
+        try:
+            self._profile_store.save()
+        except GenerationProfileError as exc:
+            self._report_profile_error(str(exc))
+            return False
+        self._refresh_profiles()
+        self.status_label.setText("Generation profile deleted.")
+        return True
+
+    def _report_profile_error(self, message: str) -> None:
+        self.status_label.setText(f"Generation profile error: {message}")
+        QMessageBox.critical(self, "Generation profile error", message)
 
     def _refresh_source_filters(self, library: MediaLibrary | None = None) -> None:
         """Populate collection and tag selectors from the current media library."""
