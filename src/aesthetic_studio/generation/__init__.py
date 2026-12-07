@@ -30,7 +30,6 @@ from aesthetic_studio.generation.visual_evaluation import (
     compare_visual_coherence,
     evaluate_visual_sequence,
 )
-
 from aesthetic_studio.generation.visual_emphasis import (
     VisualEmphasisPlan,
     VisualEmphasisPoint,
