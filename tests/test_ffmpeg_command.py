@@ -481,3 +481,38 @@ def test_rejects_visual_effect_curves_with_incomplete_clip_coverage(
             tmp_path / "render.mp4",
             visual_effect_curves={"image": curve},
         )
+
+
+def test_audio_reactive_color_amounts_are_configurable_and_validated(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "custom-color.jpg")
+    image.item_id = "image"
+    curve = VisualEffectCurve(
+        "image", 2.0, (VisualEffectPoint(0.0, 0.0), VisualEffectPoint(2.0, 1.0))
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=[image]),
+        tmp_path / "render.mp4",
+        visual_effect_curves={"image": curve},
+        brightness_amount=0.12,
+        saturation_amount=0.45,
+    )
+
+    assert "eq=brightness='0.12*" in command.filter_complex
+    assert "saturation='1+0.45*" in command.filter_complex
+
+    with pytest.raises(FFmpegRenderError, match="brightness_amount"):
+        build_ffmpeg_command(
+            Timeline(items=[image]),
+            tmp_path / "invalid-brightness.mp4",
+            brightness_amount=0.21,
+        )
+    with pytest.raises(FFmpegRenderError, match="saturation_amount"):
+        build_ffmpeg_command(
+            Timeline(items=[image]),
+            tmp_path / "invalid-saturation.mp4",
+            saturation_amount=1.01,
+        )
