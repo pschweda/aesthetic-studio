@@ -75,6 +75,16 @@ The command reads `.local/media-library.json` and writes `.local/generated-seque
 - A synchronized video segment is only assigned to a source video long enough to contain the full segment. If no eligible video is available, an image is used when possible; generation fails clearly if no image fallback exists.
 - The synchronized target duration cannot exceed the analyzed audio duration. Audio analysis remains optional; ordinary generation does not import or require librosa.
 
+## Evaluating visual continuity
+
+Compare a baseline project with a candidate generated using visual-coherence weighting. For a useful comparison, use the same media library, duration, media filters, sequence settings and seed; change only `visual_coherence_weight`. The two selection paths may diverge after a different asset is chosen, which is expected.
+
+```powershell
+aesthetic-studio evaluate-visual-coherence .local/baseline.json .local/coherent.json --library .local/media-library.json --json
+```
+
+The report measures adjacent, contiguous clip boundaries using the same versioned brightness and nine-bucket color descriptors used by selection. It reports mean, median, 95th-percentile and maximum distance, plus descriptor coverage for each project. Lower mean distance indicates smaller descriptor changes between neighboring clips. The percentage improvement is relative to the baseline mean; it is unavailable when either project has no measurable transitions or the baseline mean is zero. Coverage is the share of contiguous clip boundaries for which both descriptors are valid. Boundaries with missing, stale or invalid descriptors are excluded and reduce coverage. This is a lightweight proxy for visual continuity, not a perceptual-quality score; it does not inspect rendered frames, motion, composition or semantic scene content.
+
 ## Output
 
 The generated `Timeline` contains visual `TimelineItem` records and output dimensions/frame rate. When `--audio` is supplied, the CLI probes the music file, uses its duration unless `--duration` is specified, and attaches an `AudioTrack` with the requested volume and fade settings. The current workflow can trim a soundtrack to a shorter target but does not loop it. Audio-driven beat/onset alignment is available through the Python API and the `generate --sync-to-audio` CLI option. The CLI analyzes the soundtrack supplied with `--audio`; install the optional `audio-analysis` extra first. The desktop controls will be connected in a subsequent step.
