@@ -63,6 +63,13 @@ class SequenceSettings:
     color_gamma: float = 1.0
     blur_sigma: float = 0.0
     grain_strength: float = 0.0
+    audio_reactive_motion: bool = False
+    audio_reactive_color: bool = False
+    audio_reactive_strength: float = 1.0
+    audio_reactive_sensitivity: float = 1.0
+    audio_reactive_sync_mode: str = "energy"
+    audio_reactive_brightness: float = 0.08
+    audio_reactive_saturation: float = 0.20
 
     def __post_init__(self) -> None:
         for name in (
@@ -105,6 +112,30 @@ class SequenceSettings:
                 raise SequenceGenerationError(
                     f"{name} must be finite and between {minimum:g} and {maximum:g}."
                 )
+        if not isinstance(self.audio_reactive_motion, bool) or not isinstance(
+            self.audio_reactive_color, bool
+        ):
+            raise SequenceGenerationError("Audio-reactive enable flags must be booleans.")
+        for name, value, minimum, maximum in (
+            ("audio_reactive_strength", self.audio_reactive_strength, 0.0, 2.0),
+            ("audio_reactive_sensitivity", self.audio_reactive_sensitivity, 0.25, 3.0),
+            ("audio_reactive_brightness", self.audio_reactive_brightness, 0.0, 0.2),
+            ("audio_reactive_saturation", self.audio_reactive_saturation, 0.0, 1.0),
+        ):
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or not minimum <= value <= maximum
+            ):
+                raise SequenceGenerationError(
+                    f"{name} must be finite and between {minimum:g} and {maximum:g}."
+                )
+        if (
+            not isinstance(self.audio_reactive_sync_mode, str)
+            or self.audio_reactive_sync_mode not in {"energy", "combined", "events"}
+        ):
+            raise SequenceGenerationError(
+                "audio_reactive_sync_mode must be energy, combined or events."
+            )
         if (
             isinstance(self.visual_coherence_weight, bool)
             or not isinstance(self.visual_coherence_weight, (int, float))
@@ -589,6 +620,13 @@ def generate_sequence(
         color_gamma=settings.color_gamma,
         blur_sigma=settings.blur_sigma,
         grain_strength=settings.grain_strength,
+        audio_reactive_motion=settings.audio_reactive_motion,
+        audio_reactive_color=settings.audio_reactive_color,
+        audio_reactive_strength=settings.audio_reactive_strength,
+        audio_reactive_sensitivity=settings.audio_reactive_sensitivity,
+        audio_reactive_sync_mode=settings.audio_reactive_sync_mode,
+        audio_reactive_brightness=settings.audio_reactive_brightness,
+        audio_reactive_saturation=settings.audio_reactive_saturation,
         items=items,
         project_id=project_id,
     )

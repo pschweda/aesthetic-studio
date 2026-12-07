@@ -99,6 +99,13 @@ def test_timeline_serialization_is_versioned_and_json_compatible() -> None:
         "color_gamma": 1.0,
         "blur_sigma": 0.0,
         "grain_strength": 0.0,
+        "audio_reactive_motion": False,
+        "audio_reactive_color": False,
+        "audio_reactive_strength": 1.0,
+        "audio_reactive_sensitivity": 1.0,
+        "audio_reactive_sync_mode": "energy",
+        "audio_reactive_brightness": 0.08,
+        "audio_reactive_saturation": 0.2,
     }
     assert payload["items"][0]["kind"] == "video"
     assert isinstance(json.dumps(payload), str)
@@ -389,3 +396,51 @@ def test_text_overlay_fade_settings_round_trip_and_default_compatibility() -> No
 def test_text_overlay_rejects_invalid_fade_settings(kwargs, message) -> None:
     with pytest.raises(TimelineValidationError, match=message):
         TextOverlay(text="Title", start_seconds=0, duration_seconds=2, **kwargs)
+
+
+
+def test_audio_reactive_project_settings_round_trip_and_legacy_defaults() -> None:
+    timeline = Timeline(
+        audio_reactive_motion=True,
+        audio_reactive_color=True,
+        audio_reactive_strength=1.35,
+        audio_reactive_sensitivity=1.5,
+        audio_reactive_sync_mode="combined",
+        audio_reactive_brightness=0.12,
+        audio_reactive_saturation=0.45,
+    )
+    restored = Timeline.from_dict(json.loads(json.dumps(timeline.to_dict())))
+    assert restored == timeline
+
+    payload = timeline.to_dict()
+    for field in (
+        "audio_reactive_motion", "audio_reactive_color", "audio_reactive_strength",
+        "audio_reactive_sensitivity", "audio_reactive_sync_mode",
+        "audio_reactive_brightness", "audio_reactive_saturation",
+    ):
+        payload["settings"].pop(field)
+    legacy = Timeline.from_dict(payload)
+    assert legacy.audio_reactive_motion is False
+    assert legacy.audio_reactive_color is False
+    assert legacy.audio_reactive_strength == 1.0
+    assert legacy.audio_reactive_sensitivity == 1.0
+    assert legacy.audio_reactive_sync_mode == "energy"
+    assert legacy.audio_reactive_brightness == 0.08
+    assert legacy.audio_reactive_saturation == 0.20
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("audio_reactive_motion", 1),
+        ("audio_reactive_color", "yes"),
+        ("audio_reactive_strength", 2.1),
+        ("audio_reactive_sensitivity", 0.1),
+        ("audio_reactive_sync_mode", "random"),
+        ("audio_reactive_brightness", 0.21),
+        ("audio_reactive_saturation", -0.1),
+    ],
+)
+def test_timeline_rejects_invalid_audio_reactive_settings(field, value) -> None:
+    with pytest.raises(TimelineValidationError, match=field):
+        Timeline(**{field: value})

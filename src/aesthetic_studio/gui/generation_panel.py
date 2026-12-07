@@ -295,6 +295,24 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Gaussian blur (sigma)", self.blur_sigma)
         form.addRow("Film grain strength", self.grain_strength)
 
+        self.audio_reactive_motion = QCheckBox("Enable soundtrack-driven image motion", self)
+        self.audio_reactive_color = QCheckBox("Enable soundtrack-driven color effects", self)
+        form.addRow("Audio-reactive motion", self.audio_reactive_motion)
+        form.addRow("Audio-reactive color", self.audio_reactive_color)
+        self.audio_reactive_strength = self._double_spin(1.0, 0, 2, 0.05, 2)
+        self.audio_reactive_sensitivity = self._double_spin(1.0, 0.25, 3, 0.25, 2)
+        self.audio_reactive_sync_mode = QComboBox(self)
+        self.audio_reactive_sync_mode.addItem("Energy only", "energy")
+        self.audio_reactive_sync_mode.addItem("Energy + beats and transients", "combined")
+        self.audio_reactive_sync_mode.addItem("Beats and transients only", "events")
+        self.audio_reactive_brightness = self._double_spin(0.08, 0, 0.2, 0.01, 2)
+        self.audio_reactive_saturation = self._double_spin(0.20, 0, 1, 0.05, 2)
+        form.addRow("Audio response strength", self.audio_reactive_strength)
+        form.addRow("Audio response sensitivity", self.audio_reactive_sensitivity)
+        form.addRow("Audio response source", self.audio_reactive_sync_mode)
+        form.addRow("Reactive brightness", self.audio_reactive_brightness)
+        form.addRow("Reactive saturation", self.audio_reactive_saturation)
+
         self.project_name = QLineEdit("Generated sequence", self)
         form.addRow("Project name", self.project_name)
 
@@ -384,6 +402,13 @@ class GenerationSettingsPanel(QWidget):
             color_gamma=self.color_gamma.value(),
             blur_sigma=self.blur_sigma.value(),
             grain_strength=self.grain_strength.value(),
+            audio_reactive_motion=self.audio_reactive_motion.isChecked(),
+            audio_reactive_color=self.audio_reactive_color.isChecked(),
+            audio_reactive_strength=self.audio_reactive_strength.value(),
+            audio_reactive_sensitivity=self.audio_reactive_sensitivity.value(),
+            audio_reactive_sync_mode=self.audio_reactive_sync_mode.currentData(),
+            audio_reactive_brightness=self.audio_reactive_brightness.value(),
+            audio_reactive_saturation=self.audio_reactive_saturation.value(),
             sync_interval_seconds=self.sync_interval.value(),
             sync_tolerance_seconds=self.sync_tolerance.value(),
             sync_min_gap_seconds=self.sync_min_gap.value(),
@@ -469,6 +494,10 @@ class GenerationSettingsPanel(QWidget):
             (self.color_gamma, settings.color_gamma),
             (self.blur_sigma, settings.blur_sigma),
             (self.grain_strength, settings.grain_strength),
+            (self.audio_reactive_strength, settings.audio_reactive_strength),
+            (self.audio_reactive_sensitivity, settings.audio_reactive_sensitivity),
+            (self.audio_reactive_brightness, settings.audio_reactive_brightness),
+            (self.audio_reactive_saturation, settings.audio_reactive_saturation),
         )
         for control, value in controls:
             control.setValue(value)
@@ -478,6 +507,14 @@ class GenerationSettingsPanel(QWidget):
         self.fit_mode.setCurrentText(settings.fit_mode)
         self.motion.setCurrentText(settings.image_motion)
         self.project_name.setText(settings.project_name)
+        self.audio_reactive_motion.setChecked(settings.audio_reactive_motion)
+        self.audio_reactive_color.setChecked(settings.audio_reactive_color)
+        sync_mode_index = self.audio_reactive_sync_mode.findData(
+            settings.audio_reactive_sync_mode
+        )
+        self.audio_reactive_sync_mode.setCurrentIndex(
+            sync_mode_index if sync_mode_index >= 0 else 0
+        )
         self.sync_to_audio.setChecked(profile.sync_to_audio)
         event_choices = (
             (SyncEventType.BEAT, SyncEventType.ONSET),
@@ -944,6 +981,13 @@ class GenerationSettingsPanel(QWidget):
                 color_gamma=self.color_gamma.value(),
                 blur_sigma=self.blur_sigma.value(),
                 grain_strength=self.grain_strength.value(),
+                audio_reactive_motion=self.audio_reactive_motion.isChecked(),
+                audio_reactive_color=self.audio_reactive_color.isChecked(),
+                audio_reactive_strength=self.audio_reactive_strength.value(),
+                audio_reactive_sensitivity=self.audio_reactive_sensitivity.value(),
+                audio_reactive_sync_mode=self.audio_reactive_sync_mode.currentData(),
+                audio_reactive_brightness=self.audio_reactive_brightness.value(),
+                audio_reactive_saturation=self.audio_reactive_saturation.value(),
                 sync_interval_seconds=self.sync_interval.value(),
                 sync_tolerance_seconds=self.sync_tolerance.value(),
                 sync_min_gap_seconds=self.sync_min_gap.value(),

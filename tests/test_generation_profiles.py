@@ -33,6 +33,13 @@ def make_profile(**overrides) -> GenerationProfile:
             color_gamma=1.1,
             blur_sigma=2.5,
             grain_strength=24,
+            audio_reactive_motion=True,
+            audio_reactive_color=True,
+            audio_reactive_strength=1.4,
+            audio_reactive_sensitivity=1.5,
+            audio_reactive_sync_mode="combined",
+            audio_reactive_brightness=0.12,
+            audio_reactive_saturation=0.45,
         ),
         "source_collection_id": "collection-1",
         "source_tag": "night",
@@ -63,6 +70,13 @@ def test_profile_round_trip_preserves_generation_settings() -> None:
     assert restored.settings.color_gamma == pytest.approx(1.1)
     assert restored.settings.blur_sigma == pytest.approx(2.5)
     assert restored.settings.grain_strength == pytest.approx(24)
+    assert restored.settings.audio_reactive_motion is True
+    assert restored.settings.audio_reactive_color is True
+    assert restored.settings.audio_reactive_strength == pytest.approx(1.4)
+    assert restored.settings.audio_reactive_sensitivity == pytest.approx(1.5)
+    assert restored.settings.audio_reactive_sync_mode == "combined"
+    assert restored.settings.audio_reactive_brightness == pytest.approx(0.12)
+    assert restored.settings.audio_reactive_saturation == pytest.approx(0.45)
     assert restored.settings.sync_event_types == (
         SyncEventType.BEAT,
         SyncEventType.LYRIC_PHRASE,

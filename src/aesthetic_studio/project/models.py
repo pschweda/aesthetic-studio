@@ -306,6 +306,13 @@ class Timeline:
     color_gamma: float = 1.0
     blur_sigma: float = 0.0
     grain_strength: float = 0.0
+    audio_reactive_motion: bool = False
+    audio_reactive_color: bool = False
+    audio_reactive_strength: float = 1.0
+    audio_reactive_sensitivity: float = 1.0
+    audio_reactive_sync_mode: str = "energy"
+    audio_reactive_brightness: float = 0.08
+    audio_reactive_saturation: float = 0.20
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -329,6 +336,24 @@ class Timeline:
         ):
             _validate_number(
                 value, field_name, minimum=minimum, maximum=maximum
+            )
+        if not isinstance(self.audio_reactive_motion, bool):
+            raise TimelineValidationError("audio_reactive_motion must be a boolean.")
+        if not isinstance(self.audio_reactive_color, bool):
+            raise TimelineValidationError("audio_reactive_color must be a boolean.")
+        for field_name, value, minimum, maximum in (
+            ("audio_reactive_strength", self.audio_reactive_strength, 0.0, 2.0),
+            ("audio_reactive_sensitivity", self.audio_reactive_sensitivity, 0.25, 3.0),
+            ("audio_reactive_brightness", self.audio_reactive_brightness, 0.0, 0.2),
+            ("audio_reactive_saturation", self.audio_reactive_saturation, 0.0, 1.0),
+        ):
+            _validate_number(value, field_name, minimum=minimum, maximum=maximum)
+        if (
+            not isinstance(self.audio_reactive_sync_mode, str)
+            or self.audio_reactive_sync_mode not in {"energy", "combined", "events"}
+        ):
+            raise TimelineValidationError(
+                "audio_reactive_sync_mode must be energy, combined or events."
             )
         if (
             isinstance(self.schema_version, bool)
@@ -383,6 +408,13 @@ class Timeline:
                 "color_gamma": self.color_gamma,
                 "blur_sigma": self.blur_sigma,
                 "grain_strength": self.grain_strength,
+                "audio_reactive_motion": self.audio_reactive_motion,
+                "audio_reactive_color": self.audio_reactive_color,
+                "audio_reactive_strength": self.audio_reactive_strength,
+                "audio_reactive_sensitivity": self.audio_reactive_sensitivity,
+                "audio_reactive_sync_mode": self.audio_reactive_sync_mode,
+                "audio_reactive_brightness": self.audio_reactive_brightness,
+                "audio_reactive_saturation": self.audio_reactive_saturation,
             },
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
@@ -467,6 +499,13 @@ class Timeline:
                 color_gamma=settings.get("color_gamma", 1.0),
                 blur_sigma=settings.get("blur_sigma", 0.0),
                 grain_strength=settings.get("grain_strength", 0.0),
+                audio_reactive_motion=settings.get("audio_reactive_motion", False),
+                audio_reactive_color=settings.get("audio_reactive_color", False),
+                audio_reactive_strength=settings.get("audio_reactive_strength", 1.0),
+                audio_reactive_sensitivity=settings.get("audio_reactive_sensitivity", 1.0),
+                audio_reactive_sync_mode=settings.get("audio_reactive_sync_mode", "energy"),
+                audio_reactive_brightness=settings.get("audio_reactive_brightness", 0.08),
+                audio_reactive_saturation=settings.get("audio_reactive_saturation", 0.20),
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,

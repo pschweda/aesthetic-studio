@@ -240,3 +240,39 @@ def test_fades_are_applied_to_generated_items_but_not_locked_items(tmp_path: Pat
         elif item.asset_id == "fade":
             assert item.fade_in_seconds == 0.1
             assert item.fade_out_seconds == 0.2
+
+
+
+def test_range_regeneration_preserves_audio_reactive_project_settings(tmp_path: Path) -> None:
+    timeline = make_timeline(tmp_path)
+    timeline.audio_reactive_motion = True
+    timeline.audio_reactive_color = True
+    timeline.audio_reactive_strength = 1.4
+    timeline.audio_reactive_sensitivity = 1.5
+    timeline.audio_reactive_sync_mode = "combined"
+    timeline.audio_reactive_brightness = 0.12
+    timeline.audio_reactive_saturation = 0.45
+    assets = [image_asset(tmp_path / "replacement.jpg", "replacement")]
+
+    regenerated = regenerate_selected_range(
+        timeline,
+        assets,
+        2,
+        2,
+        SequenceSettings(
+            width=timeline.width,
+            height=timeline.height,
+            frame_rate=timeline.frame_rate,
+            video_ratio=0,
+            image_min_seconds=2,
+            image_max_seconds=2,
+        ),
+    )
+
+    assert regenerated.audio_reactive_motion is True
+    assert regenerated.audio_reactive_color is True
+    assert regenerated.audio_reactive_strength == pytest.approx(1.4)
+    assert regenerated.audio_reactive_sensitivity == pytest.approx(1.5)
+    assert regenerated.audio_reactive_sync_mode == "combined"
+    assert regenerated.audio_reactive_brightness == pytest.approx(0.12)
+    assert regenerated.audio_reactive_saturation == pytest.approx(0.45)

@@ -205,6 +205,13 @@ def test_generation_panel_creates_and_saves_timeline(
     panel.color_gamma.setValue(1.1)
     panel.blur_sigma.setValue(2.5)
     panel.grain_strength.setValue(24)
+    panel.audio_reactive_motion.setChecked(True)
+    panel.audio_reactive_color.setChecked(True)
+    panel.audio_reactive_strength.setValue(1.4)
+    panel.audio_reactive_sensitivity.setValue(1.5)
+    panel.audio_reactive_sync_mode.setCurrentIndex(1)
+    panel.audio_reactive_brightness.setValue(0.12)
+    panel.audio_reactive_saturation.setValue(0.45)
     panel.output_path.setText(str(output_path))
 
     panel.generate()
@@ -220,6 +227,13 @@ def test_generation_panel_creates_and_saves_timeline(
     assert generated.color_gamma == pytest.approx(1.1)
     assert generated.blur_sigma == pytest.approx(2.5)
     assert generated.grain_strength == pytest.approx(24)
+    assert generated.audio_reactive_motion is True
+    assert generated.audio_reactive_color is True
+    assert generated.audio_reactive_strength == pytest.approx(1.4)
+    assert generated.audio_reactive_sensitivity == pytest.approx(1.5)
+    assert generated.audio_reactive_sync_mode == "combined"
+    assert generated.audio_reactive_brightness == pytest.approx(0.12)
+    assert generated.audio_reactive_saturation == pytest.approx(0.45)
     assert generated.audio_tracks == []
     assert generated.lyrics is not None
     assert generated.lyrics.lines[0].text == "A simple lyric line"
@@ -2173,3 +2187,71 @@ def test_generation_panel_accepts_corrected_analysis_for_matching_track(
     panel.generate()
     assert called["args"][2].events[0].time_seconds == pytest.approx(1.5)
     panel.close()
+
+
+
+def test_render_panel_restores_and_persists_audio_reactive_project_settings(application) -> None:
+    from aesthetic_studio.gui.render_panel import RenderSettingsPanel
+
+    timeline = Timeline(
+        name="Reactive project",
+        audio_reactive_motion=True,
+        audio_reactive_color=True,
+        audio_reactive_strength=1.35,
+        audio_reactive_sensitivity=1.5,
+        audio_reactive_sync_mode="combined",
+        audio_reactive_brightness=0.12,
+        audio_reactive_saturation=0.45,
+    )
+    timeline.audio_tracks = [
+        AudioTrack(source_path="track.mp3", start_seconds=0, duration_seconds=4)
+    ]
+    panel = RenderSettingsPanel()
+    changes = []
+    panel.project_settings_changed.connect(changes.append)
+    panel.set_project(timeline, None)
+
+    assert panel.audio_reactive.isChecked()
+    assert panel.color_reactive.isChecked()
+    assert panel.motion_strength.value() == 135
+    assert panel.motion_sensitivity.value() == 1.5
+    assert panel.motion_sync_mode.currentData() == "combined"
+    assert panel.color_brightness.value() == 12
+    assert panel.color_saturation.value() == 45
+    assert changes == []
+
+    panel.motion_sync_mode.setCurrentIndex(2)
+    assert timeline.audio_reactive_sync_mode == "events"
+    assert changes == [timeline]
+    panel.audio_reactive.setChecked(False)
+    assert timeline.audio_reactive_motion is False
+    assert len(changes) == 2
+
+
+def test_generation_profile_controls_round_trip_audio_reactive_options(
+    application, tmp_path
+) -> None:
+    from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
+
+    panel = GenerationSettingsPanel(tmp_path / "library.json")
+    panel.audio_reactive_motion.setChecked(True)
+    panel.audio_reactive_color.setChecked(True)
+    panel.audio_reactive_strength.setValue(1.4)
+    panel.audio_reactive_sensitivity.setValue(1.5)
+    panel.audio_reactive_sync_mode.setCurrentIndex(1)
+    panel.audio_reactive_brightness.setValue(0.12)
+    panel.audio_reactive_saturation.setValue(0.45)
+
+    profile = panel._current_profile("Reactive style")
+    assert profile.settings.audio_reactive_motion is True
+    assert profile.settings.audio_reactive_color is True
+    assert profile.settings.audio_reactive_strength == pytest.approx(1.4)
+    assert profile.settings.audio_reactive_sensitivity == pytest.approx(1.5)
+    assert profile.settings.audio_reactive_sync_mode == "combined"
+    assert profile.settings.audio_reactive_brightness == pytest.approx(0.12)
+    assert profile.settings.audio_reactive_saturation == pytest.approx(0.45)
+
+    panel.save_profile("Reactive style")
+    panel.audio_reactive_motion.setChecked(False)
+    panel.apply_selected_profile()
+    assert panel.audio_reactive_motion.isChecked()
