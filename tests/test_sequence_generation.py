@@ -343,6 +343,8 @@ def test_single_asset_can_repeat_when_repeat_window_exceeds_pool(tmp_path: Path)
         {"image_min_seconds": 4, "image_max_seconds": 2},
         {"video_ratio": -0.1},
         {"video_ratio": 1.1},
+        {"visual_coherence_weight": -0.1},
+        {"visual_coherence_weight": 1.1},
         {"no_repeat_window": -1},
         {"max_asset_reuses": 0},
         {"max_asset_reuses": -1},
@@ -594,3 +596,119 @@ def test_audio_synchronized_generation_is_deterministic(tmp_path: Path) -> None:
     second = generate_sequence(assets, 6, settings, audio_analysis=analysis)
 
     assert first.to_dict() == second.to_dict()
+
+
+
+def _set_visual_descriptor(
+    asset: MediaAsset, *, brightness: float, hue_bin: int
+) -> None:
+    distribution = [0.0] * 9
+    distribution[hue_bin] = 1.0
+    asset.visual_analysis_version = 1
+    asset.visual_brightness = brightness
+    asset.visual_color_distribution = distribution
+
+
+def test_visual_coherence_prefers_similar_candidates_reproducibly(
+    tmp_path: Path,
+) -> None:
+    import random
+
+    from aesthetic_studio.generation.sequence import _choose_asset
+
+    previous = make_asset(
+        tmp_path / "previous-blue.jpg", kind=MediaKind.IMAGE, asset_id="previous-blue"
+    )
+    similar = make_asset(
+        tmp_path / "similar-blue.jpg", kind=MediaKind.IMAGE, asset_id="similar-blue"
+    )
+    different = make_asset(
+        tmp_path / "different-red.jpg", kind=MediaKind.IMAGE, asset_id="different-red"
+    )
+    _set_visual_descriptor(previous, brightness=0.5, hue_bin=5)
+    _set_visual_descriptor(similar, brightness=0.5, hue_bin=5)
+    _set_visual_descriptor(different, brightness=0.5, hue_bin=0)
+
+    rng = random.Random(12)
+    selected = [
+        _choose_asset(
+            [similar, different],
+            [],
+            {},
+            rng,
+            0,
+            None,
+            previous_asset=previous,
+            visual_coherence_weight=1.0,
+        )
+        for _ in range(250)
+    ]
+
+    assert sum(asset.asset_id == "similar-blue" for asset in selected) > 230
+
+
+def test_visual_coherence_increases_adjacent_color_consistency(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    assets = [
+        make_asset(
+            tmp_path / f"blue-{index}.jpg",
+            kind=MediaKind.IMAGE,
+            asset_id=f"blue-{index}",
+        )
+        for index in range(2)
+    ] + [
+        make_asset(
+            tmp_path / f"red-{index}.jpg",
+            kind=MediaKind.IMAGE,
+            asset_id=f"red-{index}",
+        )
+        for index in range(2)
+    ]
+    for asset in assets:
+        _set_visual_descriptor(
+            asset,
+            brightness=0.5,
+            hue_bin=5 if asset.asset_id.startswith("blue") else 0,
+        )
+    base = SequenceSettings(
+        image_min_seconds=1,
+        image_max_seconds=1,
+        video_ratio=0,
+        no_repeat_window=0,
+        seed=2026,
+    )
+    baseline = generate_sequence(assets, 400, base)
+    coherent = generate_sequence(
+        assets, 400, replace(base, visual_coherence_weight=1.0)
+    )
+
+    def same_palette_ratio(timeline) -> float:
+        matches = sum(
+            timeline.items[index].asset_id.split("-")[0]
+            == timeline.items[index - 1].asset_id.split("-")[0]
+            for index in range(1, len(timeline.items))
+        )
+        return matches / (len(timeline.items) - 1)
+
+    assert same_palette_ratio(coherent) > same_palette_ratio(baseline) + 0.25
+    assert coherent.to_dict() == generate_sequence(
+        assets, 400, replace(base, visual_coherence_weight=1.0)
+    ).to_dict()
+
+
+def test_visual_coherence_falls_back_when_descriptors_are_missing(
+    tmp_path: Path,
+) -> None:
+    assets = make_assets(tmp_path)
+    base = SequenceSettings(seed=91)
+    disabled = generate_sequence(assets, 30, base)
+    enabled_without_analysis = generate_sequence(
+        assets, 30, SequenceSettings(seed=91, visual_coherence_weight=1.0)
+    )
+
+    assert [item.asset_id for item in enabled_without_analysis.items] == [
+        item.asset_id for item in disabled.items
+    ]
