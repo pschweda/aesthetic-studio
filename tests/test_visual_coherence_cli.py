@@ -1,3 +1,16 @@
+"""CLI integration test for visual-coherence comparison."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from aesthetic_studio.cli import main
+from aesthetic_studio.media.library import MediaLibrary
+from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+
 def test_evaluate_visual_coherence_command_reports_comparison(tmp_path: Path, capsys) -> None:
     from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 
