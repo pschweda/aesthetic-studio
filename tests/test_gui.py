@@ -277,7 +277,7 @@ def test_generation_panel_supports_and_or_multi_tag_matching(
     library.save(library_path)
 
     panel = GenerationSettingsPanel(library_path)
-    panel._set_selected_source_tags(("night", "dreamy"))
+    panel._set_selected_source_tags(("dreamy", "night"))
 
     assert {asset.asset_id for asset in panel._select_source_assets(library)} == {"both"}
 
@@ -371,7 +371,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.source_collection.setCurrentIndex(
         panel.source_collection.findData(collection.collection_id)
     )
-    panel._set_selected_source_tags(("night", "dreamy"))
+    panel._set_selected_source_tags(("dreamy", "night"))
     panel.source_tag_mode.setCurrentIndex(panel.source_tag_mode.findData("any"))
     panel.music_path.setText("current-song.wav")
     panel.lyric_path.setText("current-lyrics.lrc")
@@ -391,7 +391,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
         panel_module.SyncEventType.LYRIC_PHRASE,
     )
     assert profile.source_collection_id == collection.collection_id
-    assert profile.source_tags == ("night", "dreamy")
+    assert profile.source_tags == ("dreamy", "night")
     assert profile.source_tag_mode == "any"
     assert profile.sync_to_audio
     assert profile.audio_volume == pytest.approx(0.7)
@@ -411,7 +411,7 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     assert panel.seed.value() == 1234
     assert panel.sync_to_audio.isChecked()
     assert panel.source_collection.currentData() == collection.collection_id
-    assert panel._selected_source_tags() == ("night", "dreamy")
+    assert panel._selected_source_tags() == ("dreamy", "night")
     assert panel.source_tag_mode.currentData() == "any"
     assert panel.music_path.text() == "current-song.wav"
     assert panel.lyric_path.text() == "current-lyrics.lrc"
