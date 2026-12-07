@@ -1,4 +1,4 @@
-"""Qt widget for browsing the local media library."""
+"""Qt widget for browsing and organizing the local media library."""
 
 from __future__ import annotations
 
@@ -11,10 +11,12 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -25,7 +27,7 @@ from aesthetic_studio.media.models import MediaAsset, MediaKind
 
 
 class MediaLibraryBrowser(QWidget):
-    """Display image and video assets from a JSON media library."""
+    """Display, search and organize image and video assets."""
 
     library_path_changed = Signal(str)
 
@@ -39,6 +41,7 @@ class MediaLibraryBrowser(QWidget):
         self.library_path = Path(library_path).expanduser()
         self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._assets: list[MediaAsset] = []
+        self._collections: dict[str, str] = {}
         self._build_layout()
         self.reload_library()
 
@@ -57,10 +60,15 @@ class MediaLibraryBrowser(QWidget):
         toolbar.addWidget(self.filter_combo)
         self.filter_combo.currentIndexChanged.connect(self._populate_assets)
 
+        self.collection_combo = QComboBox(self)
+        self.collection_combo.setMinimumWidth(150)
+        self.collection_combo.currentIndexChanged.connect(self._populate_assets)
+        toolbar.addWidget(self.collection_combo)
+
         self.search_input = QLineEdit(self)
         self.search_input.setPlaceholderText("Search filenames and tags…")
         self.search_input.textChanged.connect(self._populate_assets)
-        toolbar.addWidget(self.search_input)
+        toolbar.addWidget(self.search_input, 1)
 
         self.library_button = QPushButton("Choose library…", self)
         self.library_button.clicked.connect(self._choose_library)
@@ -70,6 +78,30 @@ class MediaLibraryBrowser(QWidget):
         self.refresh_button.clicked.connect(self.reload_library)
         toolbar.addWidget(self.refresh_button)
         layout.addLayout(toolbar)
+
+        collection_layout = QHBoxLayout()
+        self.create_collection_button = QPushButton("New collection", self)
+        self.create_collection_button.clicked.connect(self._create_collection)
+        collection_layout.addWidget(self.create_collection_button)
+
+        self.rename_collection_button = QPushButton("Rename", self)
+        self.rename_collection_button.clicked.connect(self._rename_collection)
+        collection_layout.addWidget(self.rename_collection_button)
+
+        self.delete_collection_button = QPushButton("Delete", self)
+        self.delete_collection_button.clicked.connect(self._delete_collection)
+        collection_layout.addWidget(self.delete_collection_button)
+
+        self.add_to_collection_button = QPushButton("Add selected", self)
+        self.add_to_collection_button.clicked.connect(self._add_selected_to_collection)
+        collection_layout.addWidget(self.add_to_collection_button)
+
+        self.remove_from_collection_button = QPushButton("Remove selected", self)
+        self.remove_from_collection_button.clicked.connect(
+            self._remove_selected_from_collection
+        )
+        collection_layout.addWidget(self.remove_from_collection_button)
+        layout.addLayout(collection_layout)
 
         self.library_label = QLabel(self)
         self.library_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -85,7 +117,7 @@ class MediaLibraryBrowser(QWidget):
         self.asset_list.setIconSize(QSize(144, 108))
         self.asset_list.setGridSize(QSize(190, 178))
         self.asset_list.setSpacing(8)
-        self.asset_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.asset_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         layout.addWidget(self.asset_list, 1)
         self.asset_list.currentItemChanged.connect(self._selection_changed)
 
@@ -103,13 +135,17 @@ class MediaLibraryBrowser(QWidget):
         self.status_label = QLabel(self)
         self.status_label.setStyleSheet("color: palette(mid);")
         layout.addWidget(self.status_label)
+        self._update_collection_controls()
 
     def reload_library(self) -> None:
-        """Reload asset records from the selected JSON library."""
+        """Reload assets and collections from the selected JSON library."""
+        previous_collection = self.collection_combo.currentData()
         try:
             library = MediaLibrary.load(self.library_path)
         except MediaLibraryError as exc:
             self._assets = []
+            self._collections = {}
+            self._populate_collections()
             self._populate_assets()
             self.status_label.setText(f"Could not load media library: {exc}")
             return
@@ -122,17 +158,49 @@ class MediaLibraryBrowser(QWidget):
             ),
             key=lambda asset: asset.filename.casefold(),
         )
+        self._collections = {
+            collection.collection_id: collection.name
+            for collection in sorted(
+                library.collections.values(), key=lambda item: item.name.casefold()
+            )
+        }
         self.library_label.setText(f"Library: {self.library_path}")
+        self._populate_collections(previous_collection)
         self._populate_assets()
+
+    def _populate_collections(self, selected_id: str | None = None) -> None:
+        self.collection_combo.blockSignals(True)
+        self.collection_combo.clear()
+        self.collection_combo.addItem("All collections", "all")
+        for collection_id, name in self._collections.items():
+            self.collection_combo.addItem(name, collection_id)
+        index = self.collection_combo.findData(selected_id)
+        self.collection_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.collection_combo.blockSignals(False)
+        self._update_collection_controls()
 
     def _populate_assets(self, *_args: object) -> None:
         self.asset_list.clear()
         selected_kind = self.filter_combo.currentData()
+        selected_collection = self.collection_combo.currentData()
         query = self.search_input.text().strip().casefold()
+        collection_asset_ids: set[str] | None = None
+        if selected_collection != "all":
+            try:
+                library = MediaLibrary.load(self.library_path)
+                collection = library.collections.get(selected_collection)
+                collection_asset_ids = set(collection.asset_ids) if collection else set()
+            except MediaLibraryError:
+                collection_asset_ids = set()
+
         visible_assets = [
             asset
             for asset in self._assets
             if (selected_kind == "all" or asset.kind.value == selected_kind)
+            and (
+                collection_asset_ids is None
+                or asset.asset_id in collection_asset_ids
+            )
             and (
                 not query
                 or query in asset.filename.casefold()
@@ -154,6 +222,7 @@ class MediaLibraryBrowser(QWidget):
         self.status_label.setText(
             f"{len(visible_assets)} of {len(self._assets)} visual asset(s)"
         )
+        self._update_collection_controls()
 
     @staticmethod
     def _asset_label(asset: MediaAsset) -> str:
@@ -180,19 +249,142 @@ class MediaLibraryBrowser(QWidget):
         safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", asset.asset_id)
         return self.thumbnail_dir / f"{safe_id}_320x320.jpg"
 
+    def _selected_asset_ids(self) -> list[str]:
+        return [
+            item.data(Qt.ItemDataRole.UserRole)
+            for item in self.asset_list.selectedItems()
+        ]
+
+    def _selected_collection_id(self) -> str | None:
+        collection_id = self.collection_combo.currentData()
+        return collection_id if collection_id != "all" else None
+
+    def _update_collection_controls(self) -> None:
+        if not hasattr(self, "rename_collection_button"):
+            return
+        collection_id = self._selected_collection_id()
+        has_selection = bool(self.asset_list.selectedItems())
+        has_collection = collection_id is not None
+        self.rename_collection_button.setEnabled(has_collection)
+        self.delete_collection_button.setEnabled(has_collection)
+        self.add_to_collection_button.setEnabled(
+            has_selection and bool(self._collections)
+        )
+        self.remove_from_collection_button.setEnabled(
+            has_selection and has_collection
+        )
+
+    def _save_library(self, library: MediaLibrary, success_message: str) -> None:
+        try:
+            library.save(self.library_path)
+        except MediaLibraryError as exc:
+            self.status_label.setText(f"Could not save media library: {exc}")
+            return
+        self.reload_library()
+        self.status_label.setText(success_message)
+
+    def _create_collection(self) -> None:
+        name, accepted = QInputDialog.getText(self, "New collection", "Collection name:")
+        if not accepted:
+            return
+        try:
+            library = MediaLibrary.load(self.library_path)
+            collection = library.create_collection(name)
+        except MediaLibraryError as exc:
+            self.status_label.setText(str(exc))
+            return
+        self._save_library(library, f"Created collection '{collection.name}'.")
+        self.collection_combo.setCurrentIndex(
+            self.collection_combo.findData(collection.collection_id)
+        )
+
+    def _rename_collection(self) -> None:
+        collection_id = self._selected_collection_id()
+        if collection_id is None:
+            return
+        current_name = self._collections.get(collection_id, "")
+        name, accepted = QInputDialog.getText(
+            self, "Rename collection", "Collection name:", text=current_name
+        )
+        if not accepted:
+            return
+        try:
+            library = MediaLibrary.load(self.library_path)
+            collection = library.rename_collection(collection_id, name)
+        except MediaLibraryError as exc:
+            self.status_label.setText(str(exc))
+            return
+        self._save_library(library, f"Renamed collection to '{collection.name}'.")
+
+    def _delete_collection(self) -> None:
+        collection_id = self._selected_collection_id()
+        if collection_id is None:
+            return
+        name = self._collections.get(collection_id, "collection")
+        answer = QMessageBox.question(
+            self,
+            "Delete collection",
+            f"Delete '{name}'? Media files will remain in the library.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        library = MediaLibrary.load(self.library_path)
+        library.delete_collection(collection_id)
+        self._save_library(library, f"Deleted collection '{name}'.")
+
+    def _add_selected_to_collection(self) -> None:
+        asset_ids = self._selected_asset_ids()
+        if not asset_ids:
+            return
+        collection_id = self._selected_collection_id()
+        if collection_id is None:
+            names = list(self._collections.values())
+            name, accepted = QInputDialog.getItem(
+                self, "Add to collection", "Choose collection:", names, 0, False
+            )
+            if not accepted:
+                return
+            collection_id = next(
+                (key for key, value in self._collections.items() if value == name),
+                None,
+            )
+        if collection_id is None:
+            self.status_label.setText("Create a collection before adding media.")
+            return
+        try:
+            library = MediaLibrary.load(self.library_path)
+            added = library.add_assets_to_collection(collection_id, asset_ids)
+        except MediaLibraryError as exc:
+            self.status_label.setText(str(exc))
+            return
+        self._save_library(library, f"Added {added} asset(s) to the collection.")
+
+    def _remove_selected_from_collection(self) -> None:
+        collection_id = self._selected_collection_id()
+        asset_ids = self._selected_asset_ids()
+        if collection_id is None or not asset_ids:
+            return
+        try:
+            library = MediaLibrary.load(self.library_path)
+            removed = library.remove_assets_from_collection(collection_id, asset_ids)
+        except MediaLibraryError as exc:
+            self.status_label.setText(str(exc))
+            return
+        self._save_library(library, f"Removed {removed} asset(s) from the collection.")
 
     def _selection_changed(
         self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
     ) -> None:
-        """Load the selected asset's tags into the editor."""
+        """Load the current asset's tags into the editor."""
         asset_id = current.data(Qt.ItemDataRole.UserRole) if current else None
         asset = next((item for item in self._assets if item.asset_id == asset_id), None)
         self.tag_input.setEnabled(asset is not None)
         self.save_tags_button.setEnabled(asset is not None)
         self.tag_input.setText(", ".join(asset.tags) if asset else "")
+        self._update_collection_controls()
 
     def _save_selected_tags(self) -> None:
-        """Persist normalized comma-separated tags for the selected asset."""
+        """Persist normalized comma-separated tags for the current asset."""
         current = self.asset_list.currentItem()
         if current is None:
             return
@@ -208,23 +400,20 @@ class MediaLibraryBrowser(QWidget):
             if tag and key not in seen:
                 tags.append(tag)
                 seen.add(key)
-        asset.tags = tags
         try:
             library = MediaLibrary.load(self.library_path)
-            library.assets[asset.asset_id] = asset
+            library.assets[asset.asset_id].tags = tags
             library.save(self.library_path)
-        except MediaLibraryError as exc:
+        except (MediaLibraryError, KeyError) as exc:
             self.status_label.setText(f"Could not save tags: {exc}")
             return
-        self._populate_assets()
+        self.reload_library()
         for row in range(self.asset_list.count()):
             item = self.asset_list.item(row)
             if item.data(Qt.ItemDataRole.UserRole) == asset_id:
                 self.asset_list.setCurrentItem(item)
                 break
-        self.status_label.setText(
-            f"Saved {len(tags)} tag(s) for {asset.filename}."
-        )
+        self.status_label.setText(f"Saved {len(tags)} tag(s) for {asset.filename}.")
 
     def _choose_library(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
