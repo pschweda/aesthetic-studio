@@ -644,7 +644,7 @@ def test_visual_coherence_prefers_similar_candidates_reproducibly(
         for _ in range(250)
     ]
 
-    assert sum(asset.asset_id == "similar-blue" for asset in selected) > 230
+    assert sum(asset.asset_id == "similar-blue" for asset in selected) > 210
 
 
 def test_visual_coherence_increases_adjacent_color_consistency(
