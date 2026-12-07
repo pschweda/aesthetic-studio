@@ -30,7 +30,7 @@ interpolated. The mapping accounts for the soundtrack's project start and source
 in-point. Images outside the soundtrack interval and all video items are omitted.
 
 The emphasis source path must match exactly one soundtrack path in the project.
-The complete mapped interval must be covered by the analysis document. This
+The complete mapped interval must be covered by the analysis document.
 Each curve can be passed to `build_ffmpeg_command` or `render_timeline` through
 `image_motion_curves`, keyed by timeline item ID. For image items with an enabled
 zoom or pan mode, FFmpeg scales the motion progress by the interpolated emphasis
@@ -59,9 +59,14 @@ render_timeline(
 )
 ```
 
-The current treatment is intentionally restrained: brightness increases by up
-to 0.08 and saturation by up to 20% at maximum emphasis. It applies to both
-still-image and video clips, uses clip-relative timing, and does not change the
-project timeline or source media. Only clips fully covered by the matching
+The default treatment is intentionally restrained: brightness increases by up
+to 0.08 and saturation by up to 20% at maximum emphasis. Both amounts can be
+configured independently through the rendering API's `brightness_amount`
+(0–0.20) and `saturation_amount` (0–1.0) arguments. The Render tab exposes
+these as separate maximum brightness and saturation-increase controls. A value
+of zero disables that component. The response curve's shared strength and
+sensitivity still determine how strongly the effect follows the audio emphasis.
+The treatment applies to both still-image and video clips, uses clip-relative
+timing, and does not change the project timeline or source media. Only clips fully covered by the matching
 soundtrack are returned; partial-coverage clips are left untouched. The
 `visual_effect_curves` input is optional and is not stored in timeline JSON.
