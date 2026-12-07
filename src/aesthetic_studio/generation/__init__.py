@@ -23,6 +23,13 @@ from aesthetic_studio.generation.visual_effect_sync import (
     VisualEffectPoint,
     map_emphasis_to_visual_effects,
 )
+from aesthetic_studio.generation.visual_evaluation import (
+    VisualCoherenceEvaluation,
+    VisualCoherenceEvaluationError,
+    VisualSequenceMetrics,
+    compare_visual_coherence,
+    evaluate_visual_sequence,
+)
 from aesthetic_studio.generation.visual_emphasis import (
     VisualEmphasisPlan,
     VisualEmphasisPoint,
@@ -39,11 +46,16 @@ __all__ = [
     "RangeRegenerationError",
     "SequenceGenerationError",
     "SequenceSettings",
+    "VisualCoherenceEvaluation",
+    "VisualCoherenceEvaluationError",
+    "VisualSequenceMetrics",
     "VisualEmphasisPlan",
     "VisualEmphasisPoint",
     "VisualEffectCurve",
     "VisualEffectPlanningError",
     "VisualEffectPoint",
+    "compare_visual_coherence",
+    "evaluate_visual_sequence",
     "generate_sequence",
     "map_emphasis_to_image_motion",
     "map_emphasis_to_visual_effects",
