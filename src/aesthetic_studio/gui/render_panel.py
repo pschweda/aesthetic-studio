@@ -531,11 +531,14 @@ class RenderSettingsPanel(QWidget):
             self.output_path.setText(f".local/renders/{stem}.mp4")
 
     def _update_audio_reactive_controls(self, _enabled: bool) -> None:
-        enabled = self.audio_reactive.isChecked() or self.color_reactive.isChecked()
+        has_single_soundtrack = self.timeline is not None and len(self.timeline.audio_tracks) == 1
+        enabled = has_single_soundtrack and (
+            self.audio_reactive.isChecked() or self.color_reactive.isChecked()
+        )
         self.motion_strength.setEnabled(enabled)
         self.motion_sensitivity.setEnabled(enabled)
         self.motion_sync_mode.setEnabled(enabled)
-        color_enabled = self.color_reactive.isChecked()
+        color_enabled = has_single_soundtrack and self.color_reactive.isChecked()
         self.color_brightness.setEnabled(color_enabled)
         self.color_saturation.setEnabled(color_enabled)
 
@@ -590,8 +593,9 @@ class RenderSettingsPanel(QWidget):
         self.preview_button.setEnabled(False)
         self._thread_mode = "render"
         self.progress.show()
-        audio_reactive = self.audio_reactive.isChecked()
-        color_reactive = self.color_reactive.isChecked()
+        has_single_soundtrack = len(self.timeline.audio_tracks) == 1
+        audio_reactive = has_single_soundtrack and self.audio_reactive.isChecked()
+        color_reactive = has_single_soundtrack and self.color_reactive.isChecked()
         self.status_label.setText(
             "Preparing audio-reactive render…"
             if audio_reactive or color_reactive
