@@ -84,7 +84,7 @@ def test_create_rename_and_delete_collection(tmp_path: Path) -> None:
     assert library.delete_collection("night") is False
 
 
-@pytest.mark.parametrize("name", ["", " ", "\\t"])
+@pytest.mark.parametrize("name", ["", " ", chr(9)])
 def test_collection_rejects_empty_name(name: str) -> None:
     with pytest.raises(MediaLibraryError, match="must not be empty"):
         MediaLibrary().create_collection(name)
