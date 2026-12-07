@@ -1108,7 +1108,6 @@ def test_render_panel_disables_preview_without_visual_items(application) -> None
 def test_timeline_panel_loads_and_caches_soundtrack_waveform(
     application, tmp_path: Path, monkeypatch
 ) -> None:
-    from aesthetic_studio.audio import energy
     from aesthetic_studio.gui.waveform import WaveformData
     from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 
