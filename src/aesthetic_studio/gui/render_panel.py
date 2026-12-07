@@ -189,6 +189,8 @@ class RenderThread(QThread):
         timeout_seconds: float | None,
         audio_reactive: bool = False,
         color_reactive: bool = False,
+        brightness_amount: float = 0.08,
+        saturation_amount: float = 0.20,
         motion_strength: float = 1.0,
         motion_sensitivity: float = 1.0,
         motion_sync_mode: str = "energy",
@@ -201,6 +203,8 @@ class RenderThread(QThread):
         self.timeout_seconds = timeout_seconds
         self.audio_reactive = audio_reactive
         self.color_reactive = color_reactive
+        self.brightness_amount = brightness_amount
+        self.saturation_amount = saturation_amount
         self.motion_strength = motion_strength
         self.motion_sensitivity = motion_sensitivity
         self.motion_sync_mode = motion_sync_mode
@@ -244,6 +248,8 @@ class RenderThread(QThread):
                 render_options["image_motion_curves"] = motion_curves
             if effect_curves is not None:
                 render_options["visual_effect_curves"] = effect_curves
+                render_options["brightness_amount"] = self.brightness_amount
+                render_options["saturation_amount"] = self.saturation_amount
             result = render_timeline(
                 self.timeline,
                 self.output_path,
@@ -297,6 +303,28 @@ class RenderSettingsPanel(QWidget):
         )
         self.color_reactive.toggled.connect(self._update_audio_reactive_controls)
         form.addRow("Audio-reactive color", self.color_reactive)
+
+        self.color_brightness = QSpinBox(self)
+        self.color_brightness.setRange(0, 20)
+        self.color_brightness.setValue(8)
+        self.color_brightness.setSingleStep(1)
+        self.color_brightness.setSuffix(" %")
+        self.color_brightness.setToolTip(
+            "Maximum positive brightness adjustment at full audio emphasis."
+        )
+        self.color_brightness.setEnabled(False)
+        form.addRow("Maximum brightness", self.color_brightness)
+
+        self.color_saturation = QSpinBox(self)
+        self.color_saturation.setRange(0, 100)
+        self.color_saturation.setValue(20)
+        self.color_saturation.setSingleStep(5)
+        self.color_saturation.setSuffix(" %")
+        self.color_saturation.setToolTip(
+            "Maximum saturation increase at full audio emphasis."
+        )
+        self.color_saturation.setEnabled(False)
+        form.addRow("Maximum saturation increase", self.color_saturation)
 
         self.motion_strength = QSpinBox(self)
         self.motion_strength.setRange(0, 200)
@@ -394,6 +422,9 @@ class RenderSettingsPanel(QWidget):
         self.motion_strength.setEnabled(enabled)
         self.motion_sensitivity.setEnabled(enabled)
         self.motion_sync_mode.setEnabled(enabled)
+        color_enabled = self.color_reactive.isChecked()
+        self.color_brightness.setEnabled(color_enabled)
+        self.color_saturation.setEnabled(color_enabled)
 
     def _mark_output_customized(self, _text: str) -> None:
         self._output_customized = True
@@ -439,6 +470,8 @@ class RenderSettingsPanel(QWidget):
             timeout_seconds=timeout,
             audio_reactive=audio_reactive,
             color_reactive=color_reactive,
+            brightness_amount=self.color_brightness.value() / 100,
+            saturation_amount=self.color_saturation.value() / 100,
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
