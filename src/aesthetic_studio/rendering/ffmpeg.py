@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import shutil
 from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +16,10 @@ from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, 
 
 class FFmpegRenderError(ValueError):
     """Raised when a timeline cannot be represented by the initial FFmpeg renderer."""
+
+
+class FFmpegRenderCancelled(FFmpegRenderError):
+    """Raised when the user cancels an active FFmpeg render."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -702,6 +706,7 @@ def render_timeline(
     visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -753,23 +758,63 @@ def render_timeline(
         temporary_path = Path(temporary_name)
         temporary_path.unlink()
         arguments = base_command.arguments[:-1] + (str(temporary_path),)
-        try:
-            completed = subprocess.run(
-                arguments,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
+        if cancel_check is None:
+            try:
+                completed = subprocess.run(
+                    arguments,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_seconds,
+                )
+            except subprocess.TimeoutExpired as exc:
+                detail = (
+                    f" after {timeout_seconds} seconds"
+                    if timeout_seconds is not None
+                    else ""
+                )
+                raise FFmpegRenderError(f"FFmpeg render timed out{detail}.") from exc
+            except OSError as exc:
+                raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
+        else:
+            import time
+
+            if cancel_check():
+                raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
+            try:
+                process = subprocess.Popen(
+                    arguments,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+            except OSError as exc:
+                raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
+            started_at = time.monotonic()
+            while True:
+                if cancel_check():
+                    process.terminate()
+                    try:
+                        stdout, stderr = process.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        stdout, stderr = process.communicate()
+                    raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
+                elapsed = time.monotonic() - started_at
+                if timeout_seconds is not None and elapsed >= timeout_seconds:
+                    process.kill()
+                    process.communicate()
+                    raise FFmpegRenderError(
+                        f"FFmpeg render timed out after {timeout_seconds} seconds."
+                    )
+                try:
+                    stdout, stderr = process.communicate(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            completed = subprocess.CompletedProcess(
+                arguments, process.returncode, stdout=stdout, stderr=stderr
             )
-        except subprocess.TimeoutExpired as exc:
-            detail = (
-                f" after {timeout_seconds} seconds"
-                if timeout_seconds is not None
-                else ""
-            )
-            raise FFmpegRenderError(f"FFmpeg render timed out{detail}.") from exc
-        except OSError as exc:
-            raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
 
         if completed.returncode != 0:
             detail = (completed.stderr or "").strip()
