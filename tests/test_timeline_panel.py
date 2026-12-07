@@ -899,11 +899,15 @@ def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     canvas = TimelineCanvas()
     canvas.set_timeline(timeline)
     canvas.show()
+    application.processEvents()
     geometry = canvas.clip_geometry("second")
     assert geometry is not None
     left, top, width, height = geometry
     x = left + 1 if edge == "left" else left + width - 1
 
+    # Force a real pointer transition so offscreen Qt does not suppress the move.
+    QTest.mouseMove(canvas, QPoint(0, 0))
+    application.processEvents()
     QTest.mouseMove(canvas, QPoint(x, top + height // 2))
 
     assert canvas.cursor().shape() == Qt.CursorShape.ForbiddenCursor
