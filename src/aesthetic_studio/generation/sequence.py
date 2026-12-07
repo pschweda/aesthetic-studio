@@ -46,7 +46,6 @@ class SequenceSettings:
     frame_rate: float = 30.0
     fit_mode: str = "cover"
     image_motion: str = "static"
-    transition_duration_seconds: float = 0.0
     sync_interval_seconds: float = 1.5
     sync_tolerance_seconds: float = 0.15
     sync_min_gap_seconds: float = 0.25
@@ -57,6 +56,7 @@ class SequenceSettings:
         SyncEventType.ONSET,
     )
     project_name: str = "Generated sequence"
+    transition_duration_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         for name in (
