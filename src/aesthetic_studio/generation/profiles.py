@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import tempfile
 import uuid
@@ -61,7 +60,8 @@ class GenerationProfile:
             if (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
-                or not math.isfinite(value)
+                or value != value
+                or value in (float("inf"), float("-inf"))
                 or value < minimum
                 or (maximum is not None and value > maximum)
             ):
