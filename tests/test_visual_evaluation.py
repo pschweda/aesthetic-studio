@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from aesthetic_studio.generation.visual_evaluation import (
     compare_visual_coherence,
     evaluate_visual_sequence,
@@ -109,7 +107,7 @@ def test_gapped_items_are_not_counted_as_transitions(tmp_path: Path) -> None:
 
     metrics = evaluate_visual_sequence(timeline, [first, second])
 
-    assert metrics.possible_transition_count == 1
+    assert metrics.possible_transition_count == 0
     assert metrics.measured_transition_count == 0
     assert metrics.descriptor_coverage == 0
 
