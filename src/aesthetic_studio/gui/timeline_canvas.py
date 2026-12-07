@@ -174,6 +174,31 @@ class TimelineCanvas(QWidget):
     def _time_x(self, seconds: float) -> int:
         return self.LEFT_GUTTER + round(seconds * self._scale)
 
+    @staticmethod
+    def _clip_display_label(clip, clip_index: int, width: int) -> str:
+        """Use a stable clip number when a filename cannot fit at compact zoom."""
+        if width < 26:
+            return ""
+        if width < 92:
+            return f"#{clip_index}"
+        return Path(clip.source_path).name
+
+    @staticmethod
+    def _clip_tooltip(clip, clip_index: int) -> str:
+        """Describe a clip fully when its on-canvas label is abbreviated."""
+        details = [
+            f"Clip {clip_index}: {Path(clip.source_path).name}",
+            f"Type: {clip.kind.value.title()}",
+            f"Start: {clip.start_seconds:.3f} s",
+            f"Duration: {clip.duration_seconds:.3f} s",
+            f"End: {clip.end_seconds:.3f} s",
+            f"Status: {'Locked' if clip.locked else 'Unlocked'}",
+        ]
+        if clip.kind.value == "video":
+            details.append(f"Source in-point: {clip.source_in_seconds:.3f} s")
+        return "\n".join(details)
+
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -216,7 +241,7 @@ class TimelineCanvas(QWidget):
             x = self._time_x(duration)
             painter.drawText(x - 30, self.TOP + 10, f"{duration:.1f}s")
 
-        for clip in timeline.items:
+        for clip_index, clip in enumerate(timeline.items, start=1):
             geometry = self.clip_geometry(clip.item_id)
             if geometry is None:
                 continue
@@ -231,13 +256,21 @@ class TimelineCanvas(QWidget):
                 painter.setPen(QPen(fill.darker(125), 1))
             painter.setBrush(fill)
             painter.drawRoundedRect(x, y, width, height, 4, 4)
-            label = painter.fontMetrics().elidedText(
-                Path(clip.source_path).name,
-                Qt.TextElideMode.ElideRight,
-                max(0, width - 10),
-            )
-            painter.setPen(QColor("#ffffff"))
-            painter.drawText(x + 5, y + 28, label)
+            label = self._clip_display_label(clip, clip_index, width)
+            if label:
+                painter.setPen(QColor("#ffffff"))
+                if label.startswith("#"):
+                    label_width = painter.fontMetrics().horizontalAdvance(label)
+                    painter.drawText(
+                        x + max(2, (width - label_width) // 2), y + 28, label
+                    )
+                else:
+                    label = painter.fontMetrics().elidedText(
+                        label,
+                        Qt.TextElideMode.ElideRight,
+                        max(0, width - 10),
+                    )
+                    painter.drawText(x + 5, y + 28, label)
 
         if self._drag_mode is not None and self._drag_item_id is not None:
             geometry = self.clip_geometry(self._drag_item_id)
@@ -480,6 +513,12 @@ class TimelineCanvas(QWidget):
         hit = self._clip_at(x, event.position().y())
         if hit is not None:
             clip, (left, _top, width, _height) = hit
+            clip_index = next(
+                index
+                for index, item in enumerate(self.timeline.items, start=1)
+                if item.item_id == clip.item_id
+            )
+            self.setToolTip(self._clip_tooltip(clip, clip_index))
             edge_tolerance = min(9, max(4, width // 4))
             if clip.locked:
                 self.setCursor(Qt.CursorShape.ForbiddenCursor)
@@ -488,6 +527,9 @@ class TimelineCanvas(QWidget):
             else:
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
         else:
+            self.setToolTip(
+                "Click a visual clip to select it in the timeline inspector"
+            )
             self.setCursor(Qt.CursorShape.ArrowCursor)
         super().mouseMoveEvent(event)
 
