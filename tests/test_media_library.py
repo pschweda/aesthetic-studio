@@ -59,8 +59,10 @@ def test_library_rejects_unknown_schema_version(tmp_path: Path) -> None:
 def test_schema_v1_library_migrates_without_losing_assets(tmp_path: Path) -> None:
     asset = _make_asset(tmp_path)
     path = tmp_path / "legacy-library.json"
+    legacy_record = asset.to_dict()
+    legacy_record.pop("category")
     path.write_text(
-        json.dumps({"schema_version": 1, "assets": [asset.to_dict()]}),
+        json.dumps({"schema_version": 1, "assets": [legacy_record]}),
         encoding="utf-8",
     )
 
@@ -220,10 +222,12 @@ def test_schema_v2_library_migrates_category_and_preserves_collections(
         "name": "Night scenes",
         "asset_ids": [asset.asset_id],
     }
+    legacy_record = asset.to_dict()
+    legacy_record.pop("category")
     path.write_text(
         json.dumps({
             "schema_version": 2,
-            "assets": [asset.to_dict()],
+            "assets": [legacy_record],
             "collections": [collection],
         }),
         encoding="utf-8",
