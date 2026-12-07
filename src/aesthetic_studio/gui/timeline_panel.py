@@ -197,7 +197,9 @@ class TimelineEditorPanel(QWidget):
             return
         previous = self.timeline.items[index - 1]
         selected = self.timeline.items[index]
-        self.apply_start_button.setEnabled(not previous.locked and not selected.locked)
+        self.apply_start_button.setEnabled(
+            not previous.locked and all(not item.locked for item in self.timeline.items[index:])
+        )
         self.start_time.setRange(previous.start_seconds + 0.001, 86400.0)
         self.start_time.setValue(selected.start_seconds)
 
@@ -217,8 +219,8 @@ class TimelineEditorPanel(QWidget):
             return
         previous = self.timeline.items[index - 1]
         selected = self.timeline.items[index]
-        if previous.locked or selected.locked:
-            self.status.setText("Cannot change a boundary adjacent to a locked clip.")
+        if previous.locked or any(item.locked for item in self.timeline.items[index:]):
+            self.status.setText("Cannot ripple a start-time change across locked clips.")
             return
         new_start = self.start_time.value()
         new_duration = new_start - previous.start_seconds
@@ -237,7 +239,12 @@ class TimelineEditorPanel(QWidget):
             previous,
             duration_seconds=new_duration,
         )
-        updated_items[index] = replace(selected, start_seconds=new_start)
+        delta = new_start - selected.start_seconds
+        for later_index in range(index, len(updated_items)):
+            updated_items[later_index] = replace(
+                updated_items[later_index],
+                start_seconds=updated_items[later_index].start_seconds + delta,
+            )
         try:
             updated = Timeline(
                 name=self.timeline.name,
