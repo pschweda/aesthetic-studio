@@ -30,7 +30,8 @@ class TimelineCanvas(QWidget):
     VISUAL_HEIGHT = 46
     TEXT_TOP = 104
     TEXT_HEIGHT = 28
-    AUDIO_TOP = 144
+    TEXT_LANE_GAP = 2
+    AUDIO_TOP_BASE = 144
     AUDIO_HEIGHT = 54
     BOTTOM = 12
     MINIMUM_WIDTH = 900
@@ -62,6 +63,42 @@ class TimelineCanvas(QWidget):
         self.timeline = timeline
         self._update_geometry()
         self.update()
+
+    @property
+    def AUDIO_TOP(self) -> int:
+        """Place the soundtrack below all automatically packed text lanes."""
+        return self.AUDIO_TOP_BASE + (self._text_lane_count() - 1) * (
+            self.TEXT_HEIGHT + self.TEXT_LANE_GAP
+        )
+
+    def _text_overlay_lanes(self) -> dict[str, int]:
+        """Pack overlapping overlays into separate lanes using start-time order."""
+        if self.timeline is None:
+            return {}
+        lane_end_times: list[float] = []
+        assignments: dict[str, int] = {}
+        overlays = sorted(
+            self.timeline.text_overlays,
+            key=lambda item: (item.start_seconds, item.end_seconds, item.overlay_id),
+        )
+        for overlay in overlays:
+            lane = next(
+                (
+                    index
+                    for index, lane_end in enumerate(lane_end_times)
+                    if overlay.start_seconds >= lane_end
+                ),
+                len(lane_end_times),
+            )
+            if lane == len(lane_end_times):
+                lane_end_times.append(overlay.end_seconds)
+            else:
+                lane_end_times[lane] = overlay.end_seconds
+            assignments[overlay.overlay_id] = lane
+        return assignments
+
+    def _text_lane_count(self) -> int:
+        return max(self._text_overlay_lanes().values(), default=0) + 1
 
     def set_waveform_data(self, data: WaveformData | None) -> None:
         self.waveform_data = data
@@ -283,8 +320,11 @@ class TimelineCanvas(QWidget):
         """Find the topmost timed overlay under a canvas point."""
         if self.timeline is None:
             return None
+        lanes = self._text_overlay_lanes()
         for overlay in reversed(self.timeline.text_overlays):
-            geometry = self.text_overlay_geometry(overlay.overlay_id)
+            geometry = self.text_overlay_geometry(
+                overlay.overlay_id, lane=lanes.get(overlay.overlay_id, 0)
+            )
             if geometry is None:
                 continue
             left, top, width, height = geometry
@@ -292,7 +332,7 @@ class TimelineCanvas(QWidget):
                 return overlay
         return None
 
-    def text_overlay_geometry(self, overlay_id: str):
+    def text_overlay_geometry(self, overlay_id: str, lane: int | None = None):
         """Return the painted rectangle for a timed text overlay, if present."""
         if self.timeline is None:
             return None
@@ -312,7 +352,10 @@ class TimelineCanvas(QWidget):
         )
         if right <= left:
             return None
-        return left, self.TEXT_TOP + 3, max(3, right - left), self.TEXT_HEIGHT - 6
+        if lane is None:
+            lane = self._text_overlay_lanes().get(overlay_id, 0)
+        top = self.TEXT_TOP + lane * (self.TEXT_HEIGHT + self.TEXT_LANE_GAP) + 3
+        return left, top, max(3, right - left), self.TEXT_HEIGHT - 6
 
     def _paint_text_overlays(self, painter: QPainter, timeline: Timeline) -> None:
         """Draw timed text and lyric overlays as compact blocks on their own track."""
@@ -320,20 +363,26 @@ class TimelineCanvas(QWidget):
         track_right = self.width() - self.RIGHT_GUTTER
         painter.setPen(QPen(self.palette().mid().color(), 1))
         painter.setBrush(self.palette().alternateBase())
+        lane_count = self._text_lane_count()
+        track_height = lane_count * self.TEXT_HEIGHT + (
+            lane_count - 1
+        ) * self.TEXT_LANE_GAP
         painter.drawRoundedRect(
             track_left,
             self.TEXT_TOP,
             track_right - track_left,
-            self.TEXT_HEIGHT,
+            track_height,
             4,
             4,
         )
+        lanes = self._text_overlay_lanes()
         for overlay in timeline.text_overlays:
-            left = max(track_left, self._time_x(overlay.start_seconds))
-            right = min(track_right, self._time_x(overlay.end_seconds))
-            if right <= left:
+            geometry = self.text_overlay_geometry(
+                overlay.overlay_id, lane=lanes.get(overlay.overlay_id, 0)
+            )
+            if geometry is None:
                 continue
-            block_width = max(3, right - left)
+            left, top, block_width, block_height = geometry
             fill = QColor("#8b6bb1")
             if overlay.overlay_id == self.selected_text_overlay_id:
                 painter.setPen(QPen(self.palette().highlight().color(), 3))
@@ -341,7 +390,7 @@ class TimelineCanvas(QWidget):
                 painter.setPen(QPen(fill.darker(130), 1))
             painter.setBrush(fill)
             painter.drawRoundedRect(
-                left, self.TEXT_TOP + 3, block_width, self.TEXT_HEIGHT - 6, 3, 3
+                left, top, block_width, block_height, 3, 3
             )
             label = painter.fontMetrics().elidedText(
                 overlay.text.replace("\n", " "),
@@ -350,7 +399,7 @@ class TimelineCanvas(QWidget):
             )
             painter.setPen(QColor("#ffffff"))
             if block_width >= 18:
-                painter.drawText(left + 4, self.TEXT_TOP + 19, label)
+                painter.drawText(left + 4, top + block_height - 6, label)
 
     def _paint_playhead(self, painter: QPainter) -> None:
         x = self._time_x(self.playhead_seconds)
