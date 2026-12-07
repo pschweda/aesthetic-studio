@@ -129,7 +129,10 @@ class SequenceSettings:
                 raise SequenceGenerationError(
                     f"{name} must be finite and between {minimum:g} and {maximum:g}."
                 )
-        if not isinstance(self.audio_reactive_sync_mode, str) or self.audio_reactive_sync_mode not in {"energy", "combined", "events"}:
+        if (
+            not isinstance(self.audio_reactive_sync_mode, str)
+            or self.audio_reactive_sync_mode not in {"energy", "combined", "events"}
+        ):
             raise SequenceGenerationError(
                 "audio_reactive_sync_mode must be energy, combined or events."
             )
