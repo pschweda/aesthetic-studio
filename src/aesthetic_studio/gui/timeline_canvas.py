@@ -159,6 +159,13 @@ class TimelineCanvas(QWidget):
             max(0.0, (x - self.LEFT_GUTTER) / max(self._scale, 0.001)),
         )
 
+    def _ruler_hover_tooltip(self, x: float) -> str:
+        """Show the exact timeline position represented by a ruler pointer."""
+        return (
+            f"Time: {self._x_to_time(x):.3f} s\n"
+            "Click to seek or drag to scrub."
+        )
+
     def _update_geometry(self) -> None:
         timeline = self.timeline
         if timeline is None:
@@ -702,6 +709,7 @@ class TimelineCanvas(QWidget):
         x = event.position().x()
         if self._drag_mode == "scrub":
             self._drag_current_x = x
+            self.setToolTip(self._ruler_hover_tooltip(x))
             self.timeline_seek_requested.emit(self._x_to_time(x))
             event.accept()
             return
@@ -718,7 +726,17 @@ class TimelineCanvas(QWidget):
             self.update()
             event.accept()
             return
-        overlay_hit = self._text_overlay_at(x, event.position().y())
+        y = event.position().y()
+        if (
+            self.timeline is not None
+            and self.LEFT_GUTTER <= x <= self.width() - self.RIGHT_GUTTER
+            and self.TOP <= y <= self.TOP + self.RULER_HEIGHT
+        ):
+            self.setToolTip(self._ruler_hover_tooltip(x))
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+            super().mouseMoveEvent(event)
+            return
+        overlay_hit = self._text_overlay_at(x, y)
         if overlay_hit is not None:
             self.setToolTip(self._text_overlay_tooltip(overlay_hit))
             self.setCursor(Qt.CursorShape.PointingHandCursor)
