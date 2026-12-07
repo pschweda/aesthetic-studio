@@ -1155,14 +1155,12 @@ def test_timeline_panel_loads_and_caches_soundtrack_waveform(
         time.sleep(0.01)
 
     assert "waveform ready" in panel.waveform_status.text()
-    assert panel.waveform._data is waveform
-    assert panel.waveform._start_seconds == 1
-    assert panel.waveform._source_in_seconds == 0.5
-    assert panel.waveform._duration_seconds == 2
+    assert panel.timeline_canvas.waveform_data is waveform
+    assert panel.timeline_canvas.timeline is timeline
     assert calls == [str(soundtrack)]
 
     panel.set_timeline(timeline)
-    assert panel.waveform._data is waveform
+    assert panel.timeline_canvas.waveform_data is waveform
     assert calls == [str(soundtrack)]
 
     panel.wait_for_waveform()
