@@ -93,6 +93,12 @@ def test_timeline_serialization_is_versioned_and_json_compatible() -> None:
         "height": 1920,
         "frame_rate": 29.97,
         "transition_duration_seconds": 0.0,
+        "color_brightness": 0.0,
+        "color_contrast": 1.0,
+        "color_saturation": 1.0,
+        "color_gamma": 1.0,
+        "blur_sigma": 0.0,
+        "grain_strength": 0.0,
     }
     assert payload["items"][0]["kind"] == "video"
     assert isinstance(json.dumps(payload), str)
@@ -118,6 +124,44 @@ def test_timeline_item_rejects_invalid_timing(kwargs: dict, message: str) -> Non
 
     with pytest.raises(TimelineValidationError, match=message):
         TimelineItem(**values)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("color_brightness", 1.1, "color_brightness"),
+        ("color_contrast", -0.1, "color_contrast"),
+        ("color_saturation", 3.1, "color_saturation"),
+        ("color_gamma", 0.0, "color_gamma"),
+        ("blur_sigma", 10.1, "blur_sigma"),
+        ("grain_strength", float("nan"), "grain_strength"),
+    ],
+)
+def test_timeline_validates_visual_treatment_ranges(field, value, message) -> None:
+    with pytest.raises(TimelineValidationError, match=message):
+        Timeline(**{field: value})
+
+
+def test_legacy_timeline_defaults_visual_treatments_to_neutral() -> None:
+    payload = make_timeline().to_dict()
+    for field in (
+        "color_brightness",
+        "color_contrast",
+        "color_saturation",
+        "color_gamma",
+        "blur_sigma",
+        "grain_strength",
+    ):
+        payload["settings"].pop(field)
+
+    restored = Timeline.from_dict(payload)
+
+    assert restored.color_brightness == 0.0
+    assert restored.color_contrast == 1.0
+    assert restored.color_saturation == 1.0
+    assert restored.color_gamma == 1.0
+    assert restored.blur_sigma == 0.0
+    assert restored.grain_strength == 0.0
 
 
 def test_timeline_item_validates_visual_fades() -> None:
