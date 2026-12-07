@@ -27,6 +27,8 @@ class GenerationProfile:
     settings: SequenceSettings = field(default_factory=SequenceSettings)
     profile_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     source_collection_id: str = "all"
+    source_collection_ids: tuple[str, ...] = ()
+    source_collection_mode: str = "any"
     source_tag: str = "all"
     source_tags: tuple[str, ...] = ()
     source_tag_mode: str = "all"
@@ -48,6 +50,22 @@ class GenerationProfile:
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise GenerationProfileError(f"{field_name} must be a non-empty string.")
+        if not isinstance(self.source_collection_ids, tuple) or any(
+            not isinstance(value, str) or not value.strip()
+            for value in self.source_collection_ids
+        ):
+            raise GenerationProfileError(
+                "source_collection_ids must be a tuple of non-empty strings."
+            )
+        normalized_collections = [
+            value.strip().casefold() for value in self.source_collection_ids
+        ]
+        if len(normalized_collections) != len(set(normalized_collections)):
+            raise GenerationProfileError("source_collection_ids must not contain duplicates.")
+        if self.source_collection_mode not in ("all", "any"):
+            raise GenerationProfileError(
+                "source_collection_mode must be 'all' or 'any'."
+            )
         if not isinstance(self.source_tags, tuple) or any(
             not isinstance(tag, str) or not tag.strip() for tag in self.source_tags
         ):
@@ -91,6 +109,8 @@ class GenerationProfile:
             "name": self.name.strip(),
             "settings": settings,
             "source_collection_id": self.source_collection_id,
+            "source_collection_ids": list(self.source_collection_ids),
+            "source_collection_mode": self.source_collection_mode,
             "source_tag": self.source_tag,
             "source_tags": list(self.source_tags),
             "source_tag_mode": self.source_tag_mode,
@@ -116,6 +136,8 @@ class GenerationProfile:
                 name=data["name"],
                 settings=SequenceSettings(**settings_data),
                 source_collection_id=data.get("source_collection_id", "all"),
+                source_collection_ids=tuple(data.get("source_collection_ids", ())),
+                source_collection_mode=data.get("source_collection_mode", "any"),
                 source_tag=data.get("source_tag", "all"),
                 source_tags=tuple(data.get("source_tags", ())),
                 source_tag_mode=data.get("source_tag_mode", "all"),
