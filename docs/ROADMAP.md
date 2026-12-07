@@ -227,7 +227,12 @@ Implemented on `feat/gui-timeline-overview-and-duration-editing`: adds a Timelin
 
 ### M5.7 — Graphical timeline overview
 
-Implemented on `feat/gui-graphical-timeline-overview`: adds a horizontally scrollable graphical timeline with a shared time ruler, time-scaled visual clip blocks and soundtrack waveform on aligned tracks. Clicking a visual clip selects it in the existing inspector; the table remains available for exact timing, reordering and lock controls. Drag-based editing on the graphical canvas remains a possible later enhancement.
+Implemented on `feat/gui-graphical-timeline-overview`: adds a horizontally scrollable graphical timeline with a shared time ruler, time-scaled visual clip blocks and soundtrack waveform on aligned tracks. Clicking a visual clip selects it in the existing inspector; the table remains available for exact timing, reordering and lock controls.
+
+
+### M5.8 — Direct graphical clip manipulation
+
+Implemented on `feat/gui-timeline-canvas-manipulation`: dragging an unlocked clip body reorders it on the graphical timeline; dragging its left edge adjusts the preceding clip boundary, and dragging its right edge changes its duration. Existing ripple and reorder logic remains the source of truth, and operations that would move or ripple a locked clip are rejected. No project schema change.
 
 ### M5.6 — GUI clip lock controls
 
