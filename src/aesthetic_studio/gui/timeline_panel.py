@@ -297,6 +297,7 @@ class TimelineEditorPanel(QWidget):
             self.table.blockSignals(False)
             return
 
+        self.timeline_canvas.set_timeline(timeline)
         self.summary.setText(
             f"{timeline.name} · {len(timeline.items)} visual clips · "
             f"{timeline.duration_seconds:.2f} s total · "
