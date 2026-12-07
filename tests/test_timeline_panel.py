@@ -889,8 +889,8 @@ def test_timeline_canvas_does_not_start_resize_at_locked_boundary(
 def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     application, tmp_path: Path, edge: str, locked_index: int
 ) -> None:
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
 
     from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
 
@@ -899,12 +899,23 @@ def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
     canvas = TimelineCanvas()
     canvas.set_timeline(timeline)
     canvas.show()
+    application.processEvents()
     geometry = canvas.clip_geometry("second")
     assert geometry is not None
     left, top, width, height = geometry
     x = left + 1 if edge == "left" else left + width - 1
 
-    QTest.mouseMove(canvas, QPoint(x, top + height // 2))
+    position = QPoint(x, top + height // 2)
+    event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(position),
+        QPointF(position),
+        QPointF(canvas.mapToGlobal(position)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    canvas.mouseMoveEvent(event)
 
     assert canvas.cursor().shape() == Qt.CursorShape.ForbiddenCursor
     tooltip = canvas.toolTip()

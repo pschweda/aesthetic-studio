@@ -9,10 +9,13 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 qt_core = pytest.importorskip("PySide6.QtCore")
-qt_test = pytest.importorskip("PySide6.QtTest")
+qt_gui = pytest.importorskip("PySide6.QtGui")
 qt_widgets = pytest.importorskip("PySide6.QtWidgets")
+QEvent = qt_core.QEvent
 QPoint = qt_core.QPoint
-QTest = qt_test.QTest
+QPointF = qt_core.QPointF
+Qt = qt_core.Qt
+QMouseEvent = qt_gui.QMouseEvent
 QApplication = qt_widgets.QApplication
 
 
@@ -47,10 +50,21 @@ def test_timeline_ruler_hover_shows_exact_time() -> None:
         )
     )
     canvas.show()
+    application.processEvents()
 
     x = canvas.LEFT_GUTTER + round(2.5 * canvas.PIXELS_PER_SECOND)
     y = canvas.TOP + 10
-    QTest.mouseMove(canvas, QPoint(x, y))
+    position = QPoint(x, y)
+    event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(position),
+        QPointF(position),
+        QPointF(canvas.mapToGlobal(position)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    canvas.mouseMoveEvent(event)
     application.processEvents()
 
     assert canvas.toolTip() == (

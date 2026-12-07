@@ -1779,6 +1779,150 @@ def test_selecting_table_clip_scrolls_it_into_timeline_view(application) -> None
     panel.close()
 
 
+def test_canvas_clip_selection_scrolls_table_row_into_view(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    items = [
+        TimelineItem(
+            source_path=f"clip-{index}.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=index * 2,
+            duration_seconds=2,
+        )
+        for index in range(30)
+    ]
+    panel.set_timeline(Timeline(name="Table selection visibility", items=items))
+    panel.resize(900, 600)
+    panel.show()
+    application.processEvents()
+
+    selected_id = items[-1].item_id
+    panel._select_item(selected_id)
+    application.processEvents()
+
+    selected_rows = panel.table.selectionModel().selectedRows()
+    assert len(selected_rows) == 1
+    assert selected_rows[0].row() == len(items) - 1
+    selected_cell = panel.table.item(len(items) - 1, 0)
+    assert panel.table.visualItemRect(selected_cell).intersects(
+        panel.table.viewport().rect()
+    )
+
+    panel.close()
+
+
+def test_focusing_text_overlay_synchronizes_selection_and_reveals_minimally(
+    application,
+) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+    from aesthetic_studio.project.models import TextOverlay
+
+    first = TextOverlay(
+        text="Opening line",
+        start_seconds=1,
+        duration_seconds=1,
+    )
+    last = TextOverlay(
+        text="Closing line",
+        start_seconds=20,
+        duration_seconds=1,
+    )
+    panel = TimelineEditorPanel()
+    panel.set_timeline(
+        Timeline(
+            name="Text overlay navigation",
+            items=[
+                TimelineItem(
+                    source_path="long-background.png",
+                    kind=TimelineItemKind.IMAGE,
+                    start_seconds=0,
+                    duration_seconds=21,
+                )
+            ],
+            text_overlays=[first, last],
+        )
+    )
+    panel.resize(900, 600)
+    panel.show()
+    application.processEvents()
+
+    panel.table.selectRow(0)
+    application.processEvents()
+    assert panel.timeline_canvas.selected_item_id is not None
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    scroll_before_focus = scrollbar.value()
+    assert panel.focus_text_overlay(first.overlay_id)
+    application.processEvents()
+    assert panel.timeline_canvas.selected_item_id is None
+    assert panel.timeline_canvas.selected_text_overlay_id == first.overlay_id
+    first_scroll = scrollbar.value()
+    assert first_scroll < scroll_before_focus
+    first_geometry = panel.timeline_canvas.text_overlay_geometry(first.overlay_id)
+    assert first_geometry is not None
+    assert first_geometry[0] - first_scroll >= 0
+    assert first_geometry[0] + first_geometry[2] - first_scroll <= (
+        panel.timeline_scroll.viewport().width()
+    )
+
+    assert panel.focus_text_overlay(last.overlay_id)
+    application.processEvents()
+    assert panel.timeline_canvas.selected_text_overlay_id == last.overlay_id
+    assert scrollbar.value() > first_scroll
+
+    panel.close()
+
+
+def test_fit_selection_zoom_centers_selected_clip_in_viewport(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    items = [
+        TimelineItem(
+            source_path="opening.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=0,
+            duration_seconds=50,
+        ),
+        TimelineItem(
+            source_path="selected.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=50,
+            duration_seconds=10,
+        ),
+        TimelineItem(
+            source_path="ending.png",
+            kind=TimelineItemKind.IMAGE,
+            start_seconds=60,
+            duration_seconds=40,
+        ),
+    ]
+    panel = TimelineEditorPanel()
+    panel.set_timeline(Timeline(name="Fit selected clip", items=items))
+    panel.resize(900, 600)
+    panel.show()
+    application.processEvents()
+
+    assert not panel.zoom_selection_button.isEnabled()
+    panel.table.selectRow(1)
+    application.processEvents()
+    assert panel.zoom_selection_button.isEnabled()
+
+    panel.zoom_selection_button.click()
+    application.processEvents()
+
+    geometry = panel.timeline_canvas.clip_geometry(items[1].item_id)
+    assert geometry is not None
+    left, _top, width, _height = geometry
+    scroll = panel.timeline_scroll.horizontalScrollBar().value()
+    viewport_width = panel.timeline_scroll.viewport().width()
+    assert left - scroll >= 0
+    assert left + width - scroll <= viewport_width
+    assert panel.timeline_canvas.zoom > 0.1
+
+    panel.close()
+
+
 def test_timeline_shift_wheel_scrolls_horizontally(application) -> None:
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
