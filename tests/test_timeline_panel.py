@@ -340,3 +340,50 @@ def test_timeline_canvas_displays_timed_text_overlay_track(
     assert canvas.TEXT_TOP + canvas.TEXT_HEIGHT < canvas.AUDIO_TOP
 
     canvas.close()
+
+
+def test_clicking_timeline_text_overlay_opens_and_selects_text_editor(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text="Opening title",
+            start_seconds=1.0,
+            duration_seconds=2.0,
+            overlay_id="opening-title",
+        ),
+        TextOverlay(
+            text="Second caption",
+            start_seconds=3.5,
+            duration_seconds=1.0,
+            overlay_id="second-caption",
+        ),
+    ]
+    window = MainWindow()
+    window.project = timeline
+    window._refresh_project_summary()
+    window.tabs.setCurrentWidget(window.timeline_panel)
+
+    canvas = window.timeline_panel.timeline_canvas
+    geometry = canvas.text_overlay_geometry("second-caption")
+    assert geometry is not None
+    x, y, width, height = geometry
+    QTest.mouseClick(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(x + width // 2, y + height // 2),
+    )
+
+    assert window.tabs.currentWidget() is window.text_panel
+    assert window.text_panel._selected_overlay_id == "second-caption"
+    assert window.text_panel.text.text() == "Second caption"
+    assert window.text_panel.start.value() == 3.5
+
+    window.close()
