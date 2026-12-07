@@ -211,6 +211,7 @@ class MediaLibraryBrowser(QWidget):
             self._assets = []
             self._collections = {}
             self._populate_collections()
+            self._populate_categories()
             self._populate_assets()
             self.status_label.setText(f"Could not load media library: {exc}")
             return
