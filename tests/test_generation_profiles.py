@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -103,10 +104,7 @@ def test_profile_store_updates_and_deletes_by_stable_id() -> None:
     store = GenerationProfileStore(Path("profiles.json"))
     profile = make_profile()
     store.add(profile)
-    updated = GenerationProfile.from_dict(profile.to_dict())
-    updated = GenerationProfile(
-        **(updated.to_dict() | {"name": "Night drive"})
-    )
+    updated = replace(profile, name="Night drive")
 
     store.update(updated)
 
