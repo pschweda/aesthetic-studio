@@ -153,6 +153,9 @@ class TimelineEditorPanel(QWidget):
         )
         self.timeline_canvas.drag_finished.connect(self._on_canvas_drag_finished)
         self.timeline_canvas.zoom_requested.connect(self._zoom_at_canvas_x)
+        self.timeline_canvas.horizontal_scroll_requested.connect(
+            self._scroll_timeline_horizontally
+        )
         self.timeline_scroll.setWidget(self.timeline_canvas)
         root.addWidget(self.timeline_scroll)
         self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
@@ -234,6 +237,11 @@ class TimelineEditorPanel(QWidget):
     def _on_canvas_seek_requested(self, seconds: float) -> None:
         self.set_playhead_seconds(seconds)
         self.preview_seek_requested.emit(seconds)
+
+    def _scroll_timeline_horizontally(self, delta: int) -> None:
+        """Apply Shift-wheel movement to the timeline's horizontal scrollbar."""
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        scrollbar.setValue(scrollbar.value() + delta)
 
     def _on_canvas_drag_position(self, canvas_x: float) -> None:
         """Start edge scrolling while a clip is being dragged near the viewport edge."""
