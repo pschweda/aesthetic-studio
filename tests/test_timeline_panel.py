@@ -771,3 +771,41 @@ def test_timeline_canvas_reorder_preview_is_unavailable_outside_move_drag(
     assert canvas._drag_reorder_preview() is None
 
     canvas.close()
+
+
+
+def test_timeline_canvas_rejects_locked_boundary_crossing_on_release(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QSignalSpy, QTest
+
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    timeline = _timeline(tmp_path)
+    timeline.items[1].locked = True
+    canvas = TimelineCanvas()
+    canvas.set_timeline(timeline)
+    canvas.show()
+    reorder_requested = QSignalSpy(canvas.clips_reorder_requested)
+
+    canvas._drag_mode = "move"
+    canvas._drag_item_id = "first"
+    canvas._drag_start_x = canvas._time_x(1.0)
+    canvas._drag_current_x = canvas._time_x(8.0)
+
+    QTest.mouseRelease(
+        canvas,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(canvas._time_x(8.0), canvas.VISUAL_TOP + 20),
+    )
+
+    assert reorder_requested.count() == 0
+    assert "locked boundary" in canvas.toolTip().lower()
+    assert [item.item_id for item in canvas.timeline.items] == [
+        "first",
+        "second",
+        "third",
+    ]
+
+    canvas.close()
