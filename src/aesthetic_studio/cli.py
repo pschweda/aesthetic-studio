@@ -22,6 +22,7 @@ from aesthetic_studio.generation import (
     SequenceGenerationError,
     SequenceSettings,
     compare_visual_coherence,
+    evaluate_visual_sequence,
     generate_sequence,
     regenerate_selected_range,
 )
@@ -88,6 +89,27 @@ def _build_parser() -> argparse.ArgumentParser:
     evaluation_parser.add_argument("candidate", help="Candidate timeline project JSON.")
     evaluation_parser.add_argument("--library", default=".local/media-library.json")
     evaluation_parser.add_argument("--json", action="store_true")
+
+    benchmark_parser = commands.add_parser(
+        "benchmark-visual-coherence",
+        help="Generate and compare sequences across visual-coherence weights.",
+    )
+    benchmark_parser.add_argument("--duration", type=float, required=True)
+    benchmark_parser.add_argument(
+        "--weights",
+        default="0,0.25,0.5,0.75,1",
+        help="Comma-separated weights in [0, 1]; must include 0 as the baseline.",
+    )
+    benchmark_parser.add_argument("--library", default=".local/media-library.json")
+    benchmark_parser.add_argument("--seed", type=int, default=0)
+    benchmark_parser.add_argument("--video-ratio", type=float, default=0.5)
+    benchmark_parser.add_argument("--video-min", type=float, default=0.5)
+    benchmark_parser.add_argument("--video-max", type=float, default=2.0)
+    benchmark_parser.add_argument("--image-min", type=float, default=2.0)
+    benchmark_parser.add_argument("--image-max", type=float, default=5.0)
+    benchmark_parser.add_argument("--no-repeat-window", type=int, default=1)
+    benchmark_parser.add_argument("--max-asset-reuses", type=int)
+    benchmark_parser.add_argument("--json", action="store_true")
 
     validate_parser = commands.add_parser(
         "validate", help="Check library records against source files."
@@ -327,6 +349,103 @@ def _run_evaluate_visual_coherence(args: argparse.Namespace) -> int:
             print("Improvement: unavailable (insufficient measurable baseline data).")
         else:
             print(f"Mean-distance improvement: {improvement:.2f}%")
+    return 0
+
+
+
+def _parse_visual_coherence_weights(value: str) -> list[float]:
+    try:
+        weights = [float(part.strip()) for part in value.split(",")]
+    except ValueError as exc:
+        raise VisualCoherenceEvaluationError(
+            "--weights must be a comma-separated list of numbers."
+        ) from exc
+    if not weights or any(
+        not math.isfinite(weight) or not 0 <= weight <= 1 for weight in weights
+    ):
+        raise VisualCoherenceEvaluationError(
+            "Every visual-coherence weight must be between 0 and 1."
+        )
+    if len(weights) != len(set(weights)):
+        raise VisualCoherenceEvaluationError("--weights cannot contain duplicate values.")
+    if 0.0 not in weights:
+        raise VisualCoherenceEvaluationError("--weights must include 0 as the baseline.")
+    return weights
+
+
+def _run_benchmark_visual_coherence(args: argparse.Namespace) -> int:
+    try:
+        weights = _parse_visual_coherence_weights(args.weights)
+        library = _load_library(args.library)
+        assets = list(library.assets.values())
+        timelines = {}
+        settings = SequenceSettings(
+            video_min_seconds=args.video_min,
+            video_max_seconds=args.video_max,
+            image_min_seconds=args.image_min,
+            image_max_seconds=args.image_max,
+            video_ratio=args.video_ratio,
+            no_repeat_window=args.no_repeat_window,
+            max_asset_reuses=args.max_asset_reuses,
+            seed=args.seed,
+        )
+        for weight in weights:
+            weighted_settings = replace(settings, visual_coherence_weight=weight)
+            timelines[weight] = generate_sequence(
+                assets, args.duration, weighted_settings
+            )
+        baseline = timelines[0.0]
+        baseline_metrics = evaluate_visual_sequence(baseline, assets)
+        results = []
+        for weight in weights:
+            metrics = evaluate_visual_sequence(timelines[weight], assets)
+            comparison = compare_visual_coherence(
+                baseline, timelines[weight], assets
+            )
+            results.append({
+                "weight": weight,
+                "metrics": metrics.to_dict(),
+                "improvement_percent": comparison.improvement_percent,
+                "mean_distance_change": comparison.mean_distance_change,
+            })
+        report = {
+            "duration_seconds": args.duration,
+            "seed": args.seed,
+            "baseline_weight": 0.0,
+            "baseline_metrics": baseline_metrics.to_dict(),
+            "results": results,
+            "interpretation": (
+                "Positive improvement means lower mean adjacent visual distance "
+                "than the weight-0 baseline."
+            ),
+        }
+    except (
+        MediaLibraryError,
+        SequenceGenerationError,
+        VisualCoherenceEvaluationError,
+    ) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"Visual-coherence benchmark: {args.duration:.2f}s, "
+            f"seed {args.seed}; baseline weight 0"
+        )
+        for result in results:
+            mean = result["metrics"]["mean_distance"]
+            mean_text = f"{mean:.4f}" if mean is not None else "unavailable"
+            improvement = result["improvement_percent"]
+            improvement_text = (
+                f"{improvement:+.2f}%" if improvement is not None else "unavailable"
+            )
+            coverage = result["metrics"]["descriptor_coverage"]
+            print(
+                f"Weight {result['weight']:.2f}: mean distance {mean_text}; "
+                f"improvement {improvement_text}; coverage {coverage:.1%}"
+            )
     return 0
 
 
@@ -1069,6 +1188,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_analyze_visuals(args)
     if args.command == "evaluate-visual-coherence":
         return _run_evaluate_visual_coherence(args)
+    if args.command == "benchmark-visual-coherence":
+        return _run_benchmark_visual_coherence(args)
     if args.command == "validate":
         return _run_validate(args)
     if args.command == "generate":
