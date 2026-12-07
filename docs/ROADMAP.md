@@ -53,7 +53,7 @@ Current limitations: collection filtering in the browser is limited to one colle
 - Match the sequence to the requested duration, including final partial segments.
 - Lock clips, replace individual items, reorder clips and regenerate selected ranges.
 - Preserve locked items and project settings during supported regeneration operations.
-Reusable generation-profile data and local JSON persistence are implemented; GUI profile selection and save/load controls remain. Weighted asset selection is also outstanding.
+Reusable generation profiles can be saved, applied and deleted from the generation panel; profile data is stored separately in a versioned local JSON file. Weighted asset selection is still outstanding.
 
 ### Audio and rendering
 - Attach a soundtrack with source trimming, volume and fade metadata.
@@ -107,11 +107,11 @@ The following order is a proposed development sequence. Individual items should 
 
 ### Priority 2 - Improve media organization
 - Extend filtering and search across collections and additional metadata fields.
-- Extend generation source filters to support more advanced multi-tag rules and reusable presets.
+- Extend generation source filters to support more advanced multi-tag rules.
 - Keep organization metadata persistent and non-destructive.
 
 ### Priority 3 - Make generation more intentional
-- Integrate reusable generation profiles into the GUI so common formats and visual styles can be saved, selected and applied.
+- Add optional weighted asset selection.
 - Add optional weighted asset selection.
 - Explore lightweight visual descriptors such as brightness, dominant color and color distribution.
 - Use those descriptors to support more coherent sequencing and avoid abrupt visual changes.
