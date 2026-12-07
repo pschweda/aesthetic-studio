@@ -1735,6 +1735,53 @@ def test_timeline_panel_forwards_seek_and_controls_zoom(application) -> None:
     panel.close()
 
 
+
+def test_timeline_shift_wheel_scrolls_horizontally(application) -> None:
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.set_timeline(
+        Timeline(
+            name="Horizontal wheel navigation",
+            items=[
+                TimelineItem(
+                    source_path="clip.mp4",
+                    kind=TimelineItemKind.VIDEO,
+                    start_seconds=0,
+                    duration_seconds=30,
+                )
+            ],
+        )
+    )
+    panel.resize(800, 600)
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    assert scrollbar.maximum() > 0
+    scrollbar.setValue(300)
+
+    event = QWheelEvent(
+        QPointF(120, 40),
+        QPointF(120, 40),
+        QPoint(0, 0),
+        QPoint(0, 120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.ShiftModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    panel.timeline_canvas.wheelEvent(event)
+
+    assert event.isAccepted()
+    assert scrollbar.value() == 240
+    panel.close()
+
+
+
 def test_render_panel_seeks_loaded_preview_and_emits_position(application) -> None:
     from PySide6.QtCore import QUrl
     from PySide6.QtTest import QSignalSpy
