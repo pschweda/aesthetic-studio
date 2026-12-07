@@ -177,6 +177,13 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--image-max", type=float, default=5.0)
     generate_parser.add_argument("--no-repeat-window", type=int, default=1)
     generate_parser.add_argument(
+        "--category-weight",
+        action="append",
+        default=[],
+        metavar="CATEGORY=WEIGHT",
+        help="Target category share by item count; repeat for each category.",
+    )
+    generate_parser.add_argument(
         "--visual-coherence-weight",
         type=float,
         default=0.0,
@@ -740,6 +747,25 @@ def _run_validate(args: argparse.Namespace) -> int:
     return 1 if error_count else 0
 
 
+def _parse_category_weights(values: list[str]) -> tuple[tuple[str, float], ...]:
+    """Parse repeated CATEGORY=WEIGHT values into normalized settings."""
+    parsed: list[tuple[str, float]] = []
+    for value in values:
+        if "=" not in value:
+            raise SequenceGenerationError(
+                f"Invalid category weight '{value}'. Use CATEGORY=WEIGHT."
+            )
+        category, raw_weight = value.rsplit("=", 1)
+        try:
+            weight = float(raw_weight.strip())
+        except ValueError as exc:
+            raise SequenceGenerationError(
+                f"Invalid category weight '{value}'. Use a positive number."
+            ) from exc
+        parsed.append((category.strip(), weight))
+    return tuple(parsed)
+
+
 def _run_generate(args: argparse.Namespace) -> int:
     try:
         if args.audio:
@@ -788,6 +814,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             video_ratio=args.video_ratio,
             no_repeat_window=args.no_repeat_window,
             visual_coherence_weight=args.visual_coherence_weight,
+            category_weights=_parse_category_weights(args.category_weight),
             max_asset_reuses=args.max_asset_reuses,
             seed=args.seed,
             width=args.width,
@@ -853,6 +880,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "source_tags": args.tag,
         "source_tag_mode": args.tag_mode,
         "eligible_source_asset_count": len(source_assets),
+        "category_weights": dict(settings.category_weights),
         "audio_sync_enabled": audio_analysis is not None,
         "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
         "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
