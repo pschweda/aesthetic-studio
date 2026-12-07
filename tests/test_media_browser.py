@@ -33,7 +33,7 @@ def _make_library(tmp_path: Path) -> tuple[Path, Path]:
     library_path = tmp_path / "library.json"
     library = MediaLibrary()
     library.add_assets(assets)
-    collection = library.create_collection("Night scenes", collection_id="night")
+    library.create_collection("Night scenes", collection_id="night")
     library.add_assets_to_collection("night", [assets[0].asset_id])
     library.save(library_path)
     return library_path, tmp_path / "thumbnails"
@@ -90,7 +90,7 @@ def test_media_browser_saves_normalized_tags_for_selected_asset(
     browser.close()
 
 
-def test_collection_filter_and_membership_actions(application, tmp_path: Path) -> None:
+def test_collection_filter_and_membership_actions(application, tmp_path: Path, monkeypatch) -> None:
     from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 
     library_path, thumbnails = _make_library(tmp_path)
@@ -104,7 +104,8 @@ def test_collection_filter_and_membership_actions(application, tmp_path: Path) -
     assert "night-sky.png" in browser.asset_list.item(0).text()
 
     browser.collection_combo.setCurrentIndex(0)
-    selected = browser.asset_list.item(1)
+    from PySide6.QtWidgets import QInputDialog
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args, **kwargs: ("Night scenes", True))
     browser.asset_list.item(1).setSelected(True)
     browser.add_to_collection_button.click()
 
