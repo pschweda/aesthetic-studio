@@ -442,5 +442,5 @@ def test_audio_reactive_project_settings_round_trip_and_legacy_defaults() -> Non
     ],
 )
 def test_timeline_rejects_invalid_audio_reactive_settings(field, value) -> None:
-    with pytest.raises(TimelineValidationError, match=field.split("_")[0] if field.startswith("audio_") else field):
+    with pytest.raises(TimelineValidationError, match=field):
         Timeline(**{field: value})
