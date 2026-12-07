@@ -336,6 +336,23 @@ def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
         raise FFmpegRenderError(
             "transition_duration_seconds must be finite and non-negative."
         )
+    for name, value, minimum, maximum in (
+        ("color_brightness", timeline.color_brightness, -1.0, 1.0),
+        ("color_contrast", timeline.color_contrast, 0.0, 2.0),
+        ("color_saturation", timeline.color_saturation, 0.0, 3.0),
+        ("color_gamma", timeline.color_gamma, 0.1, 10.0),
+        ("blur_sigma", timeline.blur_sigma, 0.0, 10.0),
+        ("grain_strength", timeline.grain_strength, 0.0, 100.0),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not minimum <= value <= maximum
+        ):
+            raise FFmpegRenderError(
+                f"{name} must be finite and between {minimum:g} and {maximum:g}."
+            )
     if not timeline.items:
         raise FFmpegRenderError("Cannot render a timeline without visual items.")
     if len(timeline.audio_tracks) > 1:
@@ -478,6 +495,25 @@ def _visual_filter(
                 + intensity
                 + ")':eval=frame,setpts=PTS-STARTPTS"
             ),
+        )
+    if any((
+        timeline.color_brightness != 0.0,
+        timeline.color_contrast != 1.0,
+        timeline.color_saturation != 1.0,
+        timeline.color_gamma != 1.0,
+    )):
+        filters.append(
+            "eq="
+            f"brightness={_number(timeline.color_brightness)}:"
+            f"contrast={_number(timeline.color_contrast)}:"
+            f"saturation={_number(timeline.color_saturation)}:"
+            f"gamma={_number(timeline.color_gamma)}"
+        )
+    if timeline.blur_sigma > 0:
+        filters.append(f"gblur=sigma={_number(timeline.blur_sigma)}")
+    if timeline.grain_strength > 0:
+        filters.append(
+            f"noise=alls={_number(timeline.grain_strength)}:allf=t+u"
         )
     if item.fade_in_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")

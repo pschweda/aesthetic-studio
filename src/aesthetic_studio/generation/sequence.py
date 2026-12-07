@@ -57,6 +57,12 @@ class SequenceSettings:
     )
     project_name: str = "Generated sequence"
     transition_duration_seconds: float = 0.0
+    color_brightness: float = 0.0
+    color_contrast: float = 1.0
+    color_saturation: float = 1.0
+    color_gamma: float = 1.0
+    blur_sigma: float = 0.0
+    grain_strength: float = 0.0
 
     def __post_init__(self) -> None:
         for name in (
@@ -82,6 +88,23 @@ class SequenceSettings:
             raise SequenceGenerationError(
                 "transition_duration_seconds must be finite and non-negative."
             )
+        for name, value, minimum, maximum in (
+            ("color_brightness", self.color_brightness, -1.0, 1.0),
+            ("color_contrast", self.color_contrast, 0.0, 2.0),
+            ("color_saturation", self.color_saturation, 0.0, 3.0),
+            ("color_gamma", self.color_gamma, 0.1, 10.0),
+            ("blur_sigma", self.blur_sigma, 0.0, 10.0),
+            ("grain_strength", self.grain_strength, 0.0, 100.0),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not minimum <= value <= maximum
+            ):
+                raise SequenceGenerationError(
+                    f"{name} must be finite and between {minimum:g} and {maximum:g}."
+                )
         if (
             isinstance(self.visual_coherence_weight, bool)
             or not isinstance(self.visual_coherence_weight, (int, float))
@@ -560,6 +583,12 @@ def generate_sequence(
         height=settings.height,
         frame_rate=settings.frame_rate,
         transition_duration_seconds=settings.transition_duration_seconds,
+        color_brightness=settings.color_brightness,
+        color_contrast=settings.color_contrast,
+        color_saturation=settings.color_saturation,
+        color_gamma=settings.color_gamma,
+        blur_sigma=settings.blur_sigma,
+        grain_strength=settings.grain_strength,
         items=items,
         project_id=project_id,
     )
