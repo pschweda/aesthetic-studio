@@ -915,6 +915,6 @@ def test_timeline_canvas_hover_shows_unavailable_resize_boundary(
         else "Right-edge resize is unavailable"
     )
     assert f"\\n{explanation}" in tooltip
-    assert f"\\\\n{explanation}" not in tooltip
+    assert f"\\n{explanation}" not in tooltip
 
     canvas.close()
