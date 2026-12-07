@@ -7,9 +7,20 @@ from pathlib import Path
 
 import pytest
 
+from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
 from aesthetic_studio.rendering import FFmpegRenderCancelled, render_timeline
 
-from test_ffmpeg_execution import make_timeline
+
+def make_timeline(tmp_path: Path) -> Timeline:
+    source = tmp_path / "source.jpg"
+    source.touch()
+    item = TimelineItem(
+        source_path=str(source),
+        kind=TimelineItemKind.IMAGE,
+        start_seconds=0,
+        duration_seconds=2,
+    )
+    return Timeline(width=640, height=360, frame_rate=25, items=[item])
 
 
 def test_cancellation_terminates_ffmpeg_and_preserves_existing_output(
