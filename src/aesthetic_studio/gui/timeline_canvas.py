@@ -32,7 +32,7 @@ class TimelineCanvas(QWidget):
     BOTTOM = 12
     MINIMUM_WIDTH = 900
     PIXELS_PER_SECOND = 80
-    MIN_ZOOM = 0.25
+    MIN_ZOOM = 0.05
     MAX_ZOOM = 8.0
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -102,7 +102,7 @@ class TimelineCanvas(QWidget):
         self.playhead_seconds = min(self.playhead_seconds, self._timeline_duration)
         self._scale = self.PIXELS_PER_SECOND * self._zoom
         desired_width = max(
-            self.MINIMUM_WIDTH,
+            self.LEFT_GUTTER + self.RIGHT_GUTTER + 1,
             self.LEFT_GUTTER
             + self._timeline_duration * self._scale
             + self.RIGHT_GUTTER,
