@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
@@ -120,6 +121,12 @@ class TimelineEditorPanel(QWidget):
         zoom_controls.addWidget(self.zoom_fit_button)
         self.zoom_label = QLabel("100%", self)
         zoom_controls.addWidget(self.zoom_label)
+        self.follow_playhead = QCheckBox("Follow playhead", self)
+        self.follow_playhead.setChecked(True)
+        self.follow_playhead.setToolTip(
+            "Keep the playback position visible while the timeline is playing or seeking."
+        )
+        zoom_controls.addWidget(self.follow_playhead)
         zoom_controls.addStretch(1)
         root.addLayout(zoom_controls)
         self.timeline_scroll = QScrollArea(self)
@@ -268,6 +275,23 @@ class TimelineEditorPanel(QWidget):
 
     def set_playhead_seconds(self, seconds: float) -> None:
         self.timeline_canvas.set_playhead_seconds(seconds)
+        if self.follow_playhead.isChecked():
+            self._ensure_playhead_visible()
+
+    def _ensure_playhead_visible(self) -> None:
+        """Scroll only when the playhead approaches a horizontal viewport edge."""
+        canvas = self.timeline_canvas
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_width = self.timeline_scroll.viewport().width()
+        if viewport_width <= 0:
+            return
+        playhead_x = canvas.LEFT_GUTTER + canvas.playhead_seconds * canvas._scale
+        viewport_x = playhead_x - scrollbar.value()
+        edge_margin = min(48, viewport_width // 4)
+        if viewport_x < edge_margin:
+            scrollbar.setValue(round(playhead_x - edge_margin))
+        elif viewport_x > viewport_width - edge_margin:
+            scrollbar.setValue(round(playhead_x - viewport_width + edge_margin))
 
     def focus_text_overlay(self, overlay_id: str) -> bool:
         """Select an overlay, move the playhead to it and reveal it horizontally."""
