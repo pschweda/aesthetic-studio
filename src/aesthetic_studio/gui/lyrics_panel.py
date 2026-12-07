@@ -74,6 +74,7 @@ class LyricsEditorPanel(QWidget):
     """Import, align, correct and convert lyric words to timed text overlays."""
 
     timeline_changed = Signal(object)
+    overlay_focus_requested = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -290,6 +291,9 @@ class LyricsEditorPanel(QWidget):
         self._selected_word = self._word_rows[current_row]
         line_index, word_index = self._selected_word
         word = self.timeline.lyrics.lines[line_index].words[word_index]
+        self.overlay_focus_requested.emit(
+            f"{GENERATED_LYRIC_OVERLAY_PREFIX}{word.word_id}"
+        )
         self.word_start.setText(
             f"{word.start_seconds:.3f}" if word.start_seconds is not None else ""
         )
