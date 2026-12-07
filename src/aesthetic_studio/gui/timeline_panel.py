@@ -109,6 +109,11 @@ class TimelineEditorPanel(QWidget):
         )
         self.timeline_canvas = TimelineCanvas(self.timeline_scroll)
         self.timeline_canvas.clip_selected.connect(self._select_item)
+        self.timeline_canvas.clips_reorder_requested.connect(self._apply_drag_order)
+        self.timeline_canvas.clip_duration_requested.connect(
+            self._apply_canvas_duration
+        )
+        self.timeline_canvas.clip_start_requested.connect(self._apply_canvas_start_time)
         self.timeline_scroll.setWidget(self.timeline_canvas)
         root.addWidget(self.timeline_scroll)
         self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
@@ -449,6 +454,27 @@ class TimelineEditorPanel(QWidget):
         )
         self.timeline_changed.emit(updated)
 
+    def _apply_canvas_duration(self, item_id: str, duration: float) -> None:
+        """Apply a graphical right-edge resize through the existing duration editor."""
+        if self.timeline is None:
+            return
+        self._select_item(item_id)
+        self.duration.setValue(duration)
+        self.apply_duration()
+
+    def _apply_canvas_start_time(self, item_id: str, start_time: float) -> None:
+        """Apply a graphical left-edge resize through the existing boundary editor."""
+        if self.timeline is None:
+            return
+        self._select_item(item_id)
+        if not self.apply_start_button.isEnabled():
+            self.status.setText(
+                "Cannot move this boundary: the preceding or affected clips are locked."
+            )
+            return
+        self.start_time.setValue(start_time)
+        self.apply_start_time()
+
     def _apply_drag_order(self, item_ids: list[str], moved_item_id: str) -> None:
         """Apply a table drag order while keeping locked clips at fixed indices."""
         if self.timeline is None:
@@ -647,6 +673,13 @@ class TimelineEditorPanel(QWidget):
             return
 
         original = self.timeline.items[selected_index]
+        if original.locked or any(
+            clip.locked for clip in self.timeline.items[selected_index + 1 :]
+        ):
+            self.status.setText(
+                "Cannot ripple a duration change across locked clips."
+            )
+            return
         new_duration = self.duration.value()
         if original.fade_in_seconds + original.fade_out_seconds > new_duration:
             QMessageBox.warning(
