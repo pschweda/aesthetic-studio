@@ -1,0 +1,54 @@
+"""Shared collection and tag filtering for sequence-generation sources."""
+
+from __future__ import annotations
+
+from aesthetic_studio.media.library import MediaLibrary
+from aesthetic_studio.media.models import MediaAsset
+
+
+def filter_source_assets(
+    library: MediaLibrary,
+    *,
+    collection: str | None = None,
+    tags: tuple[str, ...] | list[str] = (),
+    tag_mode: str = "all",
+) -> list[MediaAsset]:
+    """Return library assets matching a collection and optional tag expression.
+
+    Collection names and IDs are accepted case-insensitively. Selected tags use
+    AND semantics by default; OR semantics retain assets matching any selected tag.
+    The input library and its assets are never modified.
+    """
+    if tag_mode not in {"all", "any"}:
+        raise ValueError("tag_mode must be 'all' or 'any'.")
+
+    collection_asset_ids: set[str] | None = None
+    if collection and collection.strip().casefold() != "all":
+        selected_collection = collection.strip().casefold()
+        match = next(
+            (
+                item
+                for item in library.collections.values()
+                if item.collection_id.casefold() == selected_collection
+                or item.name.casefold() == selected_collection
+            ),
+            None,
+        )
+        collection_asset_ids = set(match.asset_ids) if match is not None else set()
+
+    selected_tags = {tag.strip().casefold() for tag in tags if tag.strip()}
+    selected_assets: list[MediaAsset] = []
+    for asset in library.assets.values():
+        if collection_asset_ids is not None and asset.asset_id not in collection_asset_ids:
+            continue
+        if selected_tags:
+            asset_tags = {tag.strip().casefold() for tag in asset.tags if tag.strip()}
+            matches = (
+                selected_tags.issubset(asset_tags)
+                if tag_mode == "all"
+                else bool(selected_tags.intersection(asset_tags))
+            )
+            if not matches:
+                continue
+        selected_assets.append(asset)
+    return selected_assets
