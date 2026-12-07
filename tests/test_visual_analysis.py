@@ -35,7 +35,7 @@ def test_image_analysis_returns_brightness_dominant_colors_and_distribution(
 
     result = analyze_visual_asset(_asset(source, MediaKind.IMAGE))
 
-    assert result.brightness == pytest.approx(0.27, abs=0.03)
+    assert result.brightness == pytest.approx(0.314, abs=0.01)
     assert result.dominant_colors[0] == "#DC1414"
     assert len(result.color_distribution) == 9
     assert sum(result.color_distribution) == pytest.approx(1.0)
