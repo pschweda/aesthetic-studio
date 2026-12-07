@@ -293,6 +293,7 @@ class Timeline:
     width: int = 1920
     height: int = 1080
     frame_rate: float = 30.0
+    transition_duration_seconds: float = 0.0
     items: list[TimelineItem] = field(default_factory=list)
     audio_tracks: list[AudioTrack] = field(default_factory=list)
     text_overlays: list[TextOverlay] = field(default_factory=list)
@@ -307,6 +308,17 @@ class Timeline:
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise TimelineValidationError(f"{field_name} must be a positive integer.")
         _validate_number(self.frame_rate, "frame_rate", minimum=0, strict_minimum=True)
+        _validate_number(
+            self.transition_duration_seconds,
+            "transition_duration_seconds",
+            minimum=0,
+        )
+        if self.transition_duration_seconds and len(self.items) > 1:
+            shortest_item = min(item.duration_seconds for item in self.items)
+            if self.transition_duration_seconds >= shortest_item:
+                raise TimelineValidationError(
+                    "transition_duration_seconds must be shorter than every visual item."
+                )
         if (
             isinstance(self.schema_version, bool)
             or not isinstance(self.schema_version, int)
@@ -353,6 +365,7 @@ class Timeline:
                 "width": self.width,
                 "height": self.height,
                 "frame_rate": self.frame_rate,
+                "transition_duration_seconds": self.transition_duration_seconds,
             },
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
@@ -430,6 +443,7 @@ class Timeline:
                 width=settings.get("width", 1920),
                 height=settings.get("height", 1080),
                 frame_rate=settings.get("frame_rate", 30.0),
+                transition_duration_seconds=settings.get("transition_duration_seconds", 0.0),
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,
