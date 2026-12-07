@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 import tempfile
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal, Slot
@@ -40,7 +41,11 @@ from aesthetic_studio.generation import (
     plan_visual_emphasis,
 )
 from aesthetic_studio.project.models import Timeline, TimelineItemKind
-from aesthetic_studio.rendering import FFmpegRenderResult, render_timeline
+from aesthetic_studio.rendering import (
+    FFmpegRenderCancelled,
+    FFmpegRenderResult,
+    render_timeline,
+)
 
 
 def _build_audio_emphasis_plan(
@@ -181,6 +186,7 @@ class RenderThread(QThread):
 
     render_succeeded = Signal()
     render_failed = Signal(str)
+    render_cancelled = Signal()
     status_changed = Signal(str)
     result: FFmpegRenderResult | None = None
 
@@ -214,12 +220,19 @@ class RenderThread(QThread):
         self.motion_sync_mode = motion_sync_mode
         self.motion_curve_count = 0
         self.effect_curve_count = 0
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        """Request cancellation of soundtrack preparation or FFmpeg rendering."""
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
             motion_curves = None
             effect_curves = None
             emphasis = None
+            if self._cancel_event.is_set():
+                raise FFmpegRenderCancelled("Render was cancelled.")
             if self.audio_reactive or self.color_reactive:
                 self.status_changed.emit("Analyzing soundtrack for visual effects…")
                 emphasis = _build_audio_emphasis_plan(
@@ -243,10 +256,13 @@ class RenderThread(QThread):
                     emphasis_plan=emphasis,
                 )
                 self.effect_curve_count = len(effect_curves)
+            if self._cancel_event.is_set():
+                raise FFmpegRenderCancelled("Render was cancelled.")
             self.status_changed.emit("Rendering MP4… This may take a while.")
             render_options = {
                 "overwrite": self.overwrite,
                 "timeout_seconds": self.timeout_seconds,
+                "cancel_check": self._cancel_event.is_set,
             }
             if motion_curves is not None:
                 render_options["image_motion_curves"] = motion_curves
@@ -259,6 +275,8 @@ class RenderThread(QThread):
                 self.output_path,
                 **render_options,
             )
+        except FFmpegRenderCancelled:
+            self.render_cancelled.emit()
         except Exception as exc:
             self.render_failed.emit(str(exc))
         else:
@@ -271,6 +289,7 @@ class RenderSettingsPanel(QWidget):
 
     render_completed = Signal(object)
     render_failed = Signal(str)
+    render_cancelled = Signal()
     preview_ready = Signal(str)
     preview_failed = Signal(str)
 
@@ -424,6 +443,10 @@ class RenderSettingsPanel(QWidget):
         self.render_button = QPushButton("Render MP4", self)
         self.render_button.clicked.connect(self.start_render)
         root.addWidget(self.render_button)
+        self.cancel_button = QPushButton("Cancel render", self)
+        self.cancel_button.clicked.connect(self.cancel_render)
+        self.cancel_button.hide()
+        root.addWidget(self.cancel_button)
 
         self.progress = QProgressBar(self)
         self.progress.setRange(0, 0)
@@ -545,9 +568,19 @@ class RenderSettingsPanel(QWidget):
         )
         self._thread.render_succeeded.connect(self._on_render_succeeded)
         self._thread.render_failed.connect(self._on_render_failed)
+        self._thread.render_cancelled.connect(self._on_render_cancelled)
         self._thread.status_changed.connect(self.status_label.setText)
         self._thread.finished.connect(self._on_thread_finished)
+        self.cancel_button.setText("Cancel render")
+        self.cancel_button.show()
         self._thread.start()
+
+    def cancel_render(self) -> None:
+        """Request cancellation of the active render or preview task."""
+        if self._thread is not None:
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText("Cancelling… waiting for FFmpeg to stop safely.")
+            self._thread.cancel()
 
     @staticmethod
     def _format_time(milliseconds: int) -> str:
@@ -644,8 +677,12 @@ class RenderSettingsPanel(QWidget):
         )
         self._thread.render_succeeded.connect(self._on_preview_render_succeeded)
         self._thread.render_failed.connect(self._on_preview_render_failed)
+        self._thread.render_cancelled.connect(self._on_render_cancelled)
         self._thread.status_changed.connect(self.status_label.setText)
         self._thread.finished.connect(self._on_thread_finished)
+        self.cancel_button.setText("Cancel preview")
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.show()
         self._thread.start()
 
     @Slot()
@@ -708,6 +745,19 @@ class RenderSettingsPanel(QWidget):
         self.render_failed.emit(message)
 
     @Slot()
+    def _on_render_cancelled(self) -> None:
+        was_preview = self._thread_mode == "preview"
+        if was_preview and self._preview_directory is not None:
+            self._preview_directory.cleanup()
+            self._preview_directory = None
+        self.status_label.setText(
+            "Preview generation cancelled. No export file was created."
+            if was_preview
+            else "Render cancelled. Any previous output file was left unchanged."
+        )
+        self.render_cancelled.emit()
+
+    @Slot()
     def _on_thread_finished(self) -> None:
         thread = self._thread
         self._thread = None
@@ -716,6 +766,8 @@ class RenderSettingsPanel(QWidget):
         self.progress.hide()
         self.render_button.setEnabled(True)
         self.preview_button.setEnabled(bool(self.timeline and self.timeline.items))
+        self.cancel_button.hide()
+        self.cancel_button.setEnabled(True)
         self._thread_mode = None
 
     def wait_for_render(self) -> None:
