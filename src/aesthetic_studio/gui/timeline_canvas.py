@@ -201,6 +201,39 @@ class TimelineCanvas(QWidget):
         return "\n".join(details)
 
 
+    def _drag_reorder_preview(self) -> tuple[int, bool, int] | None:
+        """Return insertion index, lock-boundary validity and marker position."""
+        if (
+            self.timeline is None
+            or self._drag_mode != "move"
+            or self._drag_item_id is None
+        ):
+            return None
+        remaining = [
+            clip for clip in self.timeline.items
+            if clip.item_id != self._drag_item_id
+        ]
+        target_index = sum(
+            1
+            for clip in remaining
+            if self._time_x(clip.start_seconds + clip.duration_seconds / 2)
+            < self._drag_current_x
+        )
+        proposed_ids = [clip.item_id for clip in remaining]
+        proposed_ids.insert(target_index, self._drag_item_id)
+        valid = all(
+            not clip.locked or proposed_ids[index] == clip.item_id
+            for index, clip in enumerate(self.timeline.items)
+        )
+        if target_index < len(remaining):
+            marker_x = self._time_x(remaining[target_index].start_seconds)
+        elif remaining:
+            last = remaining[-1]
+            marker_x = self._time_x(last.start_seconds + last.duration_seconds)
+        else:
+            marker_x = self.LEFT_GUTTER
+        return target_index, valid, marker_x
+
     def _drag_preview_values(self) -> tuple[str, float] | None:
         """Return the exact start or duration value that a resize will apply."""
         if self._drag_mode not in {"resize-left", "resize-right"}:
@@ -306,12 +339,30 @@ class TimelineCanvas(QWidget):
                     x += round(self._drag_current_x - self._drag_start_x)
                 else:
                     x, y, width, height = self._drag_preview_geometry(geometry)
+                reorder_preview = self._drag_reorder_preview()
+                preview_color = self.palette().highlight().color()
+                if reorder_preview is not None and not reorder_preview[1]:
+                    preview_color = QColor("#d94b4b")
                 if width > 0:
                     painter.setPen(
-                        QPen(self.palette().highlight().color(), 2, Qt.PenStyle.DashLine)
+                        QPen(preview_color, 2, Qt.PenStyle.DashLine)
                     )
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRoundedRect(x, y, width, height, 4, 4)
+                if reorder_preview is not None:
+                    _target_index, valid, marker_x = reorder_preview
+                    marker_color = (
+                        self.palette().highlight().color()
+                        if valid
+                        else QColor("#d94b4b")
+                    )
+                    painter.setPen(QPen(marker_color, 3))
+                    painter.drawLine(
+                        marker_x,
+                        self.VISUAL_TOP - 3,
+                        marker_x,
+                        self.VISUAL_TOP + self.VISUAL_HEIGHT + 3,
+                    )
                 preview = self._drag_preview_values()
                 if preview is not None:
                     label, value = preview
