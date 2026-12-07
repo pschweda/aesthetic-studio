@@ -152,6 +152,7 @@ class TimelineEditorPanel(QWidget):
             self._on_canvas_drag_position
         )
         self.timeline_canvas.drag_finished.connect(self._on_canvas_drag_finished)
+        self.timeline_canvas.zoom_requested.connect(self._zoom_at_canvas_x)
         self.timeline_scroll.setWidget(self.timeline_canvas)
         root.addWidget(self.timeline_scroll)
         self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
@@ -327,6 +328,16 @@ class TimelineEditorPanel(QWidget):
         scrollbar.setValue(
             max(0, canvas._time_x(center_seconds) - viewport_width // 2)
         )
+        self._update_zoom_label()
+
+    def _zoom_at_canvas_x(self, multiplier: float, canvas_x: float) -> None:
+        """Change zoom while keeping the time under the pointer at the same viewport x."""
+        canvas = self.timeline_canvas
+        scrollbar = self.timeline_scroll.horizontalScrollBar()
+        viewport_x = canvas_x - scrollbar.value()
+        anchor_seconds = canvas._x_to_time(canvas_x)
+        canvas.set_zoom(canvas.zoom * multiplier)
+        scrollbar.setValue(round(canvas._time_x(anchor_seconds) - viewport_x))
         self._update_zoom_label()
 
     def fit_timeline(self) -> None:
