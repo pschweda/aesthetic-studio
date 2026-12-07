@@ -670,7 +670,13 @@ def test_render_panel_passes_audio_reactive_curves_from_background_worker(
         return envelope
 
     def fake_render(
-        received_timeline, output_path, *, overwrite, timeout_seconds, image_motion_curves, cancel_check=None
+        received_timeline,
+        output_path,
+        *,
+        overwrite,
+        timeout_seconds,
+        image_motion_curves,
+        cancel_check=None,
     ):
         render_calls.append(
             (received_timeline, output_path, overwrite, timeout_seconds, image_motion_curves)
