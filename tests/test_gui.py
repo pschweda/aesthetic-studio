@@ -205,6 +205,13 @@ def test_generation_panel_creates_and_saves_timeline(
     panel.color_gamma.setValue(1.1)
     panel.blur_sigma.setValue(2.5)
     panel.grain_strength.setValue(24)
+    panel.audio_reactive_motion.setChecked(True)
+    panel.audio_reactive_color.setChecked(True)
+    panel.audio_reactive_strength.setValue(1.4)
+    panel.audio_reactive_sensitivity.setValue(1.5)
+    panel.audio_reactive_sync_mode.setCurrentIndex(1)
+    panel.audio_reactive_brightness.setValue(0.12)
+    panel.audio_reactive_saturation.setValue(0.45)
     panel.output_path.setText(str(output_path))
 
     panel.generate()
@@ -220,6 +227,13 @@ def test_generation_panel_creates_and_saves_timeline(
     assert generated.color_gamma == pytest.approx(1.1)
     assert generated.blur_sigma == pytest.approx(2.5)
     assert generated.grain_strength == pytest.approx(24)
+    assert generated.audio_reactive_motion is True
+    assert generated.audio_reactive_color is True
+    assert generated.audio_reactive_strength == pytest.approx(1.4)
+    assert generated.audio_reactive_sensitivity == pytest.approx(1.5)
+    assert generated.audio_reactive_sync_mode == "combined"
+    assert generated.audio_reactive_brightness == pytest.approx(0.12)
+    assert generated.audio_reactive_saturation == pytest.approx(0.45)
     assert generated.audio_tracks == []
     assert generated.lyrics is not None
     assert generated.lyrics.lines[0].text == "A simple lyric line"
