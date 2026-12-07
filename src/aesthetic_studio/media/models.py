@@ -10,6 +10,7 @@ from typing import Any
 
 
 VISUAL_DESCRIPTOR_VERSION = 1
+DEFAULT_ASSET_CATEGORY = "Uncategorized"
 
 
 class MediaKind(StrEnum):
@@ -44,6 +45,7 @@ class MediaAsset:
     image_mode: str | None = None
     has_audio: bool = False
     tags: list[str] = field(default_factory=list)
+    category: str = DEFAULT_ASSET_CATEGORY
     enabled: bool = True
     selection_weight: float = 1.0
     visual_analysis_version: int | None = None
@@ -52,7 +54,10 @@ class MediaAsset:
     visual_color_distribution: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        """Validate the relative probability weight used during generation."""
+        """Validate the asset category and relative generation selection weight."""
+        if not isinstance(self.category, str) or not self.category.strip():
+            raise ValueError("category must be a non-empty string.")
+        self.category = self.category.strip()
         weight = self.selection_weight
         if (
             isinstance(weight, bool)
@@ -85,5 +90,6 @@ class MediaAsset:
         """Restore an asset from its JSON-compatible representation."""
         values = dict(data)
         values.setdefault("selection_weight", 1.0)
+        values.setdefault("category", DEFAULT_ASSET_CATEGORY)
         values["kind"] = MediaKind(values["kind"])
         return cls(**values)
