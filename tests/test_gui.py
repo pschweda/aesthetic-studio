@@ -811,6 +811,8 @@ def test_render_panel_combines_motion_and_color_effects_from_one_audio_analysis(
     panel.audio_reactive.setChecked(True)
     panel.color_reactive.setChecked(True)
     panel.motion_strength.setValue(50)
+    panel.color_brightness.setValue(12)
+    panel.color_saturation.setValue(45)
     completed = QSignalSpy(panel.render_completed)
     failed = QSignalSpy(panel.render_failed)
 
