@@ -277,8 +277,10 @@ class GenerationSettingsPanel(QWidget):
 
         self.visual_fade_in = self._double_spin(0, 0, 60, 0.1)
         self.visual_fade_out = self._double_spin(0, 0, 60, 0.1)
+        self.transition_duration = self._double_spin(0, 0, 2, 0.1)
         form.addRow("Visual fade-in (s)", self.visual_fade_in)
         form.addRow("Visual fade-out (s)", self.visual_fade_out)
+        form.addRow("Crossfade duration (s)", self.transition_duration)
 
         self.project_name = QLineEdit("Generated sequence", self)
         form.addRow("Project name", self.project_name)
@@ -362,6 +364,7 @@ class GenerationSettingsPanel(QWidget):
             seed=self.seed.value(),
             fit_mode=self.fit_mode.currentText(),
             image_motion=self.motion.currentText(),
+            transition_duration_seconds=self.transition_duration.value(),
             sync_interval_seconds=self.sync_interval.value(),
             sync_tolerance_seconds=self.sync_tolerance.value(),
             sync_min_gap_seconds=self.sync_min_gap.value(),
@@ -440,6 +443,7 @@ class GenerationSettingsPanel(QWidget):
             (self.audio_fade_out, profile.audio_fade_out_seconds),
             (self.visual_fade_in, profile.visual_fade_in_seconds),
             (self.visual_fade_out, profile.visual_fade_out_seconds),
+            (self.transition_duration, settings.transition_duration_seconds),
         )
         for control, value in controls:
             control.setValue(value)
@@ -908,6 +912,7 @@ class GenerationSettingsPanel(QWidget):
                 seed=self.seed.value(),
                 fit_mode=self.fit_mode.currentText(),
                 image_motion=self.motion.currentText(),
+                transition_duration_seconds=self.transition_duration.value(),
                 sync_interval_seconds=self.sync_interval.value(),
                 sync_tolerance_seconds=self.sync_tolerance.value(),
                 sync_min_gap_seconds=self.sync_min_gap.value(),
