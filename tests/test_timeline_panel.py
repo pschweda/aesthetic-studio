@@ -248,3 +248,55 @@ def test_timeline_panel_disables_start_edit_at_locked_boundary(
     assert panel.apply_start_button.isEnabled() is False
 
     panel.close()
+
+
+
+def test_timeline_panel_applies_drag_order_and_preserves_clip_data(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+    from PySide6.QtWidgets import QAbstractItemView
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    assert panel.table.dragDropMode() == QAbstractItemView.DragDropMode.InternalMove
+    panel._apply_drag_order(["second", "first", "third"], "second")
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert [item.item_id for item in updated.items] == ["second", "first", "third"]
+    assert [item.start_seconds for item in updated.items] == [0, 3, 5]
+    assert updated.items[0].source_in_seconds == 1
+    assert updated.items[0].source_path == timeline.items[1].source_path
+    assert updated.audio_tracks == timeline.audio_tracks
+    assert panel.table.currentRow() == 0
+
+    panel.close()
+
+
+def test_timeline_panel_rejects_drag_order_across_locked_clip(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtTest import QSignalSpy
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    timeline = _timeline(tmp_path)
+    timeline.items[1].locked = True
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    panel._apply_drag_order(["third", "second", "first"], "third")
+
+    assert changed.count() == 0
+    assert [item.item_id for item in panel.timeline.items] == ["first", "second", "third"]
+    assert [panel.table.item(row, 0).text() for row in range(3)] == ["1", "2", "3"]
+    assert "locked" in panel.status.text().lower()
+
+    panel.close()
