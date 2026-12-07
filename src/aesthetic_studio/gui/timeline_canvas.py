@@ -43,6 +43,7 @@ class TimelineCanvas(QWidget):
         self.timeline: Timeline | None = None
         self.waveform_data: WaveformData | None = None
         self.selected_item_id: str | None = None
+        self.selected_text_overlay_id: str | None = None
         self._timeline_duration = 1.0
         self._scale = float(self.PIXELS_PER_SECOND)
         self._zoom = 1.0
@@ -68,6 +69,11 @@ class TimelineCanvas(QWidget):
 
     def set_selected_item(self, item_id: str | None) -> None:
         self.selected_item_id = item_id
+        self.update()
+
+    def set_selected_text_overlay(self, overlay_id: str | None) -> None:
+        """Highlight one text or lyric overlay on the timeline."""
+        self.selected_text_overlay_id = overlay_id
         self.update()
 
     @property
@@ -329,7 +335,10 @@ class TimelineCanvas(QWidget):
                 continue
             block_width = max(3, right - left)
             fill = QColor("#8b6bb1")
-            painter.setPen(QPen(fill.darker(130), 1))
+            if overlay.overlay_id == self.selected_text_overlay_id:
+                painter.setPen(QPen(self.palette().highlight().color(), 3))
+            else:
+                painter.setPen(QPen(fill.darker(130), 1))
             painter.setBrush(fill)
             painter.drawRoundedRect(
                 left, self.TEXT_TOP + 3, block_width, self.TEXT_HEIGHT - 6, 3, 3
