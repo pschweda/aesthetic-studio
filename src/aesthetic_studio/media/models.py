@@ -43,6 +43,10 @@ class MediaAsset:
     tags: list[str] = field(default_factory=list)
     enabled: bool = True
     selection_weight: float = 1.0
+    visual_analysis_version: int | None = None
+    visual_brightness: float | None = None
+    visual_dominant_colors: list[str] = field(default_factory=list)
+    visual_color_distribution: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         """Validate the relative probability weight used during generation."""

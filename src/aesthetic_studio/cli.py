@@ -29,6 +29,11 @@ from aesthetic_studio.media.models import MediaKind
 from aesthetic_studio.media.scanner import scan_media
 from aesthetic_studio.media.thumbnails import ThumbnailError, create_thumbnail
 from aesthetic_studio.media.validation import validate_assets
+from aesthetic_studio.media.visual_analysis import (
+    VISUAL_ANALYSIS_VERSION,
+    VisualAnalysisError,
+    analyze_visual_asset,
+)
 from aesthetic_studio.project.models import (
     Timeline,
     TimelineFileError,
@@ -60,6 +65,18 @@ def _build_parser() -> argparse.ArgumentParser:
     thumbnail_parser.add_argument("--size", default="320x320")
     thumbnail_parser.add_argument("--force", action="store_true")
     thumbnail_parser.add_argument("--json", action="store_true")
+
+    visual_parser = commands.add_parser(
+        "analyze-visuals", help="Analyze brightness and color descriptors for visual assets."
+    )
+    visual_parser.add_argument("--library", default=".local/media-library.json")
+    visual_parser.add_argument(
+        "--ffmpeg", help="Explicit FFmpeg executable path for video sampling."
+    )
+    visual_parser.add_argument(
+        "--force", action="store_true", help="Re-analyze assets with current descriptors."
+    )
+    visual_parser.add_argument("--json", action="store_true")
 
     validate_parser = commands.add_parser(
         "validate", help="Check library records against source files."
@@ -341,6 +358,73 @@ def _run_thumbnails(args: argparse.Namespace) -> int:
             f"{len(generated)} thumbnail(s) available, {len(errors)} error(s)."
         )
         print(f"Thumbnail directory: {args.output_dir}")
+        for error in errors:
+            print(f"ERROR: {error['path']}: {error['message']}")
+    return 1 if errors else 0
+
+
+
+def _run_analyze_visuals(args: argparse.Namespace) -> int:
+    """Analyze and persist lightweight visual descriptors for the media library."""
+    try:
+        library = _load_library(args.library)
+    except MediaLibraryError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    analyzed: list[dict[str, object]] = []
+    skipped: list[dict[str, str]] = []
+    errors: list[dict[str, str]] = []
+    for asset in library.assets.values():
+        if asset.kind not in (MediaKind.IMAGE, MediaKind.VIDEO):
+            skipped.append({"asset_id": asset.asset_id, "path": asset.path, "reason": "not_visual"})
+            continue
+        if not args.force and asset.visual_analysis_version == VISUAL_ANALYSIS_VERSION:
+            skipped.append(
+                {"asset_id": asset.asset_id, "path": asset.path, "reason": "already_analyzed"}
+            )
+            continue
+        try:
+            descriptor = analyze_visual_asset(asset, ffmpeg_path=args.ffmpeg)
+        except (VisualAnalysisError, OSError, ValueError) as exc:
+            errors.append({"asset_id": asset.asset_id, "path": asset.path, "message": str(exc)})
+            continue
+        asset.visual_analysis_version = VISUAL_ANALYSIS_VERSION
+        asset.visual_brightness = descriptor.brightness
+        asset.visual_dominant_colors = list(descriptor.dominant_colors)
+        asset.visual_color_distribution = list(descriptor.color_distribution)
+        analyzed.append({
+            "asset_id": asset.asset_id,
+            "path": asset.path,
+            "brightness": descriptor.brightness,
+            "dominant_colors": list(descriptor.dominant_colors),
+            "color_distribution": list(descriptor.color_distribution),
+        })
+
+    try:
+        library.save(args.library)
+    except MediaLibraryError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+    payload = {
+        "summary": {
+            "analyzed_count": len(analyzed),
+            "skipped_count": len(skipped),
+            "error_count": len(errors),
+            "analysis_version": VISUAL_ANALYSIS_VERSION,
+        },
+        "analyzed": analyzed,
+        "skipped": skipped,
+        "errors": errors,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(
+            f"Analyzed {len(analyzed)} visual asset(s); "
+            f"skipped {len(skipped)}, errors {len(errors)}."
+        )
         for error in errors:
             print(f"ERROR: {error['path']}: {error['message']}")
     return 1 if errors else 0
@@ -921,6 +1005,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_scan(args)
     if args.command == "thumbnails":
         return _run_thumbnails(args)
+    if args.command == "analyze-visuals":
+        return _run_analyze_visuals(args)
     if args.command == "validate":
         return _run_validate(args)
     if args.command == "generate":

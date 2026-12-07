@@ -45,7 +45,7 @@ The original MVP and most of the core creative workflow are implemented. The rem
 - Set relative generation-selection weights per asset or apply one weight to multiple selected assets in the desktop browser; weights persist across rescans and influence seeded generation.
 - Manage collections in the desktop browser: create, rename, delete, assign multiple selected assets and filter by collection.
 
-Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and multiple tags simultaneously. Tag matching supports AND (all selected tags) and OR (any selected tag), and the collection filter intersects with the tag result. Visual metadata analysis and preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
+Current limitations: collection filtering in the browser is limited to one collection at a time. Generation can be restricted by one collection and multiple tags simultaneously. Tag matching supports AND (all selected tags) and OR (any selected tag), and the collection filter intersects with the tag result. Visual metadata analysis is available through the `analyze-visuals` CLI command: average luminance, five dominant colors and a normalized eight-hue-plus-neutral distribution are stored on each asset. The analysis samples a representative midpoint frame for video and is versioned/cached. Preview proxies are not yet part of the complete library workflow. Validation is intentionally lightweight and does not fully decode every source file.
 
 ### Sequence generation and refinement
 - Generate deterministic mixed-media timelines from enabled library assets, optionally restricted by a selected collection and multiple tags using AND/OR matching.
@@ -112,7 +112,7 @@ The following order is a proposed development sequence. Individual items should 
 - Keep organization metadata persistent and non-destructive.
 
 ### Priority 3 - Make generation more intentional
-- Explore lightweight visual descriptors such as brightness, dominant color and color distribution.
+- Explore lightweight visual descriptors such as brightness, dominant color and color distribution. (Initial deterministic, versioned analysis and library persistence implemented; sequence-aware use remains.)
 - Use those descriptors to support more coherent sequencing and avoid abrupt visual changes.
 - Make any automated visual scoring explainable and optional; retain deterministic generation through explicit seeds.
 
