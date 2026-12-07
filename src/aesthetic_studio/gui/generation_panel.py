@@ -41,6 +41,7 @@ from aesthetic_studio.generation import (
     generate_sequence,
 )
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
+from aesthetic_studio.media.models import MediaAsset
 from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
 from aesthetic_studio.text import LyricDocument, LyricImportError, import_lyrics
 
@@ -80,6 +81,7 @@ class GenerationSettingsPanel(QWidget):
         self.library_path = Path(library_path)
         self._analysis_thread: AudioAnalysisThread | None = None
         self._build_layout()
+        self._refresh_source_filters()
 
     def _build_layout(self) -> None:
         root = QVBoxLayout(self)
@@ -103,6 +105,16 @@ class GenerationSettingsPanel(QWidget):
         self.duration = self._double_spin(0, 0, 86400, 1)
         self.duration.setSpecialValueText("Use full music duration")
         form.addRow("Target duration (s)", self.duration)
+
+        self.source_collection = QComboBox(self)
+        self.source_collection.setObjectName("generationSourceCollection")
+        self.source_collection.addItem("All collections", "all")
+        form.addRow("Source collection", self.source_collection)
+
+        self.source_tag = QComboBox(self)
+        self.source_tag.setObjectName("generationSourceTag")
+        self.source_tag.addItem("All tags", "all")
+        form.addRow("Source tag", self.source_tag)
 
         self.sync_to_audio = QCheckBox("Align visual cuts to selected audio events", self)
         self.sync_to_audio.setObjectName("syncToAudio")
@@ -227,6 +239,72 @@ class GenerationSettingsPanel(QWidget):
         )
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
+
+    def _refresh_source_filters(self, library: MediaLibrary | None = None) -> None:
+        """Populate collection and tag selectors from the current media library."""
+        if library is None:
+            try:
+                library = MediaLibrary.load(self.library_path)
+            except MediaLibraryError:
+                library = MediaLibrary()
+
+        selected_collection = self.source_collection.currentData()
+        selected_tag = self.source_tag.currentData()
+        self.source_collection.blockSignals(True)
+        self.source_tag.blockSignals(True)
+        self.source_collection.clear()
+        self.source_collection.addItem("All collections", "all")
+        for collection in sorted(
+            library.collections.values(), key=lambda item: item.name.casefold()
+        ):
+            self.source_collection.addItem(collection.name, collection.collection_id)
+        collection_index = self.source_collection.findData(selected_collection)
+        self.source_collection.setCurrentIndex(
+            collection_index if collection_index >= 0 else 0
+        )
+
+        tags: dict[str, str] = {}
+        for asset in library.assets.values():
+            for tag in asset.tags:
+                normalized = tag.strip()
+                if normalized:
+                    tags.setdefault(normalized.casefold(), normalized)
+        self.source_tag.clear()
+        self.source_tag.addItem("All tags", "all")
+        for key, label in sorted(tags.items(), key=lambda item: item[1].casefold()):
+            self.source_tag.addItem(label, key)
+        tag_index = self.source_tag.findData(selected_tag)
+        self.source_tag.setCurrentIndex(tag_index if tag_index >= 0 else 0)
+        self.source_collection.blockSignals(False)
+        self.source_tag.blockSignals(False)
+
+    def _select_source_assets(self, library: MediaLibrary) -> list[MediaAsset]:
+        """Apply the selected collection and tag as intersecting source filters."""
+        collection_id = self.source_collection.currentData()
+        tag = self.source_tag.currentData()
+        collection_asset_ids = None
+        if collection_id != "all":
+            collection = library.collections.get(collection_id)
+            collection_asset_ids = set(collection.asset_ids) if collection else set()
+
+        selected_assets = [
+            asset
+            for asset in library.assets.values()
+            if (
+                collection_asset_ids is None
+                or asset.asset_id in collection_asset_ids
+            )
+            and (
+                tag == "all"
+                or any(item.strip().casefold() == tag for item in asset.tags)
+            )
+        ]
+        if not selected_assets:
+            raise SequenceGenerationError(
+                "The selected collection and tag combination contains no media assets. "
+                "Choose different filters or return both selectors to All."
+            )
+        return selected_assets
 
     def _set_sync_controls_enabled(self, enabled: bool) -> None:
         """Enable synchronization parameters only when audio sync is selected."""
@@ -493,6 +571,8 @@ class GenerationSettingsPanel(QWidget):
         """Generate, persist and publish the timeline after optional analysis."""
         try:
             library = MediaLibrary.load(self.library_path)
+            self._refresh_source_filters(library)
+            source_assets = self._select_source_assets(library)
             settings = SequenceSettings(
                 video_min_seconds=self.video_min.value(),
                 video_max_seconds=self.video_max.value(),
@@ -511,7 +591,7 @@ class GenerationSettingsPanel(QWidget):
                 project_name=self.project_name.text().strip(),
             )
             timeline = generate_sequence(
-                library.assets.values(), target_duration, settings,
+                source_assets, target_duration, settings,
                 audio_analysis=audio_analysis,
             )
             timeline.lyrics = lyric_document
