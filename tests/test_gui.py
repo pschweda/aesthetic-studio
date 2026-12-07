@@ -1500,7 +1500,18 @@ def test_timeline_text_overlay_hover_shows_full_content_and_timing(application) 
     )
     canvas = TimelineCanvas()
     canvas.set_timeline(
-        Timeline(name="Overlay hover", duration_seconds=4, text_overlays=[overlay])
+        Timeline(
+            name="Overlay hover",
+            items=[
+                TimelineItem(
+                    source_path="background.png",
+                    kind=TimelineItemKind.IMAGE,
+                    start_seconds=0,
+                    duration_seconds=4,
+                )
+            ],
+            text_overlays=[overlay],
+        )
     )
     canvas.show()
     application.processEvents()
