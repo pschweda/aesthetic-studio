@@ -98,7 +98,7 @@ Automatic word alignment is a timing aid, not transcription or verification of l
 - Create, open and save projects.
 - Browse the media library and configure generation.
 - Render and play previews inside the application.
-- Inspect visual clips, text/lyric overlays and soundtrack waveform on aligned timeline tracks.
+- Inspect visual clips, automatically stacked overlapping text/lyric overlays and soundtrack waveform on aligned timeline tracks.
 - Zoom, fit, seek and follow the playback playhead.
 - Reorder clips and adjust timing through supported table and graphical interactions.
 - Respect clip locks during editing.
@@ -116,7 +116,8 @@ The following order is a proposed development sequence. Individual items should 
 - Keep selection synchronized in both directions between timeline overlays and their editing surfaces where the underlying models permit it.
 - Improve navigation between lyric words, generated overlays and their timeline positions.
 - Review edge cases in clip dragging, duration changes, ripple behavior and locked boundaries.
-- Improve timeline readability when projects contain many short clips or word-level overlays.
+- Improve visual clip readability when projects contain many short clips.
+- Continue refining timeline readability and interaction for dense word-level overlays.
 
 ### Priority 2 - Improve media organization
 
