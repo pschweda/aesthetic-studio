@@ -201,6 +201,30 @@ class TimelineCanvas(QWidget):
         return "\n".join(details)
 
 
+    def _drag_preview_values(self) -> tuple[str, float] | None:
+        """Return the exact start or duration value that a resize will apply."""
+        if self._drag_mode not in {"resize-left", "resize-right"}:
+            return None
+        delta_seconds = (
+            self._drag_current_x - self._drag_start_x
+        ) / max(self._scale, 0.001)
+        if self._drag_mode == "resize-left":
+            return "Start", max(0.0, self._drag_original_start + delta_seconds)
+        return "Duration", max(0.01, self._drag_original_duration + delta_seconds)
+
+    def _drag_preview_geometry(self, geometry: tuple[int, int, int, int]):
+        """Preview the same geometry change that the corresponding edit applies."""
+        if self._drag_mode not in {"resize-left", "resize-right"}:
+            return geometry
+        x, y, width, height = geometry
+        delta = round(self._drag_current_x - self._drag_start_x)
+        if self._drag_mode == "resize-left":
+            # A left-edge edit moves the selected clip boundary and ripples the
+            # sequence; the selected clip itself retains its duration.
+            return x + delta, y, width, height
+        return x, y, max(1, width + delta), height
+
+
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -278,20 +302,39 @@ class TimelineCanvas(QWidget):
             geometry = self.clip_geometry(self._drag_item_id)
             if geometry is not None:
                 x, y, width, height = geometry
-                delta = round(self._drag_current_x - self._drag_start_x)
                 if self._drag_mode == "move":
-                    x += delta
-                elif self._drag_mode == "resize-left":
-                    x += delta
-                    width -= delta
+                    x += round(self._drag_current_x - self._drag_start_x)
                 else:
-                    width += delta
+                    x, y, width, height = self._drag_preview_geometry(geometry)
                 if width > 0:
                     painter.setPen(
                         QPen(self.palette().highlight().color(), 2, Qt.PenStyle.DashLine)
                     )
                     painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawRoundedRect(x, y, width, height, 4, 4)
+                preview = self._drag_preview_values()
+                if preview is not None:
+                    label, value = preview
+                    text = f"{label}: {value:.3f} s"
+                    metrics = painter.fontMetrics()
+                    label_width = metrics.horizontalAdvance(text) + 12
+                    label_rect = painter.fontMetrics().boundingRect(text)
+                    label_height = label_rect.height() + 8
+                    label_x = min(
+                        max(4, x),
+                        max(4, self.width() - label_width - 4),
+                    )
+                    label_y = max(4, y - label_height - 4)
+                    painter.fillRect(
+                        label_x, label_y, label_width, label_height,
+                        self.palette().highlight(),
+                    )
+                    painter.setPen(self.palette().highlightedText().color())
+                    painter.drawText(
+                        label_x + 6,
+                        label_y + label_height - 4,
+                        text,
+                    )
 
         self._paint_text_overlays(painter, timeline)
         self._paint_playhead(painter)

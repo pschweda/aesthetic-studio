@@ -645,3 +645,78 @@ def test_compact_timeline_clips_use_numbered_labels_and_full_hover_details(
     assert "Source in-point: 1.000 s" in tooltip
 
     canvas.close()
+
+
+@pytest.mark.parametrize(
+    ("mode", "delta_pixels", "expected_label", "expected_value"),
+    [
+        ("resize-left", 40, "Start", 2.5),
+        ("resize-right", 40, "Duration", 3.5),
+    ],
+)
+def test_timeline_canvas_resize_preview_matches_applied_edit(
+    application,
+    tmp_path: Path,
+    mode: str,
+    delta_pixels: int,
+    expected_label: str,
+    expected_value: float,
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    canvas = TimelineCanvas()
+    timeline = _timeline(tmp_path)
+    canvas.set_timeline(timeline)
+    clip = timeline.items[1]
+    geometry = canvas.clip_geometry(clip.item_id)
+    assert geometry is not None
+
+    canvas._drag_mode = mode
+    canvas._drag_item_id = clip.item_id
+    canvas._drag_start_x = 0
+    canvas._drag_current_x = delta_pixels
+    canvas._drag_original_start = clip.start_seconds
+    canvas._drag_original_duration = clip.duration_seconds
+
+    preview = canvas._drag_preview_values()
+    assert preview is not None
+    assert preview[0] == expected_label
+    assert preview[1] == pytest.approx(expected_value)
+
+    preview_geometry = canvas._drag_preview_geometry(geometry)
+    if mode == "resize-left":
+        assert preview_geometry == (
+            geometry[0] + delta_pixels,
+            geometry[1],
+            geometry[2],
+            geometry[3],
+        )
+    else:
+        assert preview_geometry == (
+            geometry[0],
+            geometry[1],
+            geometry[2] + delta_pixels,
+            geometry[3],
+        )
+
+    canvas.close()
+
+
+def test_timeline_canvas_left_resize_preview_clamps_start_at_zero(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    canvas = TimelineCanvas()
+    timeline = _timeline(tmp_path)
+    canvas.set_timeline(timeline)
+    clip = timeline.items[0]
+
+    canvas._drag_mode = "resize-left"
+    canvas._drag_start_x = 0
+    canvas._drag_current_x = -canvas._scale * 5
+    canvas._drag_original_start = clip.start_seconds
+
+    assert canvas._drag_preview_values() == ("Start", 0.0)
+
+    canvas.close()
