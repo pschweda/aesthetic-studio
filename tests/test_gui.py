@@ -1338,5 +1338,5 @@ def test_graphical_timeline_edits_preserve_locked_clip_boundaries(application) -
     assert [clip.item_id for clip in panel.timeline.items] == [
         items[1].item_id, items[0].item_id, items[2].item_id
     ]
-    assert "locked boundaries" in panel.status.text().lower()
+    assert "fixed boundaries" in panel.status.text().lower()
     panel.close()
