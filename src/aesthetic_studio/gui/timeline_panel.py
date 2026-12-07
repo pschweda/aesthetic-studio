@@ -85,7 +85,8 @@ class TimelineEditorPanel(QWidget):
 
         self.status = QLabel(
             "Duration changes ripple subsequent clips. Reordering moves unlocked clips "
-            "within unlocked neighbors; locked clips are fixed boundaries. Source files are never modified.",
+            "within unlocked neighbors; locked clips are fixed boundaries. "
+            "Source files are never modified.",
             self,
         )
         self.status.setWordWrap(True)
@@ -171,7 +172,11 @@ class TimelineEditorPanel(QWidget):
             self.move_down_button.setEnabled(False)
             return
         index = next(
-            (i for i, item in enumerate(self.timeline.items) if item.item_id == self._selected_item_id),
+            (
+                i
+                for i, item in enumerate(self.timeline.items)
+                if item.item_id == self._selected_item_id
+            ),
             None,
         )
         if index is None:
