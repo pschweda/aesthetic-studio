@@ -280,15 +280,12 @@ def _choose_asset(
             key = asset.category.casefold()
             if key in targets:
                 category_pools.setdefault(key, []).append(asset)
-        if not category_pools:
-            raise SequenceGenerationError(
-                "No eligible assets match the configured category mix for this media type."
-            )
-        categories = list(category_pools)
-        selected_category = rng.choices(
-            categories, weights=[targets[key] for key in categories], k=1
-        )[0]
-        available = category_pools[selected_category]
+        if category_pools:
+            categories = list(category_pools)
+            selected_category = rng.choices(
+                categories, weights=[targets[key] for key in categories], k=1
+            )[0]
+            available = category_pools[selected_category]
     previous_descriptor = (
         _visual_descriptor(previous_asset) if previous_asset is not None else None
     )
@@ -347,6 +344,19 @@ def generate_sequence(
         raise SequenceGenerationError(
             "No enabled, existing image or usable video assets were found."
         )
+    if settings.category_weights:
+        available_categories = {
+            asset.category.casefold() for asset in (*images, *videos)
+        }
+        missing_categories = [
+            category for category, _ in settings.category_weights
+            if category.casefold() not in available_categories
+        ]
+        if missing_categories:
+            raise SequenceGenerationError(
+                "Configured category mix contains categories with no eligible assets: "
+                + ", ".join(missing_categories)
+            )
 
     rng = random.Random(settings.seed)
     items: list[TimelineItem] = []
