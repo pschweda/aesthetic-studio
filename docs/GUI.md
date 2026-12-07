@@ -154,3 +154,13 @@ Lock state is saved with the project and is consumed by selected-range regenerat
 The **Audio sync** tab analyzes a soundtrack in the background or opens an existing audio-analysis JSON document. Review the event table, select an event to edit its timestamp, type, strength, confidence or label, and use **Apply correction** to update it. Corrections retain the event ID and original provenance. **Add manual event** creates an event marked with manual provenance; **Delete selected** removes an event. Save the corrected analysis as a standalone JSON file.
 
 In the **Generate** tab, enable audio synchronization and select that corrected analysis under **Corrected sync analysis**. Generation verifies that the analysis belongs to the selected soundtrack and covers the requested duration, then uses its edited events instead of running analysis again. If no corrected analysis is selected, the existing automatic analysis workflow is unchanged. Imported lyric timestamps are still added from the selected lyric document.
+
+
+## Audio-reactive render settings and reusable profiles
+
+The Generate tab's generation profiles include audio-reactive motion and color options:
+enable flags, response strength, sensitivity, analysis source (energy, combined energy/events, or events only), and maximum brightness/saturation response. Saving a generation profile stores these options alongside the visual treatment controls.
+
+Generated timelines carry the same options into the project. The Render tab restores them when a project is opened and edits them in the project model. These edits mark the project as unsaved; use **File → Save** to retain them. Preview and final export use the same render controls and effect-curve settings, so a preview reflects the current export configuration.
+
+Projects created before these fields existed remain compatible. Audio-reactive effects default to disabled, while response values use the established defaults.
