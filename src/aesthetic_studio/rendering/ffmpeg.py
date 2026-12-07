@@ -527,9 +527,17 @@ def build_ffmpeg_command(
         raise FFmpegRenderError("The output file must use the .mp4 extension.")
 
     arguments = [str(executable), "-hide_banner", "-y"]
-    transition = timeline.transition_duration_seconds
+    transition_durations = [0.0]
+    for index in range(1, len(timeline.items)):
+        transition_durations.append(
+            min(
+                timeline.transition_duration_seconds,
+                timeline.items[index - 1].duration_seconds / 2,
+                timeline.items[index].duration_seconds / 2,
+            )
+        )
     render_durations = [
-        item.duration_seconds + (transition if index > 0 else 0.0)
+        item.duration_seconds + transition_durations[index]
         for index, item in enumerate(timeline.items)
     ]
     for item, render_duration in zip(timeline.items, render_durations, strict=True):
@@ -585,11 +593,12 @@ def build_ffmpeg_command(
         )
         for index, item in enumerate(timeline.items)
     ]
-    if transition > 0 and len(timeline.items) > 1:
+    if timeline.transition_duration_seconds > 0 and len(timeline.items) > 1:
         video_label = "v0"
         elapsed = 0.0
         for index in range(1, len(timeline.items)):
             elapsed += timeline.items[index - 1].duration_seconds
+            transition = transition_durations[index]
             next_label = f"vx{index}"
             offset = elapsed - transition
             filters.append(
