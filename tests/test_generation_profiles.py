@@ -44,13 +44,30 @@ def make_profile(**overrides) -> GenerationProfile:
 
 
 def test_profile_round_trip_preserves_generation_settings() -> None:
-    profile = make_profile()
+    profile = make_profile(
+        settings=SequenceSettings(
+            seed=42,
+            visual_coherence_weight=0.65,
+            color_brightness=0.1,
+            color_contrast=1.2,
+            color_saturation=0.8,
+            color_gamma=1.1,
+            blur_sigma=2.5,
+            grain_strength=24,
+        )
+    )
 
     restored = GenerationProfile.from_dict(profile.to_dict())
 
     assert restored == profile
     assert restored.settings.seed == 42
     assert restored.settings.visual_coherence_weight == pytest.approx(0.65)
+    assert restored.settings.color_brightness == pytest.approx(0.1)
+    assert restored.settings.color_contrast == pytest.approx(1.2)
+    assert restored.settings.color_saturation == pytest.approx(0.8)
+    assert restored.settings.color_gamma == pytest.approx(1.1)
+    assert restored.settings.blur_sigma == pytest.approx(2.5)
+    assert restored.settings.grain_strength == pytest.approx(24)
     assert restored.settings.sync_event_types == (
         SyncEventType.BEAT,
         SyncEventType.LYRIC_PHRASE,
