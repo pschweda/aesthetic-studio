@@ -31,7 +31,7 @@ aesthetic-studio scan "E:\Aesthetic\material"
 aesthetic-studio thumbnails
 ```
 
-PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. The Timeline tab provides a first sequence-review and timing-editing workflow.
+PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. The Timeline tab provides a sequence-review and timing-editing workflow. Select a visual clip and use **Asset sizing** in the inspector to override the generation-wide fit mode for that clip only. The Text tab's editor is vertically scrollable so all text styling and animation controls remain accessible in shorter windows.
 
 
 ## Generation settings
@@ -39,7 +39,7 @@ PySide6 is an optional dependency; installing or using the CLI does not require 
 The **Generate** tab exposes the existing deterministic sequence generator:
 
 - Select an optional soundtrack. The file picker starts in `E:\\Aesthetic\\music`; when a track is selected, its full duration is used unless a target duration is entered.
-- Set the target video share, separate video/image duration ranges, image motion and fit mode.
+- Choose a standard or custom output frame size: landscape 16:9 (1920×1080), portrait 9:16 (1080×1920), square 1:1 (1080×1080), classic 4:3 (1440×1080), classic portrait 3:4 (1080×1440), or custom dimensions. The selected width and height are stored in the generated timeline and generation profile and used for preview and export.\n- Set the target video share, separate video/image duration ranges, image motion and default asset fit mode (`cover`, `contain` or `stretch`).
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
 - Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
 - Configure music volume and audio fades, plus visual fades applied to generated items.
