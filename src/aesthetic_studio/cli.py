@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from statistics import mean, median, pstdev
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from pathlib import Path
+from statistics import mean, median, pstdev
 
 from aesthetic_studio.audio import (
     AudioAnalysisDependencyError,
