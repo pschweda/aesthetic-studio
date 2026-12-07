@@ -12,7 +12,6 @@ from typing import Any
 
 from aesthetic_studio.generation.sequence import SequenceSettings
 
-
 GENERATION_PROFILE_SCHEMA_VERSION = 1
 
 
