@@ -18,10 +18,13 @@ from aesthetic_studio.rendering import render_timeline
 
 FFMPEG = shutil.which("ffmpeg")
 FFPROBE = shutil.which("ffprobe")
-pytestmark = pytest.mark.skipif(
-    FFMPEG is None or FFPROBE is None,
-    reason="FFmpeg and FFprobe are required for the rendering integration test.",
-)
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.skipif(
+        FFMPEG is None or FFPROBE is None,
+        reason="FFmpeg and FFprobe are required for the rendering integration test.",
+    ),
+]
 
 
 def _write_test_audio(path: Path, duration_seconds: float) -> None:
