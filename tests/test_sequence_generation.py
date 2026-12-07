@@ -62,6 +62,42 @@ def test_image_motion_accepts_supported_modes(motion: str) -> None:
     assert SequenceSettings(image_motion=motion).image_motion == motion
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("color_brightness", 1.1),
+        ("color_contrast", -0.1),
+        ("color_saturation", 3.1),
+        ("color_gamma", 0.0),
+        ("blur_sigma", 10.1),
+        ("grain_strength", float("nan")),
+    ],
+)
+def test_sequence_settings_validate_visual_treatment_ranges(field, value) -> None:
+    with pytest.raises(SequenceGenerationError, match=field):
+        SequenceSettings(**{field: value})
+
+
+def test_generation_carries_visual_treatments_into_project_settings(tmp_path: Path) -> None:
+    settings = SequenceSettings(
+        color_brightness=0.1,
+        color_contrast=1.2,
+        color_saturation=0.8,
+        color_gamma=1.1,
+        blur_sigma=2.5,
+        grain_strength=24,
+    )
+
+    timeline = generate_sequence(make_assets(tmp_path), 8, settings)
+
+    assert timeline.color_brightness == pytest.approx(0.1)
+    assert timeline.color_contrast == pytest.approx(1.2)
+    assert timeline.color_saturation == pytest.approx(0.8)
+    assert timeline.color_gamma == pytest.approx(1.1)
+    assert timeline.blur_sigma == pytest.approx(2.5)
+    assert timeline.grain_strength == pytest.approx(24)
+
+
 def test_random_image_motion_is_resolved_per_item_and_reproducible(
     tmp_path: Path,
 ) -> None:
