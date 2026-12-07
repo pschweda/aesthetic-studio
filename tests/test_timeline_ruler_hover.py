@@ -15,17 +15,23 @@ QPoint = qt_core.QPoint
 QTest = qt_test.QTest
 QApplication = qt_widgets.QApplication
 
-from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
-
 
 def _application():
     return QApplication.instance() or QApplication([])
 
 
+def _timeline_types():
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+
+    return Timeline, TimelineItem, TimelineItemKind
+
+
 def test_timeline_ruler_hover_shows_exact_time() -> None:
     """The ruler tooltip reports the pointer's timeline position."""
     application = _application()
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    Timeline, TimelineItem, TimelineItemKind = _timeline_types()
     canvas = TimelineCanvas()
     canvas.set_timeline(
         Timeline(
@@ -57,6 +63,9 @@ def test_timeline_ruler_hover_shows_exact_time() -> None:
 def test_timeline_ruler_hover_time_tracks_zoom_and_clamps_to_duration() -> None:
     """Hover conversion remains accurate at other zoom levels and boundaries."""
     _application()
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    Timeline, TimelineItem, TimelineItemKind = _timeline_types()
     canvas = TimelineCanvas()
     canvas.set_timeline(
         Timeline(
