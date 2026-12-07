@@ -140,7 +140,7 @@ class TimelineEditorPanel(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.timeline_scroll.setVerticalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.timeline_canvas = TimelineCanvas(self.timeline_scroll)
         self.timeline_canvas.clip_selected.connect(self._select_item)
@@ -315,16 +315,28 @@ class TimelineEditorPanel(QWidget):
         viewport_width = self.timeline_scroll.viewport().width()
         if geometry is None or viewport_width <= 0:
             return
-        left, _top, width, _height = geometry
+        left, top, width, height = geometry
         right = left + width
-        scrollbar = self.timeline_scroll.horizontalScrollBar()
-        viewport_left = scrollbar.value()
+        horizontal = self.timeline_scroll.horizontalScrollBar()
+        viewport_left = horizontal.value()
         viewport_right = viewport_left + viewport_width
-        margin = min(48, viewport_width // 4)
-        if left < viewport_left + margin:
-            scrollbar.setValue(round(left - margin))
-        elif right > viewport_right - margin:
-            scrollbar.setValue(round(right - viewport_width + margin))
+        horizontal_margin = min(48, viewport_width // 4)
+        if left < viewport_left + horizontal_margin:
+            horizontal.setValue(round(left - horizontal_margin))
+        elif right > viewport_right - horizontal_margin:
+            horizontal.setValue(round(right - viewport_width + horizontal_margin))
+
+        vertical = self.timeline_scroll.verticalScrollBar()
+        viewport_height = self.timeline_scroll.viewport().height()
+        if viewport_height <= 0:
+            return
+        viewport_top = vertical.value()
+        viewport_bottom = viewport_top + viewport_height
+        vertical_margin = min(12, viewport_height // 8)
+        if top < viewport_top + vertical_margin:
+            vertical.setValue(round(top - vertical_margin))
+        elif top + height > viewport_bottom - vertical_margin:
+            vertical.setValue(round(top + height - viewport_height + vertical_margin))
 
     def _ensure_playhead_visible(self) -> None:
         """Scroll only when the playhead approaches a horizontal viewport edge."""
