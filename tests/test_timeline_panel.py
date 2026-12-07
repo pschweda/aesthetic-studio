@@ -453,3 +453,79 @@ def test_clicking_generated_lyric_overlay_opens_and_selects_lyrics_editor(
     assert window.lyrics_panel.word_end.text() == "1.400"
 
     window.close()
+
+
+def test_selecting_text_editor_overlay_focuses_timeline_and_preview(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline(tmp_path)
+    timeline.text_overlays = [
+        TextOverlay(
+            text="Second caption",
+            start_seconds=3.5,
+            duration_seconds=1.0,
+            overlay_id="second-caption",
+        )
+    ]
+    window = MainWindow()
+    window.project = timeline
+    window._refresh_project_summary()
+
+    assert window.text_panel.select_overlay("second-caption") is True
+    assert window.timeline_panel.timeline_canvas.selected_text_overlay_id == "second-caption"
+    assert window.timeline_panel.timeline_canvas.playhead_seconds == 3.5
+
+    window.close()
+
+
+def test_selecting_lyric_word_focuses_its_generated_timeline_overlay(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord
+
+    timeline = _timeline(tmp_path)
+    timeline.lyrics = LyricDocument(
+        lines=[
+            LyricLine(
+                text="Hello world",
+                words=[
+                    LyricWord(
+                        text="Hello",
+                        start_seconds=1.0,
+                        end_seconds=1.4,
+                        word_id="hello-word",
+                    ),
+                    LyricWord(
+                        text="world",
+                        start_seconds=6.25,
+                        end_seconds=6.8,
+                        word_id="world-word",
+                    ),
+                ],
+            )
+        ]
+    )
+    timeline.text_overlays = [
+        TextOverlay(
+            text="world",
+            start_seconds=6.25,
+            duration_seconds=0.55,
+            overlay_id="lyric-word-world-word",
+        )
+    ]
+    window = MainWindow()
+    window.project = timeline
+    window._refresh_project_summary()
+
+    assert window.lyrics_panel.select_word("world-word") is True
+    assert window.timeline_panel.timeline_canvas.selected_text_overlay_id == (
+        "lyric-word-world-word"
+    )
+    assert window.timeline_panel.timeline_canvas.playhead_seconds == 6.25
+
+    window.close()
