@@ -152,6 +152,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "--visual-fade-out", type=float, default=0.0,
         help="Fade each visual item out to black, in seconds.",
     )
+    generate_parser.add_argument(
+        "--transition-duration", type=float, default=0.0,
+        help="Crossfade adjacent visual items over this many seconds; zero keeps hard cuts.",
+    )
     generate_parser.add_argument("--library", default=".local/media-library.json")
     generate_parser.add_argument(
         "--collection", help="Restrict sources to a collection name or ID."
@@ -822,6 +826,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             frame_rate=args.frame_rate,
             fit_mode=args.fit_mode,
             image_motion=args.image_motion,
+            transition_duration_seconds=args.transition_duration,
             sync_interval_seconds=args.sync_interval,
             sync_tolerance_seconds=args.sync_tolerance,
             sync_min_gap_seconds=args.sync_min_gap,
@@ -874,6 +879,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "visual_fade_in_seconds": args.visual_fade_in,
         "visual_fade_out_seconds": args.visual_fade_out,
         "image_motion": args.image_motion,
+        "transition_duration_seconds": timeline.transition_duration_seconds,
         "max_asset_reuses": settings.max_asset_reuses,
         "visual_coherence_weight": settings.visual_coherence_weight,
         "source_collection": args.collection,
