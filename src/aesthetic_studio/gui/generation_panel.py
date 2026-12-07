@@ -46,6 +46,7 @@ from aesthetic_studio.generation import (
     SequenceSettings,
     generate_sequence,
 )
+from aesthetic_studio.generation.source_filter import filter_source_assets
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaAsset
 from aesthetic_studio.project.models import TimelineFileError, TimelineValidationError
@@ -526,30 +527,13 @@ class GenerationSettingsPanel(QWidget):
         self.source_tags.blockSignals(False)
 
     def _select_source_assets(self, library: MediaLibrary) -> list[MediaAsset]:
-        """Apply collection and multi-tag filters as an intersection."""
-        collection_id = self.source_collection.currentData()
-        selected_tags = set(self._selected_source_tags())
-        tag_mode = self.source_tag_mode.currentData() or "all"
-        collection_asset_ids = None
-        if collection_id != "all":
-            collection = library.collections.get(collection_id)
-            collection_asset_ids = set(collection.asset_ids) if collection else set()
-
-        selected_assets = []
-        for asset in library.assets.values():
-            if collection_asset_ids is not None and asset.asset_id not in collection_asset_ids:
-                continue
-            asset_tags = {item.strip().casefold() for item in asset.tags if item.strip()}
-            if selected_tags:
-                matches = (
-                    selected_tags.issubset(asset_tags)
-                    if tag_mode == "all"
-                    else bool(selected_tags.intersection(asset_tags))
-                )
-                if not matches:
-                    continue
-            selected_assets.append(asset)
-
+        """Apply the shared collection and multi-tag source filters."""
+        selected_assets = filter_source_assets(
+            library,
+            collection=self.source_collection.currentData(),
+            tags=self._selected_source_tags(),
+            tag_mode=self.source_tag_mode.currentData() or "all",
+        )
         if not selected_assets:
             raise SequenceGenerationError(
                 "The selected collection and tag combination contains no media assets. "

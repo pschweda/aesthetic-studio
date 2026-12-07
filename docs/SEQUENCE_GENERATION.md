@@ -49,6 +49,15 @@ aesthetic-studio generate --audio "E:\Aesthetic\music\YOUR_TRACK.mp3" --sync-to-
 
 The command reads `.local/media-library.json` and writes `.local/generated-sequence.json` by default. Use `--library` and `--output` to override those paths.
 
+Generation can also be restricted to a named collection and one or more asset tags. The collection can be identified by its name or ID. Repeated `--tag` arguments use AND matching by default; use `--tag-mode any` for OR matching. Collection and tag filters are intersected:
+
+```powershell
+aesthetic-studio generate --audio "E:\\Aesthetic\\music\\YOUR_TRACK.mp3" --collection "Dreamy Nature" --tag nature --tag atmospheric --tag-mode all --seed 42
+```
+
+The desktop generation panel and CLI share the same source-filtering implementation. These filters select the eligible asset pool; they do not automatically classify media or balance category proportions.
+
+
 ## CLI synchronization options
 
 - `--sync-to-audio` enables beat/onset analysis of the same file supplied to `--audio`.
