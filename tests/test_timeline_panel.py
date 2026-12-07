@@ -720,3 +720,54 @@ def test_timeline_canvas_left_resize_preview_clamps_start_at_zero(
     assert canvas._drag_preview_values() == ("Start", 0.0)
 
     canvas.close()
+
+
+@pytest.mark.parametrize(
+    ("locked_index", "target_time", "expected_valid"),
+    [
+        (None, 8.0, True),
+        (1, 1.0, True),
+        (1, 8.0, False),
+    ],
+)
+def test_timeline_canvas_reorder_preview_marks_locked_boundary_crossings(
+    application,
+    tmp_path: Path,
+    locked_index: int | None,
+    target_time: float,
+    expected_valid: bool,
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    canvas = TimelineCanvas()
+    timeline = _timeline(tmp_path)
+    if locked_index is not None:
+        timeline.items[locked_index].locked = True
+    canvas.set_timeline(timeline)
+    canvas._drag_mode = "move"
+    canvas._drag_item_id = "first"
+    canvas._drag_current_x = canvas._time_x(target_time)
+
+    preview = canvas._drag_reorder_preview()
+
+    assert preview is not None
+    assert preview[1] is expected_valid
+    assert 0 <= preview[0] <= len(timeline.items) - 1
+    assert preview[2] >= canvas.LEFT_GUTTER
+
+    canvas.close()
+
+
+def test_timeline_canvas_reorder_preview_is_unavailable_outside_move_drag(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
+
+    canvas = TimelineCanvas()
+    canvas.set_timeline(_timeline(tmp_path))
+    canvas._drag_mode = "resize-right"
+    canvas._drag_item_id = "first"
+
+    assert canvas._drag_reorder_preview() is None
+
+    canvas.close()
