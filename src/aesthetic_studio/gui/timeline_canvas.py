@@ -16,6 +16,9 @@ class TimelineCanvas(QWidget):
     """Paint a shared time ruler, visual clips and soundtrack waveform."""
 
     clip_selected = Signal(str)
+    clips_reorder_requested = Signal(object, str)
+    clip_duration_requested = Signal(str, float)
+    clip_start_requested = Signal(str, float)
 
     LEFT_GUTTER = 92
     RIGHT_GUTTER = 24
@@ -36,6 +39,12 @@ class TimelineCanvas(QWidget):
         self.selected_item_id: str | None = None
         self._timeline_duration = 1.0
         self._scale = 1.0
+        self._drag_mode: str | None = None
+        self._drag_item_id: str | None = None
+        self._drag_start_x = 0.0
+        self._drag_current_x = 0.0
+        self._drag_original_start = 0.0
+        self._drag_original_duration = 0.0
         self.setMinimumHeight(180)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setToolTip("Click a visual clip to select it in the timeline inspector")
@@ -157,6 +166,25 @@ class TimelineCanvas(QWidget):
             painter.setPen(QColor("#ffffff"))
             painter.drawText(x + 5, y + 28, label)
 
+        if self._drag_mode is not None and self._drag_item_id is not None:
+            geometry = self.clip_geometry(self._drag_item_id)
+            if geometry is not None:
+                x, y, width, height = geometry
+                delta = round(self._drag_current_x - self._drag_start_x)
+                if self._drag_mode == "move":
+                    x += delta
+                elif self._drag_mode == "resize-left":
+                    x += delta
+                    width -= delta
+                else:
+                    width += delta
+                if width > 0:
+                    painter.setPen(
+                        QPen(self.palette().highlight().color(), 2, Qt.PenStyle.DashLine)
+                    )
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawRoundedRect(x, y, width, height, 4, 4)
+
         audio_track = timeline.audio_tracks[0] if timeline.audio_tracks else None
         audio_rect_x = self.LEFT_GUTTER
         audio_rect_width = self.width() - self.LEFT_GUTTER - self.RIGHT_GUTTER
@@ -212,19 +240,116 @@ class TimelineCanvas(QWidget):
             half_height = max(1, round(amplitude * (self.AUDIO_HEIGHT / 2 - 5)))
             painter.drawLine(x, center_y - half_height, x, center_y + half_height)
 
+    def _clip_at(self, x: float, y: float):
+        if self.timeline is None:
+            return None
+        if not self.VISUAL_TOP <= y <= self.VISUAL_TOP + self.VISUAL_HEIGHT:
+            return None
+        for clip in self.timeline.items:
+            geometry = self.clip_geometry(clip.item_id)
+            if geometry is None:
+                continue
+            left, top, width, height = geometry
+            if left <= x <= left + width and top <= y <= top + height:
+                return clip, geometry
+        return None
+
     def mousePressEvent(self, event) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self.timeline is None:
             super().mousePressEvent(event)
             return
         x = event.position().x()
         y = event.position().y()
-        if self.VISUAL_TOP <= y <= self.VISUAL_TOP + self.VISUAL_HEIGHT:
-            for clip in self.timeline.items:
-                geometry = self.clip_geometry(clip.item_id)
-                if geometry is None:
-                    continue
-                left, top, width, height = geometry
-                if left <= x <= left + width and top <= y <= top + height:
-                    self.clip_selected.emit(clip.item_id)
-                    return
-        super().mousePressEvent(event)
+        hit = self._clip_at(x, y)
+        if hit is None:
+            super().mousePressEvent(event)
+            return
+        clip, (left, _top, width, _height) = hit
+        self.clip_selected.emit(clip.item_id)
+        if clip.locked:
+            self._drag_mode = None
+            self.setToolTip("This clip is locked. Unlock it before moving or resizing.")
+            event.accept()
+            return
+        edge_tolerance = min(9, max(4, width // 4))
+        if x - left <= edge_tolerance:
+            self._drag_mode = "resize-left"
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        elif left + width - x <= edge_tolerance:
+            self._drag_mode = "resize-right"
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        else:
+            self._drag_mode = "move"
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        self._drag_item_id = clip.item_id
+        self._drag_start_x = x
+        self._drag_current_x = x
+        self._drag_original_start = clip.start_seconds
+        self._drag_original_duration = clip.duration_seconds
+        event.accept()
+
+    def mouseMoveEvent(self, event) -> None:
+        x = event.position().x()
+        if self._drag_mode is not None:
+            self._drag_current_x = x
+            self.update()
+            event.accept()
+            return
+        hit = self._clip_at(x, event.position().y())
+        if hit is not None:
+            clip, (left, _top, width, _height) = hit
+            edge_tolerance = min(9, max(4, width // 4))
+            if clip.locked:
+                self.setCursor(Qt.CursorShape.ForbiddenCursor)
+            elif x - left <= edge_tolerance or left + width - x <= edge_tolerance:
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+            else:
+                self.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if (
+            event.button() != Qt.MouseButton.LeftButton
+            or self._drag_mode is None
+            or self._drag_item_id is None
+            or self.timeline is None
+        ):
+            super().mouseReleaseEvent(event)
+            return
+        mode = self._drag_mode
+        item_id = self._drag_item_id
+        delta_seconds = (event.position().x() - self._drag_start_x) / self._scale
+        self._drag_mode = None
+        self._drag_item_id = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.update()
+        if abs(delta_seconds) < 0.01:
+            event.accept()
+            return
+        if mode == "resize-left":
+            self.clip_start_requested.emit(
+                item_id, max(0.0, self._drag_original_start + delta_seconds)
+            )
+        elif mode == "resize-right":
+            self.clip_duration_requested.emit(
+                item_id, max(0.01, self._drag_original_duration + delta_seconds)
+            )
+        else:
+            target_x = event.position().x()
+            target_index = sum(
+                1
+                for clip in self.timeline.items
+                if clip.item_id != item_id
+                and self._time_x(clip.start_seconds + clip.duration_seconds / 2)
+                < target_x
+            )
+            ordered_ids = [
+                clip.item_id for clip in self.timeline.items if clip.item_id != item_id
+            ]
+            ordered_ids.insert(target_index, item_id)
+            current_ids = [clip.item_id for clip in self.timeline.items]
+            if ordered_ids != current_ids:
+                self.clips_reorder_requested.emit(ordered_ids, item_id)
+        event.accept()
