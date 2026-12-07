@@ -95,6 +95,14 @@ aesthetic-studio benchmark-visual-coherence --duration 180 --library .local/medi
 
 The command generates an in-memory sequence for each weight, keeping the seed, duration, library and other generation settings fixed. Weight 0 is mandatory and serves as the baseline. The report includes each sequence's descriptor coverage and adjacent-distance statistics, plus mean-distance change and percentage improvement relative to weight 0. No project files are written. Use the same options when repeating a sweep; this isolates the effect of the coherence weight, although later selections can diverge because earlier choices change the candidate context. The result is a descriptor-based experiment, not a perceptual-quality judgment. Ensure the library has current visual descriptors first by running `aesthetic-studio analyze-visuals`.
 
+For a more robust comparison, run the same weight sweep across multiple seeds:
+
+```powershell
+aesthetic-studio benchmark-visual-coherence --duration 180 --library .local/media-library.json --weights 0,0.25,0.5,0.75,1 --seeds 42,43,44,45,46 --json
+```
+
+When `--seeds` is supplied, the benchmark runs a complete weight sweep for each seed and reports the average metrics, mean and median improvement, and standard deviation of improvement across seeds. Per-seed results remain available in each weight's `seed_results` array. The existing `--seed` option remains supported for a single-seed run; do not pass both options. Reusing the same seed list makes the experiment reproducible.
+
 Useful controls include `--video-ratio`, `--video-min`, `--video-max`, `--image-min`, `--image-max`, `--no-repeat-window` and `--max-asset-reuses`.
 
 ## Output
