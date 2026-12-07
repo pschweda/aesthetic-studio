@@ -1736,6 +1736,49 @@ def test_timeline_panel_forwards_seek_and_controls_zoom(application) -> None:
 
 
 
+def test_selecting_table_clip_scrolls_it_into_timeline_view(application) -> None:
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.set_timeline(
+        Timeline(
+            name="Reveal selected clip",
+            items=[
+                TimelineItem(
+                    source_path="opening.mp4",
+                    kind=TimelineItemKind.VIDEO,
+                    start_seconds=0,
+                    duration_seconds=20,
+                ),
+                TimelineItem(
+                    source_path="ending.png",
+                    kind=TimelineItemKind.IMAGE,
+                    start_seconds=20,
+                    duration_seconds=3,
+                ),
+            ],
+        )
+    )
+    panel.resize(800, 600)
+    panel.show()
+    application.processEvents()
+
+    scrollbar = panel.timeline_scroll.horizontalScrollBar()
+    assert scrollbar.value() == 0
+    panel.table.selectRow(1)
+    application.processEvents()
+
+    geometry = panel.timeline_canvas.clip_geometry(panel.timeline.items[1].item_id)
+    assert geometry is not None
+    left, _top, width, _height = geometry
+    viewport_width = panel.timeline_scroll.viewport().width()
+    assert scrollbar.value() > 0
+    assert left - scrollbar.value() >= 0
+    assert left + width - scrollbar.value() <= viewport_width
+
+    panel.close()
+
+
 def test_timeline_shift_wheel_scrolls_horizontally(application) -> None:
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
