@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from io import BytesIO
-from pathlib import Path
 import ssl
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from PIL import Image
