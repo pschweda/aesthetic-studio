@@ -19,10 +19,11 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.source_finder.downloader import download_candidate
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
-from aesthetic_studio.source_finder.service import resolve_pinterest_url
+from aesthetic_studio.source_finder.service import resolve_sources
 
 
 class _ResolveWorker(QObject):
+    progress = Signal(int, int, object)
     finished = Signal(object)
 
     def __init__(self, urls: list[str], pinterest_token: str, serpapi_key: str) -> None:
@@ -32,14 +33,12 @@ class _ResolveWorker(QObject):
         self.serpapi_key = serpapi_key
 
     def run(self) -> None:
-        results = [
-            resolve_pinterest_url(
-                url,
-                pinterest_token=self.pinterest_token or None,
-                serpapi_key=self.serpapi_key or None,
-            )
-            for url in self.urls
-        ]
+        results = resolve_sources(
+            self.urls,
+            pinterest_token=self.pinterest_token or None,
+            serpapi_key=self.serpapi_key or None,
+            progress_callback=self.progress.emit,
+        )
         self.finished.emit(results)
 
 
@@ -60,7 +59,7 @@ class SourceFinderWindow(QMainWindow):
         self.links = QTextEdit()
         self.links.setPlaceholderText(
             "Paste one Pinterest Pin URL per line. "
-            "Direct i.pinimg.com media URLs are also accepted."
+            "Direct public image, GIF and video URLs are also accepted."
         )
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
@@ -70,7 +69,7 @@ class SourceFinderWindow(QMainWindow):
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.status = QLabel(
-            "Ready. Credentials are read from the fields or environment variables."
+            "Ready. Paste multiple inputs to research them sequentially in one run."
         )
         self.search_button = QPushButton("Find higher-quality sources")
         self.download_button = QPushButton("Download selected candidate")
@@ -99,11 +98,11 @@ class SourceFinderWindow(QMainWindow):
         urls = [line.strip() for line in self.links.toPlainText().splitlines() if line.strip()]
         if not urls:
             QMessageBox.information(
-                self, "No links", "Paste at least one Pinterest or direct media URL."
+                self, "No inputs", "Paste at least one Pinterest or direct media URL."
             )
             return
         self.search_button.setEnabled(False)
-        self.status.setText(f"Resolving {len(urls)} link(s)…")
+        self.status.setText(f"Starting sequential research for {len(urls)} input(s)…")
         self._thread = QThread(self)
         self._worker = _ResolveWorker(
             urls,
@@ -112,11 +111,21 @@ class SourceFinderWindow(QMainWindow):
         )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
+        self._worker.progress.connect(self._update_progress)
         self._worker.finished.connect(self._show_results)
         self._worker.finished.connect(self._thread.quit)
         self._thread.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.start()
+
+    def _update_progress(
+        self, completed: int, total: int, result: ResolutionResult
+    ) -> None:
+        outcome = "error" if result.errors else f"{len(result.candidates)} candidate(s)"
+        self.status.setText(
+            f"Researching batch: {completed}/{total} completed · "
+            f"{result.input_url} · {outcome}"
+        )
 
     def _show_results(self, results: list[ResolutionResult]) -> None:
         self._results = results
@@ -135,12 +144,13 @@ class SourceFinderWindow(QMainWindow):
                 candidate.page_url or result.source_url or result.input_url,
             ]
             for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                cell.setData(256, (result.input_url, candidate.url))
-                self.table.setItem(row, column, cell)
-        messages = [message for result in results for message in result.errors + result.warnings]
-        summary = f"Found {len(rows)} candidate(s) across {len(results)} link(s)."
-        self.status.setText(f"{summary} {' | '.join(messages[:3])}")
+                self.table.setItem(row, column, QTableWidgetItem(value))
+        failed = sum(bool(result.errors) for result in results)
+        warnings = sum(bool(result.warnings) for result in results)
+        self.status.setText(
+            f"Batch complete: {len(results)} input(s), {len(rows)} candidate(s), "
+            f"{failed} error(s), {warnings} input(s) with warnings."
+        )
         self.search_button.setEnabled(True)
 
     def _download_selected(self) -> None:
