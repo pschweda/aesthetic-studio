@@ -102,6 +102,7 @@ def test_generate_save_regenerate_and_build_render_command(tmp_path: Path) -> No
     )
     assert command.duration_seconds == 8.0
     assert "[aout]" in command.filter_complex
-    assert str(soundtrack_path.resolve()) in command.arguments
+    assert str(soundtrack_path.resolve()) in command.filter_complex
+    assert "-i" not in command.arguments
     assert "-an" not in command.arguments
     assert len([item for item in restored.items if item.locked]) == 1

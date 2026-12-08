@@ -100,7 +100,13 @@ class TimelineEditorPanel(QWidget):
         self._build_layout()
 
     def _build_layout(self) -> None:
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        content = QWidget(self)
+        root = QVBoxLayout(content)
+        outer.addWidget(scroll)
+        scroll.setWidget(content)
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)

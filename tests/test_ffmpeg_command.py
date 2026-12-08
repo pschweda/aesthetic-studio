@@ -72,9 +72,9 @@ def test_builds_video_command_with_source_in_point_and_contain_fit(
 
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
 
-    args = list(command.arguments)
-    input_index = args.index("-i")
-    assert args[input_index - 4 : input_index] == ["-ss", "7.25", "-t", "2"]
+    assert "-i" not in command.arguments
+    assert "seek_point=7.25" in command.filter_complex
+    assert "trim=duration=2" in command.filter_complex
     assert "force_original_aspect_ratio=decrease" in command.filter_complex
     assert "pad=1920:1080" in command.filter_complex
 
@@ -89,7 +89,7 @@ def test_builds_mixed_sequence_in_timeline_order(tmp_path: Path, monkeypatch) ->
 
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
 
-    assert command.filter_complex.index("[0:v]") < command.filter_complex.index("[1:v]")
+    assert command.filter_complex.index("[src0]") < command.filter_complex.index("[src1]")
     assert "concat=n=2:v=1:a=0[vout]" in command.filter_complex
     assert command.duration_seconds == 4
 
@@ -113,7 +113,7 @@ def test_builds_soundtrack_filter_with_volume_and_fades(
 
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
 
-    assert "[1:a]atrim=duration=2" in command.filter_complex
+    assert "[audio]atrim=duration=2" in command.filter_complex
     assert "volume=0.75" in command.filter_complex
     assert "afade=t=in:st=0:d=0.25" in command.filter_complex
     assert "afade=t=out:st=1.5:d=0.5" in command.filter_complex
@@ -563,3 +563,61 @@ def test_audio_reactive_color_amounts_are_configurable_and_validated(
             tmp_path / "invalid-saturation.mp4",
             saturation_amount=1.01,
         )
+
+
+
+def test_video_source_audio_is_not_mapped_when_project_has_a_soundtrack(
+    tmp_path: Path, monkeypatch
+) -> None:
+    video = make_video(tmp_path / "clip-with-music.mp4", source_in=1.0)
+    audio_path = tmp_path / "selected-soundtrack.mp3"
+    audio_path.touch()
+    soundtrack = AudioTrack(
+        source_path=str(audio_path),
+        start_seconds=0,
+        duration_seconds=2,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+    command = build_ffmpeg_command(
+        Timeline(items=[video], audio_tracks=[soundtrack]),
+        tmp_path / "render.mp4",
+    )
+
+    maps = [
+        command.arguments[index + 1]
+        for index, argument in enumerate(command.arguments[:-1])
+        if argument == "-map"
+    ]
+    assert maps == ["[vout]", "[aout]"]
+    assert not any(value.endswith(":a") or value == "0:a" for value in maps)
+    assert "[audio]atrim=duration=2" in command.filter_complex
+
+
+
+def test_source_filter_paths_are_escaped_and_not_process_arguments(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source_path = tmp_path / "folder with spaces" / "still,one.jpg"
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    source = make_image(source_path)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=[source]), tmp_path / "render.mp4"
+    )
+
+    assert "-i" not in command.arguments
+    assert "movie=filename='" in command.filter_complex
+    assert "folder with spaces" in command.filter_complex
+    assert "\\," in command.filter_complex
+    assert ":streams=v" in command.filter_complex
+
+    from aesthetic_studio.rendering.ffmpeg import _escape_filter_path
+
+    assert _escape_filter_path(
+        r"C:\Users\Paul\Footage\clip,one.mp4"
+    ) == r"C\:\\Users\\Paul\\Footage\\clip\,one.mp4"
+
+

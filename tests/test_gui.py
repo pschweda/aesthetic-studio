@@ -55,6 +55,8 @@ def test_main_window_starts_with_an_empty_project(application) -> None:
     assert "Aesthetic Studio" in window.windowTitle()
     assert "Visual items: 0" in window.project_summary.text()
     assert window.media_browser.asset_list.count() == 0
+    assert window.render_panel.variant_count.value() == 1
+    assert window.render_panel.variant_seed_start.value() == 100
 
     window.close()
 
@@ -2272,3 +2274,29 @@ def test_generation_panel_exposes_mutually_exclusive_audio_cut_modes(
     assert panel.sync_to_audio.isChecked()
     assert not panel.beat_aware_durations.isChecked()
     panel.close()
+
+
+
+def test_launcher_panels_expose_vertical_scroll_areas(application) -> None:
+    from PySide6.QtWidgets import QScrollArea
+
+    window = MainWindow()
+    for panel in (
+        window.generation_panel,
+        window.audio_sync_panel,
+        window.timeline_panel,
+        window.text_panel,
+        window.lyrics_panel,
+        window.render_panel,
+    ):
+        assert panel.findChild(QScrollArea) is not None
+    window.close()
+
+
+def test_render_launcher_exposes_seeded_variant_controls(application) -> None:
+    window = MainWindow()
+    panel = window.render_panel
+    assert panel.variant_count.minimum() == 1
+    assert panel.variant_count.maximum() == 100
+    assert panel.variant_seed_start.value() == 100
+    window.close()

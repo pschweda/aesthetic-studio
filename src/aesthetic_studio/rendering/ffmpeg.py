@@ -32,6 +32,20 @@ class FFmpegCommand:
     duration_seconds: float
 
 
+def _escape_filter_path(value: str) -> str:
+    """Escape a filesystem path for a quoted FFmpeg filtergraph option."""
+    replacements = {
+        "\\": "\\\\",
+        "'": "\\'",
+        ":": "\\:",
+        ",": "\\,",
+        "[": "\\[",
+        "]": "\\]",
+        ";": "\\;",
+    }
+    return "".join(replacements.get(character, character) for character in value)
+
+
 def _number(value: float) -> str:
     """Format numeric filter arguments without unnecessary trailing zeroes."""
     return f"{value:.12g}"
@@ -466,12 +480,12 @@ def _visual_filter(
             f"d=1:s={width}x{height}:fps={frame_rate}"
         )
         filters = [
-            f"[{index}:v]{fit},setsar=1,{motion},"
+            f"[src{index}]{fit},setsar=1,{motion},"
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
     else:
         filters = [
-            f"[{index}:v]{fit},setsar=1,fps={frame_rate},"
+            f"[src{index}]{fit},setsar=1,fps={frame_rate},"
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
     if effect_curve is not None:
@@ -586,47 +600,43 @@ def build_ffmpeg_command(
         item.duration_seconds + transition_durations[index]
         for index, item in enumerate(timeline.items)
     ]
-    for item, render_duration in zip(timeline.items, render_durations, strict=True):
-        source = str(Path(item.source_path).expanduser().resolve())
-        if item.kind is TimelineItemKind.IMAGE:
-            arguments.extend(
-                [
-                    "-loop",
-                    "1",
-                    "-framerate",
-                    _number(timeline.frame_rate),
-                    "-t",
-                    _number(render_duration),
-                    "-i",
-                    source,
-                ]
-            )
-        else:
-            arguments.extend(
-                [
-                    "-ss",
-                    _number(item.source_in_seconds),
-                    "-t",
-                    _number(render_duration),
-                    "-i",
-                    source,
-                ]
-            )
 
-    audio_index = len(timeline.items)
-    if soundtrack is not None:
-        arguments.extend(
-            [
-                "-ss",
-                _number(soundtrack.source_in_seconds),
-                "-t",
-                _number(soundtrack.duration_seconds),
-                "-i",
-                str(Path(soundtrack.source_path).expanduser().resolve()),
-            ]
+    # Use FFmpeg's movie/amovie source filters instead of one process-level
+    # -i argument per clip. The filter graph is written to a script at render
+    # time, so neither long Windows paths nor dense timelines can overflow
+    # CreateProcess' command-line length limit.
+    source_filters = []
+    for index, (item, render_duration) in enumerate(
+        zip(timeline.items, render_durations, strict=True)
+    ):
+        source = _escape_filter_path(
+            str(Path(item.source_path).expanduser().resolve())
+        )
+        source_options = f"filename='{source}':streams=v"
+        if item.kind is TimelineItemKind.IMAGE:
+            source_options += ":loop=-1"
+        elif item.source_in_seconds > 0:
+            source_options += f":seek_point={_number(item.source_in_seconds)}"
+        source_filters.append(
+            f"movie={source_options},"
+            f"trim=duration={_number(render_duration)},"
+            f"setpts=PTS-STARTPTS[src{index}]"
         )
 
-    filters = [
+    if soundtrack is not None:
+        audio_source = _escape_filter_path(
+            str(Path(soundtrack.source_path).expanduser().resolve())
+        )
+        audio_seek = (
+            f":seek_point={_number(soundtrack.source_in_seconds)}"
+            if soundtrack.source_in_seconds > 0
+            else ""
+        )
+        source_filters.append(
+            f"amovie=filename='{audio_source}'{audio_seek}[audio]"
+        )
+
+    filters = source_filters + [
         _visual_filter(
             item,
             index,
@@ -718,7 +728,7 @@ def build_ffmpeg_command(
 
     if soundtrack is not None:
         audio_filters = [
-            f"[{audio_index}:a]atrim=duration={_number(soundtrack.duration_seconds)}",
+            f"[audio]atrim=duration={_number(soundtrack.duration_seconds)}",
             "asetpts=PTS-STARTPTS",
             f"volume={_number(soundtrack.volume)}",
         ]

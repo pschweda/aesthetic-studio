@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -35,11 +36,14 @@ from aesthetic_studio.audio import (
 )
 from aesthetic_studio.generation import (
     ImageMotionCurve,
+    SequenceSettings,
     VisualEffectCurve,
+    generate_visual_variants,
     map_emphasis_to_image_motion,
     map_emphasis_to_visual_effects,
     plan_visual_emphasis,
 )
+from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.project.models import Timeline, TimelineItemKind
 from aesthetic_studio.rendering import (
     FFmpegRenderCancelled,
@@ -204,6 +208,9 @@ class RenderThread(QThread):
         motion_strength: float = 1.0,
         motion_sensitivity: float = 1.0,
         motion_sync_mode: str = "energy",
+        variant_count: int = 1,
+        seed_start: int = 0,
+        library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -218,6 +225,10 @@ class RenderThread(QThread):
         self.motion_strength = motion_strength
         self.motion_sensitivity = motion_sensitivity
         self.motion_sync_mode = motion_sync_mode
+        self.variant_count = variant_count
+        self.seed_start = seed_start
+        self.library_path = Path(library_path)
+        self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
         self.effect_curve_count = 0
         self._cancel_event = threading.Event()
@@ -228,59 +239,93 @@ class RenderThread(QThread):
 
     def run(self) -> None:
         try:
-            motion_curves = None
-            effect_curves = None
-            emphasis = None
+            if self.variant_count < 1:
+                raise ValueError("Variant count must be at least one.")
             if self._cancel_event.is_set():
                 raise FFmpegRenderCancelled("Render was cancelled.")
+
+            if self.variant_count == 1:
+                variants = ((None, self.timeline),)
+            else:
+                self.status_changed.emit("Preparing seeded visual variants…")
+                library = MediaLibrary.load(self.library_path)
+                seeds = tuple(range(self.seed_start, self.seed_start + self.variant_count))
+                generated = generate_visual_variants(
+                    self.timeline,
+                    library.assets.values(),
+                    seeds,
+                    SequenceSettings(seed=self.seed_start, no_repeat_window=1),
+                )
+                variants = tuple(zip(seeds, generated, strict=True))
+
+            emphasis = None
             if self.audio_reactive or self.color_reactive:
                 self.status_changed.emit("Analyzing soundtrack for visual effects…")
                 emphasis = _build_audio_emphasis_plan(
                     self.timeline, sync_mode=self.motion_sync_mode
                 )
-            if self.audio_reactive:
-                motion_curves = build_audio_reactive_curves(
-                    self.timeline,
-                    strength=self.motion_strength,
-                    sensitivity=self.motion_sensitivity,
-                    sync_mode=self.motion_sync_mode,
-                    emphasis_plan=emphasis,
+
+            results: list[FFmpegRenderResult] = []
+            base_output = Path(self.output_path)
+            for index, (seed, timeline) in enumerate(variants, start=1):
+                if self._cancel_event.is_set():
+                    raise FFmpegRenderCancelled("Render was cancelled.")
+                output = (
+                    base_output
+                    if seed is None
+                    else base_output.with_name(
+                        f"{base_output.stem}-seed-{seed}{base_output.suffix or '.mp4'}"
+                    )
                 )
-                self.motion_curve_count = len(motion_curves)
-            if self.color_reactive:
-                effect_curves = build_audio_reactive_effect_curves(
-                    self.timeline,
-                    strength=self.motion_strength,
-                    sensitivity=self.motion_sensitivity,
-                    sync_mode=self.motion_sync_mode,
-                    emphasis_plan=emphasis,
+                motion_curves = None
+                effect_curves = None
+                if self.audio_reactive:
+                    motion_curves = build_audio_reactive_curves(
+                        timeline,
+                        strength=self.motion_strength,
+                        sensitivity=self.motion_sensitivity,
+                        sync_mode=self.motion_sync_mode,
+                        emphasis_plan=emphasis,
+                    )
+                    self.motion_curve_count = max(
+                        self.motion_curve_count, len(motion_curves)
+                    )
+                if self.color_reactive:
+                    effect_curves = build_audio_reactive_effect_curves(
+                        timeline,
+                        strength=self.motion_strength,
+                        sensitivity=self.motion_sensitivity,
+                        sync_mode=self.motion_sync_mode,
+                        emphasis_plan=emphasis,
+                    )
+                    self.effect_curve_count = max(
+                        self.effect_curve_count, len(effect_curves)
+                    )
+                self.status_changed.emit(
+                    f"Rendering variant {index}/{len(variants)}"
+                    + (f" (seed {seed})…" if seed is not None else "…")
                 )
-                self.effect_curve_count = len(effect_curves)
-            if self._cancel_event.is_set():
-                raise FFmpegRenderCancelled("Render was cancelled.")
-            self.status_changed.emit("Rendering MP4… This may take a while.")
-            render_options = {
-                "overwrite": self.overwrite,
-                "timeout_seconds": self.timeout_seconds,
-                "cancel_check": self._cancel_event.is_set,
-            }
-            if motion_curves is not None:
-                render_options["image_motion_curves"] = motion_curves
-            if effect_curves is not None:
-                render_options["visual_effect_curves"] = effect_curves
-                render_options["brightness_amount"] = self.brightness_amount
-                render_options["saturation_amount"] = self.saturation_amount
-            result = render_timeline(
-                self.timeline,
-                self.output_path,
-                **render_options,
-            )
+                render_options = {
+                    "overwrite": self.overwrite,
+                    "timeout_seconds": self.timeout_seconds,
+                    "cancel_check": self._cancel_event.is_set,
+                }
+                if motion_curves is not None:
+                    render_options["image_motion_curves"] = motion_curves
+                if effect_curves is not None:
+                    render_options["visual_effect_curves"] = effect_curves
+                    render_options["brightness_amount"] = self.brightness_amount
+                    render_options["saturation_amount"] = self.saturation_amount
+                results.append(
+                    render_timeline(timeline, str(output), **render_options)
+                )
+            self.results = tuple(results)
+            self.result = results[0] if results else None
         except FFmpegRenderCancelled:
             self.render_cancelled.emit()
         except Exception as exc:
             self.render_failed.emit(str(exc))
         else:
-            self.result = result
             self.render_succeeded.emit()
 
 
@@ -295,8 +340,13 @@ class RenderSettingsPanel(QWidget):
     preview_position_changed = Signal(float)
     project_settings_changed = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        library_path: str | Path = ".local/media-library.json",
+    ) -> None:
         super().__init__(parent)
+        self.library_path = Path(library_path)
         self.timeline: Timeline | None = None
         self.project_path: Path | None = None
         self._output_customized = False
@@ -308,7 +358,13 @@ class RenderSettingsPanel(QWidget):
         self._build_layout()
 
     def _build_layout(self) -> None:
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        content = QWidget(self)
+        root = QVBoxLayout(content)
+        outer.addWidget(scroll)
+        scroll.setWidget(content)
         form = QFormLayout()
 
         output_row = QHBoxLayout()
@@ -397,6 +453,20 @@ class RenderSettingsPanel(QWidget):
         self.timeout.setSpecialValueText("No time limit")
         self.timeout.setSuffix(" s")
         form.addRow("Render timeout", self.timeout)
+
+        self.variant_count = QSpinBox(self)
+        self.variant_count.setRange(1, 100)
+        self.variant_count.setValue(1)
+        self.variant_count.setToolTip(
+            "Render multiple versions with identical clip timing and text, "
+            "but different seeded visuals."
+        )
+        form.addRow("Visual variants", self.variant_count)
+
+        self.variant_seed_start = QSpinBox(self)
+        self.variant_seed_start.setRange(-2147483648, 2147483647)
+        self.variant_seed_start.setValue(100)
+        form.addRow("First variant seed", self.variant_seed_start)
 
         root.addLayout(form)
         self.project_label = QLabel("No active project", self)
@@ -613,6 +683,9 @@ class RenderSettingsPanel(QWidget):
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
+            variant_count=self.variant_count.value(),
+            seed_start=self.variant_seed_start.value(),
+            library_path=self.library_path,
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_render_succeeded)
@@ -791,11 +864,22 @@ class RenderSettingsPanel(QWidget):
         if thread is not None and thread.effect_curve_count:
             effect_notes.append(f"color effects on {thread.effect_curve_count} visual clip(s)")
         effect_note = f" · audio-reactive {', '.join(effect_notes)}" if effect_notes else ""
-        self.status_label.setText(
-            f"Render complete: {result.output_path}{effect_note}\n"
-            f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
-            f"{size_mib:.1f} MiB · {soundtrack}"
-        )
+        results = thread.results if thread is not None and thread.results else (result,)
+        if len(results) == 1:
+            summary = (
+                f"Render complete: {result.output_path}{effect_note}\n"
+                f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
+                f"{size_mib:.1f} MiB · {soundtrack}"
+            )
+        else:
+            output_lines = "\n".join(item.output_path for item in results)
+            total_mib = sum(item.file_size_bytes for item in results) / (1024 * 1024)
+            summary = (
+                f"Rendered {len(results)} seeded variants{effect_note}\n"
+                f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
+                f"{total_mib:.1f} MiB total · soundtrack preserved\n{output_lines}"
+            )
+        self.status_label.setText(summary)
         self.render_completed.emit(result)
 
     @Slot(str)

@@ -67,7 +67,7 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
             duration_seconds=0.25,
             overlay_id=f"word-{index}",
         )
-        for index in range(12)
+        for index in range(30)
     ]
     panel = TimelineEditorPanel()
     panel.resize(900, 420)
@@ -77,7 +77,7 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
 
     canvas = panel.timeline_canvas
     vertical = panel.timeline_scroll.verticalScrollBar()
-    assert canvas._text_lane_count() == 12
+    assert canvas._text_lane_count() == 30
     assert vertical.maximum() > 0
 
     assert panel.focus_text_overlay("word-0")
@@ -92,13 +92,13 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
     assert first_geometry[1] + first_geometry[3] <= first_viewport_bottom
 
     vertical.setValue(0)
-    last_geometry = canvas.text_overlay_geometry("word-11")
+    last_geometry = canvas.text_overlay_geometry("word-29")
     assert last_geometry is not None
     assert (
         last_geometry[1] + last_geometry[3]
         > panel.timeline_scroll.viewport().height()
     )
-    assert panel.focus_text_overlay("word-11")
+    assert panel.focus_text_overlay("word-29")
     application.processEvents()
 
     viewport_top = vertical.value()
