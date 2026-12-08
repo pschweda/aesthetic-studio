@@ -876,9 +876,7 @@ def test_visual_variants_keep_clip_timing_and_text_unchanged(tmp_path: Path) -> 
     expected = [(i.start_seconds, i.duration_seconds, i.kind) for i in template.items]
     for variant in variants:
         assert [(i.start_seconds, i.duration_seconds, i.kind) for i in variant.items] == expected
-        assert [x.to_dict() for x in variant.text_overlays] == [
-            x.to_dict() for x in template.text_overlays
-        ]
+        assert variant.to_dict()["text_overlays"] == template.to_dict()["text_overlays"]
         for item in variant.items:
             if item.kind is TimelineItemKind.VIDEO:
                 duration = next(a.duration_seconds for a in assets if a.asset_id == item.asset_id)

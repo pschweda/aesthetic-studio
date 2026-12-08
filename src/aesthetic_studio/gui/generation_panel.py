@@ -170,6 +170,11 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Tag matching", self.source_tag_mode)
 
         self.sync_to_audio = QCheckBox("Align visual cuts to selected audio events", self)
+        self.beat_aware_durations = QCheckBox(
+            "Choose variable clip durations near beats within the min/max ranges", self
+        )
+        self.beat_aware_durations.setObjectName("beatAwareDurations")
+        form.addRow("Beat-aware durations", self.beat_aware_durations)
         self.sync_to_audio.setObjectName("syncToAudio")
         self.sync_to_audio.toggled.connect(self._set_sync_controls_enabled)
         form.addRow("Audio synchronization", self.sync_to_audio)
@@ -752,6 +757,7 @@ class GenerationSettingsPanel(QWidget):
         for control in (
             self.sync_event_mode,
             self.lyric_path,
+            self.beat_aware_durations,
             self.sync_interval,
             self.sync_tolerance,
             self.sync_min_gap,
@@ -858,7 +864,7 @@ class GenerationSettingsPanel(QWidget):
         self.generate_button.setEnabled(False)
         try:
             music_path = self.music_path.text().strip()
-            if self.sync_to_audio.isChecked() and not music_path:
+            if (self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked()) and not music_path:
                 raise MusicIntegrationError(
                     "Choose a soundtrack before enabling audio synchronization."
                 )
@@ -920,7 +926,7 @@ class GenerationSettingsPanel(QWidget):
                     "Image minimum duration cannot exceed its maximum."
                 )
 
-            if self.sync_to_audio.isChecked():
+            if self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked():
                 analysis_path = self.analysis_path.text().strip()
                 if analysis_path:
                     audio_analysis = AudioAnalysis.load(Path(analysis_path).expanduser())
@@ -1046,6 +1052,7 @@ class GenerationSettingsPanel(QWidget):
                 sync_interval_seconds=self.sync_interval.value(),
                 sync_tolerance_seconds=self.sync_tolerance.value(),
                 sync_min_gap_seconds=self.sync_min_gap.value(),
+                beat_aware_durations=self.beat_aware_durations.isChecked(),
                 sync_event_types=self._selected_sync_event_types(),
                 project_name=self.project_name.text().strip(),
             )

@@ -514,6 +514,8 @@ def generate_sequence(
                 if float(asset.duration_seconds) >= segment_duration_target
             ]
 
+        if settings.beat_aware_durations:
+            eligible_videos = videos
         if not images:
             if audio_analysis is not None and not eligible_videos:
                 raise SequenceGenerationError(
@@ -531,6 +533,31 @@ def generate_sequence(
             current_ratio = video_elapsed / elapsed if elapsed else settings.video_ratio
             kind = MediaKind.VIDEO if current_ratio < settings.video_ratio else MediaKind.IMAGE
 
+        if settings.beat_aware_durations:
+            if kind is MediaKind.VIDEO and not (
+                settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds
+            ):
+                if images and settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds:
+                    kind = MediaKind.IMAGE
+                else:
+                    raise SequenceGenerationError(
+                        "Beat-aware timing selected a duration outside the configured "
+                        "video and image ranges. Adjust the duration limits."
+                    )
+            elif kind is MediaKind.IMAGE and not (
+                settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds
+            ):
+                if videos and settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds:
+                    kind = MediaKind.VIDEO
+                    eligible_videos = [
+                        asset for asset in videos
+                        if float(asset.duration_seconds) >= segment_duration_target
+                    ]
+                else:
+                    raise SequenceGenerationError(
+                        "Beat-aware timing selected a duration outside the configured "
+                        "image and video ranges. Adjust the duration limits."
+                    )
         if settings.max_asset_reuses is not None:
             preferred_assets = eligible_videos if kind is MediaKind.VIDEO else images
             alternative_assets = images if kind is MediaKind.VIDEO else eligible_videos

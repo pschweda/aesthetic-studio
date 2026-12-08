@@ -146,6 +146,10 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--sync-tolerance", type=float, default=0.15)
     generate_parser.add_argument("--sync-min-gap", type=float, default=0.25)
     generate_parser.add_argument(
+        "--beat-aware-durations", action="store_true",
+        help="Choose variable clip durations near musical events within the image/video duration ranges.",
+    )
+    generate_parser.add_argument(
         "--visual-fade-in", type=float, default=0.0,
         help="Fade each visual item in from black, in seconds.",
     )
@@ -821,9 +825,11 @@ def _run_generate(args: argparse.Namespace) -> int:
             soundtrack = None
 
         audio_analysis = None
-        if args.sync_to_audio:
+        if args.sync_to_audio or args.beat_aware_durations:
             if not args.audio:
-                raise MusicIntegrationError("--sync-to-audio requires --audio.")
+                raise MusicIntegrationError(
+                    "--sync-to-audio and --beat-aware-durations require --audio."
+                )
             audio_analysis = analyze_audio_file(args.audio)
 
         library = _load_library(args.library)
@@ -864,6 +870,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             sync_interval_seconds=args.sync_interval,
             sync_tolerance_seconds=args.sync_tolerance,
             sync_min_gap_seconds=args.sync_min_gap,
+            beat_aware_durations=args.beat_aware_durations,
             project_name=args.name,
         )
         timeline = generate_sequence(
@@ -928,6 +935,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "eligible_source_asset_count": len(source_assets),
         "category_weights": dict(settings.category_weights),
         "audio_sync_enabled": audio_analysis is not None,
+        "beat_aware_durations": settings.beat_aware_durations,
         "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
         "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
     }
