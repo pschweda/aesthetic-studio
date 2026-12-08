@@ -1,4 +1,5 @@
 """Folder scanning and durable manifests for local reference-image batches."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
