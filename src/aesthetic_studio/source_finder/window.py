@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal
@@ -35,6 +36,23 @@ from aesthetic_studio.source_finder.folder_queue import (
 from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
 from aesthetic_studio.source_finder.service import resolve_sources
+
+
+def _set_link_cell(table: QTableWidget, row: int, column: int, label: str, url: str) -> None:
+    """Render a URL as a clickable external link in a results table."""
+    if not url.startswith(("https://", "http://")):
+        table.setItem(row, column, QTableWidgetItem(label))
+        return
+    link = QLabel(
+        f'<a href="{html.escape(url, quote=True)}">{html.escape(label or url)}</a>'
+    )
+    link.setTextFormat(Qt.TextFormat.RichText)
+    link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+    link.setOpenExternalLinks(True)
+    link.setToolTip(url)
+    # Keep the URL in the backing item for existing selection/download logic.
+    table.setItem(row, column, QTableWidgetItem(url))
+    table.setCellWidget(row, column, link)
 
 
 class _ResolveWorker(QObject):
@@ -156,7 +174,7 @@ class SourceFinderWindow(QMainWindow):
         self.status = QLabel(
             "Ready. Paste multiple inputs to research them sequentially in one run."
         )
-        self.search_button = QPushButton("Find higher-quality sources")
+        self.search_button = QPushButton("Find exact image sources")
         self.download_button = QPushButton("Download selected candidate")
         self.search_button.clicked.connect(self._start_search)
         self.download_button.clicked.connect(self._download_selected)
@@ -186,7 +204,7 @@ class SourceFinderWindow(QMainWindow):
         self.recursive_checkbox.setChecked(True)
         self.scan_folder_button = QPushButton("Scan folder and prepare queue")
         self.load_queue_button = QPushButton("Load saved queue…")
-        self.research_folder_button = QPushButton("Search pending images with Google Lens")
+        self.research_folder_button = QPushButton("Find exact image matches with Google Lens")
         self.retry_failed_checkbox = QCheckBox("Retry failed images")
         self.folder_status = QLabel(
             "Select a folder to build a local image queue. "
@@ -208,9 +226,11 @@ class SourceFinderWindow(QMainWindow):
         self.folder_results_table.horizontalHeader().setStretchLastSection(True)
         self.folder_note = QLabel(
             "When you start research, each selected image is uploaded to SerpApi and searched "
-            "with Google Lens. Uploads are limited to 500 KB; oversized or unsupported images "
-            "are converted/resized in memory. Original files are never modified. Each Lens "
-            "search uses your SerpApi account and consumes a search credit."
+            "with Google Lens exact-match search. Similar-image results are excluded. Google's "
+            "exact-match classification is not a pixel-level identity guarantee. Uploads are "
+            "limited to 500 KB; oversized or unsupported images are converted/resized in memory. "
+            "Original files are never modified. Each Lens search uses your SerpApi account and "
+            "consumes a search credit."
         )
         self.folder_note.setWordWrap(True)
 
@@ -228,7 +248,7 @@ class SourceFinderWindow(QMainWindow):
         layout.addLayout(actions)
         layout.addWidget(self.folder_table, 2)
         layout.addWidget(self.research_folder_button)
-        layout.addWidget(QLabel("Visual matches grouped by original image"))
+        layout.addWidget(QLabel("Exact image matches grouped by original image"))
         layout.addWidget(self.folder_results_table, 2)
         layout.addWidget(self.folder_status)
         layout.addWidget(self.folder_note)
@@ -327,7 +347,7 @@ class SourceFinderWindow(QMainWindow):
             f"Loaded saved queue: {report.total_images} image(s), "
             f"{sum(item.status == 'completed' for item in report.items)} completed, "
             f"{sum(item.status == 'failed' for item in report.items)} failed. "
-            "Select pending images and start Google Lens research, "
+            "Select pending images and start exact-image research, "
             "or enable retry for failed items."
         )
 
@@ -377,7 +397,10 @@ class SourceFinderWindow(QMainWindow):
                 str(candidate.get("page_url") or ""),
             ]
             for column, value in enumerate(values):
-                self.folder_results_table.setItem(row, column, QTableWidgetItem(value))
+                if column in {4, 5}:
+                    _set_link_cell(self.folder_results_table, row, column, value, value)
+                else:
+                    self.folder_results_table.setItem(row, column, QTableWidgetItem(value))
 
     def _start_folder_research(self) -> None:
         if self._folder_report is None:
@@ -403,7 +426,7 @@ class SourceFinderWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Upload local images to SerpApi?",
-            f"{total} image(s) will be uploaded to SerpApi for Google Lens visual search. "
+            f"{total} image(s) will be uploaded to SerpApi for Google Lens exact-match search. "
             "SerpApi documents a 500 KB upload limit and charges one search credit per Lens "
             "query. Continue?",
         )
@@ -440,12 +463,12 @@ class SourceFinderWindow(QMainWindow):
         self, completed: int, total: int, item: object
     ) -> None:
         outcome = (
-            f"{len(item.candidates)} visual match(es)"
+            f"{len(item.candidates)} exact match(es)"
             if item.status == "completed"
             else item.error
         )
         self.folder_status.setText(
-            f"Google Lens research: {completed}/{total} · {item.relative_path} · {outcome}"
+            f"Exact-image research: {completed}/{total} · {item.relative_path} · {outcome}"
         )
         self._show_folder_report(self._folder_report)
 
@@ -457,7 +480,8 @@ class SourceFinderWindow(QMainWindow):
         matches = sum(len(item.candidates) for item in report.items)
         self.folder_status.setText(
             f"Research finished: {completed} completed, {failed} failed, "
-            f"{matches} visual match(es). Results and statuses were saved after each image."
+            f"{matches} exact match(es). Similar images are excluded. "
+            "Results and statuses were saved after each image."
         )
         self.research_folder_button.setEnabled(True)
         self.scan_folder_button.setEnabled(True)
@@ -520,7 +544,10 @@ class SourceFinderWindow(QMainWindow):
                 candidate.page_url or result.source_url or result.input_url,
             ]
             for column, value in enumerate(values):
-                self.table.setItem(row, column, QTableWidgetItem(value))
+                if column in {5, 6}:
+                    _set_link_cell(self.table, row, column, value, value)
+                else:
+                    self.table.setItem(row, column, QTableWidgetItem(value))
         failed = sum(bool(result.errors) for result in results)
         warnings = sum(bool(result.warnings) for result in results)
         self.status.setText(
@@ -548,6 +575,14 @@ class SourceFinderWindow(QMainWindow):
             None,
         )
         if candidate is None:
+            return
+        if candidate.is_exact_match and not candidate.is_original:
+            QMessageBox.information(
+                self,
+                "Open the source page",
+                "Google Lens returned an exact-match preview, not the full-resolution image. "
+                "Use the clickable Source page link in the overview to access the original.",
+            )
             return
         try:
             path = download_candidate(candidate)

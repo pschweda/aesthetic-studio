@@ -27,6 +27,7 @@ class AssetCandidate:
     file_size_bytes: int | None = None
     duration_seconds: float | None = None
     is_original: bool = False
+    is_exact_match: bool = False
     notes: list[str] = field(default_factory=list)
     score: float = 0.0
 

@@ -51,7 +51,10 @@ def research_folder_queue(
             ranked = rank_candidates(candidates)
             item.candidates = [_candidate_to_dict(candidate) for candidate in ranked]
             item.warnings = (
-                ["Google Lens returned no visual matches."]
+                [
+                    "Google Lens found no exact image matches. Similar images are "
+                    "intentionally excluded."
+                ]
                 if not item.candidates
                 else []
             )
@@ -80,4 +83,6 @@ def _candidate_to_dict(candidate: AssetCandidate) -> dict[str, object]:
         "height": candidate.height,
         "score": candidate.score,
         "is_original": candidate.is_original,
+        "is_exact_match": candidate.is_exact_match,
+        "notes": candidate.notes,
     }
