@@ -18,7 +18,7 @@ The queue manifest is stored separately from the original folder under:
 
 On Windows, this resolves beneath the current user's home directory. The original images are not moved, renamed, edited or copied. A saved manifest can be loaded again, retaining per-image queue status and content identity. The manifest is written atomically to reduce the risk of corrupting it if the application is interrupted.
 
-**Important limitation:** folder scanning currently prepares and persists the local queue; it does not yet run reverse-image search on those local files. The current Google Lens adapter accepts a public image URL, not a local filesystem path. The UI explicitly distinguishes queue preparation from a completed reverse search. A later provider batch must implement and test a supported local-image upload path before enabling one-click folder research.
+After scanning, choose **Search pending images with Google Lens** to process the queue sequentially. Each image is uploaded directly to SerpApi's Image API and searched using its temporary image ID. The original image is never changed. The app checkpoints the manifest after every image, so completed items are skipped when the queue is loaded again. Failed items are isolated and can be retried with **Retry failed images**.
 
 ## Launch
 
@@ -38,7 +38,7 @@ python -m aesthetic_studio.source_finder.app
 ## Providers and credentials
 
 - **Pinterest API:** set `PINTEREST_ACCESS_TOKEN` or paste a token into the application. The token must have permission to read the requested Pin. The tool uses Pinterest's official API and does not scrape Pinterest pages or bypass access controls.
-- **Google Lens via SerpApi:** set `SERPAPI_API_KEY` or paste a key into the application. SerpApi is a third-party paid service; its pricing, quotas and terms apply. Google Lens visual matches are leads, not proof that a result is the original photograph.
+- **Google Lens via SerpApi:** set `SERPAPI_API_KEY` or paste a key into the application. URL research uses public image URLs; folder research uploads local image bytes to SerpApi. Local uploads are performed only after an explicit confirmation in the UI. SerpApi is a third-party paid service; its pricing, quotas and terms apply. Google Lens visual matches are leads, not proof that a result is the original photograph. See https://serpapi.com/image-api and https://serpapi.com/google-lens-api.
 - **Direct media URLs:** direct public image, GIF or video URLs can be inspected without either provider. Pinterest CDN image paths can be tested with the `originals` variant, but it may not exist.
 
 Pinterest's API access is subject to Pinterest's developer terms and granted scopes. Automated Pinterest scraping is deliberately excluded. See https://developers.pinterest.com/terms/ and https://developers.pinterest.com/docs/api/v5/.
@@ -46,8 +46,9 @@ Pinterest's API access is subject to Pinterest's developer terms and granted sco
 ## Current limitations
 
 - Pinterest Pin metadata requires an authorized Pinterest API connection. A Pin URL alone cannot be scraped to extract media metadata.
-- Google Lens reverse search is currently URL-based. For a video Pin, the provider can only search a still-image preview if the API exposes one; a visual match does not establish that a video is identical.
-- Local folder scanning, previews and durable queue manifests are implemented; executing reverse search against local files is not yet available pending a supported upload provider.
+- Google Lens reverse search accepts public image URLs and local files uploaded through SerpApi's Image API. Local uploads support JPG/JPEG, PNG and WebP up to 500 KB. Other formats are converted in memory; oversized images are recompressed/resized in memory. The original files remain untouched.
+- SerpApi's uploaded image ID is temporary and the application performs the Lens query immediately after upload. The Image API upload is free; each Google Lens query consumes a SerpApi search credit. Review SerpApi's current pricing and limits before large batches.
+- For a video Pin, the provider can only search a still-image preview if the API exposes one; a visual match does not establish that a video is identical.
 - Candidate ranking currently uses reported pixel dimensions and an original-variant bonus. Actual dimensions, file size, duration, codec and visual similarity should be verified after download in a later validation pass.
 - The downloader limits file size, rejects private/local network destinations and never overwrites existing files.
 
