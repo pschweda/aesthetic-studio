@@ -58,13 +58,20 @@ class SourceFinderWindow(QMainWindow):
         self.serpapi_key = QLineEdit(serpapi_key)
         self.serpapi_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.links = QTextEdit()
-        self.links.setPlaceholderText("Paste one Pinterest Pin URL per line. Direct i.pinimg.com media URLs are also accepted.")
+        self.links.setPlaceholderText(
+            "Paste one Pinterest Pin URL per line. "
+            "Direct i.pinimg.com media URLs are also accepted."
+        )
         self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["Type", "Source", "Resolution", "Score", "Title", "Media URL", "Source page"])
+        self.table.setHorizontalHeaderLabels(
+            ["Type", "Source", "Resolution", "Score", "Title", "Media URL", "Source page"]
+        )
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.status = QLabel("Ready. Credentials are read from the fields or environment variables.")
+        self.status = QLabel(
+            "Ready. Credentials are read from the fields or environment variables."
+        )
         self.search_button = QPushButton("Find higher-quality sources")
         self.download_button = QPushButton("Download selected candidate")
         self.search_button.clicked.connect(self._start_search)
@@ -91,12 +98,18 @@ class SourceFinderWindow(QMainWindow):
     def _start_search(self) -> None:
         urls = [line.strip() for line in self.links.toPlainText().splitlines() if line.strip()]
         if not urls:
-            QMessageBox.information(self, "No links", "Paste at least one Pinterest or direct media URL.")
+            QMessageBox.information(
+                self, "No links", "Paste at least one Pinterest or direct media URL."
+            )
             return
         self.search_button.setEnabled(False)
         self.status.setText(f"Resolving {len(urls)} link(s)…")
         self._thread = QThread(self)
-        self._worker = _ResolveWorker(urls, self.pinterest_token.text().strip(), self.serpapi_key.text().strip())
+        self._worker = _ResolveWorker(
+            urls,
+            self.pinterest_token.text().strip(),
+            self.serpapi_key.text().strip(),
+        )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._show_results)
@@ -126,7 +139,8 @@ class SourceFinderWindow(QMainWindow):
                 cell.setData(256, (result.input_url, candidate.url))
                 self.table.setItem(row, column, cell)
         messages = [message for result in results for message in result.errors + result.warnings]
-        self.status.setText(f"Found {len(rows)} candidate(s) across {len(results)} link(s). " + " | ".join(messages[:3]))
+        summary = f"Found {len(rows)} candidate(s) across {len(results)} link(s)."
+        self.status.setText(f"{summary} {' | '.join(messages[:3])}")
         self.search_button.setEnabled(True)
 
     def _download_selected(self) -> None:
@@ -139,7 +153,12 @@ class SourceFinderWindow(QMainWindow):
             return
         url = cell.text()
         candidate = next(
-            (candidate for result in self._results for candidate in result.candidates if candidate.url == url),
+            (
+                candidate
+                for result in self._results
+                for candidate in result.candidates
+                if candidate.url == url
+            ),
             None,
         )
         if candidate is None:
