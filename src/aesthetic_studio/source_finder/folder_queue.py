@@ -153,7 +153,13 @@ def load_folder_queue(manifest_path: str | Path) -> FolderScanReport:
             image_path = (root / relative).resolve()
             if not image_path.is_relative_to(root):
                 raise FolderQueueError("Queue image path escapes the original folder.")
-            item = FolderQueueItem(**{**raw, "candidates": raw.get("candidates", []), "warnings": raw.get("warnings", [])})
+            item = FolderQueueItem(
+                **{
+                    **raw,
+                    "candidates": raw.get("candidates", []),
+                    "warnings": raw.get("warnings", []),
+                }
+            )
             if item.status not in {"pending", "completed", "failed"}:
                 raise FolderQueueError("Queue contains an unknown item status.")
             if not image_path.is_file():
