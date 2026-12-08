@@ -33,6 +33,7 @@ from aesthetic_studio.source_finder.folder_queue import (
     scan_image_folder,
 )
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
+from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.service import resolve_sources
 
 
@@ -72,6 +73,30 @@ class _FolderScanWorker(QObject):
             self.failed.emit(str(exc))
 
 
+class _FolderResearchWorker(QObject):
+    progress = Signal(int, int, object)
+    finished = Signal(object)
+
+    def __init__(
+        self, report: FolderScanReport, api_key: str, manifest_path: Path, retry_failed: bool
+    ) -> None:
+        super().__init__()
+        self.report = report
+        self.api_key = api_key
+        self.manifest_path = manifest_path
+        self.retry_failed = retry_failed
+
+    def run(self) -> None:
+        result = research_folder_queue(
+            self.report,
+            serpapi_key=self.api_key,
+            manifest_path=self.manifest_path,
+            retry_failed=self.retry_failed,
+            progress_callback=self.progress.emit,
+        )
+        self.finished.emit(result)
+
+
 class SourceFinderWindow(QMainWindow):
     """A standalone workspace; it does not open or modify Aesthetic Studio projects."""
 
@@ -85,6 +110,8 @@ class SourceFinderWindow(QMainWindow):
         self._worker: _ResolveWorker | None = None
         self._folder_thread: QThread | None = None
         self._folder_worker: _FolderScanWorker | None = None
+        self._research_thread: QThread | None = None
+        self._research_worker: _FolderResearchWorker | None = None
         self._build_url_tab(pinterest_token, serpapi_key)
         self._build_folder_tab()
 
@@ -145,6 +172,8 @@ class SourceFinderWindow(QMainWindow):
         self.recursive_checkbox.setChecked(True)
         self.scan_folder_button = QPushButton("Scan folder and prepare queue")
         self.load_queue_button = QPushButton("Load saved queue…")
+        self.research_folder_button = QPushButton("Search pending images with Google Lens")
+        self.retry_failed_checkbox = QCheckBox("Retry failed images")
         self.folder_status = QLabel(
             "Select a folder to build a local image queue. "
             "Original files are never moved or changed."
@@ -157,10 +186,17 @@ class SourceFinderWindow(QMainWindow):
         self.folder_table.setIconSize(QPixmap(64, 64).size())
         self.folder_table.horizontalHeader().setStretchLastSection(True)
         self.folder_table.verticalHeader().setDefaultSectionSize(72)
+        self.folder_results_table = QTableWidget(0, 6)
+        self.folder_results_table.setHorizontalHeaderLabels(
+            ["Input image", "Title", "Source", "Resolution", "Image URL", "Source page"]
+        )
+        self.folder_results_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.folder_results_table.horizontalHeader().setStretchLastSection(True)
         self.folder_note = QLabel(
-            "Important: this step only scans and saves the queue. It does not upload images or "
-            "run reverse-image search. The configured Google Lens provider currently accepts "
-            "public image URLs, not local files."
+            "When you start research, each selected image is uploaded to SerpApi and searched "
+            "with Google Lens. Uploads are limited to 500 KB; oversized or unsupported images "
+            "are converted/resized in memory. Original files are never modified. Each Lens "
+            "search uses your SerpApi account and consumes a search credit."
         )
         self.folder_note.setWordWrap(True)
 
@@ -170,17 +206,22 @@ class SourceFinderWindow(QMainWindow):
         actions = QHBoxLayout()
         actions.addWidget(self.recursive_checkbox)
         actions.addStretch(1)
+        actions.addWidget(self.retry_failed_checkbox)
         actions.addWidget(self.load_queue_button)
         actions.addWidget(self.scan_folder_button)
         layout.addWidget(QLabel("Original image folder"))
         layout.addLayout(folder_row)
         layout.addLayout(actions)
-        layout.addWidget(self.folder_table, 1)
+        layout.addWidget(self.folder_table, 2)
+        layout.addWidget(self.research_folder_button)
+        layout.addWidget(QLabel("Visual matches grouped by original image"))
+        layout.addWidget(self.folder_results_table, 2)
         layout.addWidget(self.folder_status)
         layout.addWidget(self.folder_note)
         self.browse_folder_button.clicked.connect(self._browse_folder)
         self.scan_folder_button.clicked.connect(self._start_folder_scan)
         self.load_queue_button.clicked.connect(self._load_saved_queue)
+        self.research_folder_button.clicked.connect(self._start_folder_research)
 
     def _browse_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose original image folder")
@@ -242,6 +283,10 @@ class SourceFinderWindow(QMainWindow):
         self._folder_thread = None
         self._folder_worker = None
 
+    def _clear_research_thread(self) -> None:
+        self._research_thread = None
+        self._research_worker = None
+
     def _folder_scan_failed(self, message: str) -> None:
         self.folder_status.setText(f"Folder scan failed: {message}")
         self.scan_folder_button.setEnabled(True)
@@ -273,6 +318,7 @@ class SourceFinderWindow(QMainWindow):
 
     def _show_folder_report(self, report: FolderScanReport) -> None:
         self.folder_table.setRowCount(len(report.items))
+        self.folder_results_table.setRowCount(0)
         root = Path(report.root)
         for row, item in enumerate(report.items):
             image_path = root / item.relative_path
@@ -300,6 +346,103 @@ class SourceFinderWindow(QMainWindow):
                     cell.setToolTip(f"SHA-256: {item.sha256}")
                 self.folder_table.setItem(row, column, cell)
             self.folder_table.setRowHeight(row, 72)
+        result_rows = [
+            (item.relative_path, candidate)
+            for item in report.items
+            for candidate in item.candidates
+        ]
+        self.folder_results_table.setRowCount(len(result_rows))
+        for row, (input_path, candidate) in enumerate(result_rows):
+            values = [
+                input_path,
+                str(candidate.get("title") or "(untitled)"),
+                str(candidate.get("source") or "Google Lens"),
+                f"{candidate.get('width') or '?'} × {candidate.get('height') or '?'}",
+                str(candidate.get("url") or ""),
+                str(candidate.get("page_url") or ""),
+            ]
+            for column, value in enumerate(values):
+                self.folder_results_table.setItem(row, column, QTableWidgetItem(value))
+
+    def _start_folder_research(self) -> None:
+        if self._folder_report is None:
+            QMessageBox.information(self, "No queue", "Scan a folder or load a saved queue first.")
+            return
+        api_key = self.serpapi_key.text().strip()
+        if not api_key:
+            QMessageBox.information(
+                self, "SerpApi key required",
+                "Enter your SerpApi key in the URL research tab before starting local research.",
+            )
+            return
+        pending = sum(item.status == "pending" for item in self._folder_report.items)
+        failed = sum(item.status == "failed" for item in self._folder_report.items)
+        retry_failed = self.retry_failed_checkbox.isChecked()
+        total = pending + (failed if retry_failed else 0)
+        if total == 0:
+            QMessageBox.information(
+                self, "Nothing to research",
+                "There are no pending images. Enable Retry failed images to retry failed items.",
+            )
+            return
+        answer = QMessageBox.question(
+            self,
+            "Upload local images to SerpApi?",
+            f"{total} image(s) will be uploaded to SerpApi for Google Lens visual search. "
+            "SerpApi documents a 500 KB upload limit and charges one search credit per Lens "
+            "query. Continue?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        root_digest = hashlib.sha256(self._folder_report.root.encode("utf-8")).hexdigest()[:20]
+        manifest = (
+            Path.home() / ".aesthetic-studio" / "source-finder" / "queues"
+            / f"{root_digest}.json"
+        )
+        self.research_folder_button.setEnabled(False)
+        self.scan_folder_button.setEnabled(False)
+        self.load_queue_button.setEnabled(False)
+        self.folder_status.setText(f"Starting sequential Google Lens research for {total} image(s)…")
+        self._research_thread = QThread(self)
+        self._research_worker = _FolderResearchWorker(
+            self._folder_report, api_key, manifest, retry_failed
+        )
+        self._research_worker.moveToThread(self._research_thread)
+        self._research_thread.started.connect(self._research_worker.run)
+        self._research_worker.progress.connect(self._update_folder_research_progress)
+        self._research_worker.finished.connect(self._folder_research_finished)
+        self._research_worker.finished.connect(self._research_thread.quit)
+        self._research_thread.finished.connect(self._research_worker.deleteLater)
+        self._research_thread.finished.connect(self._clear_research_thread)
+        self._research_thread.finished.connect(self._research_thread.deleteLater)
+        self._research_thread.start()
+
+    def _update_folder_research_progress(
+        self, completed: int, total: int, item: object
+    ) -> None:
+        outcome = (
+            f"{len(item.candidates)} visual match(es)"
+            if item.status == "completed"
+            else item.error
+        )
+        self.folder_status.setText(
+            f"Google Lens research: {completed}/{total} · {item.relative_path} · {outcome}"
+        )
+        self._show_folder_report(self._folder_report)
+
+    def _folder_research_finished(self, report: FolderScanReport) -> None:
+        self._folder_report = report
+        self._show_folder_report(report)
+        completed = sum(item.status == "completed" for item in report.items)
+        failed = sum(item.status == "failed" for item in report.items)
+        matches = sum(len(item.candidates) for item in report.items)
+        self.folder_status.setText(
+            f"Research finished: {completed} completed, {failed} failed, "
+            f"{matches} visual match(es). Results and statuses were saved after each image."
+        )
+        self.research_folder_button.setEnabled(True)
+        self.scan_folder_button.setEnabled(True)
+        self.load_queue_button.setEnabled(True)
 
     def _start_search(self) -> None:
         urls = [line.strip() for line in self.links.toPlainText().splitlines() if line.strip()]
@@ -389,7 +532,7 @@ class SourceFinderWindow(QMainWindow):
         self.status.setText(f"Downloaded: {path}")
 
     def closeEvent(self, event) -> None:
-        for thread in (self._thread, self._folder_thread):
+        for thread in (self._thread, self._folder_thread, self._research_thread):
             if thread is not None and thread.isRunning():
                 thread.quit()
                 thread.wait(3000)
