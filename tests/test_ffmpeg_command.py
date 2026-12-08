@@ -599,10 +599,9 @@ def test_video_source_audio_is_not_mapped_when_project_has_a_soundtrack(
 def test_source_filter_paths_are_escaped_and_not_process_arguments(
     tmp_path: Path, monkeypatch
 ) -> None:
-    source = make_image(tmp_path / "folder with spaces" / "still,one.jpg")
-    source_path = Path(source.source_path)
+    source_path = tmp_path / "folder with spaces" / "still,one.jpg"
     source_path.parent.mkdir(parents=True, exist_ok=True)
-    source_path.touch(exist_ok=True)
+    source = make_image(source_path)
     monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
 
     command = build_ffmpeg_command(
