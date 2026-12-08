@@ -18,7 +18,7 @@ class SourceUrlError(ValueError):
 
 def parse_pinterest_pin_id(value: str) -> str | None:
     """Extract a numeric Pin ID from a canonical Pinterest URL."""
-    parsed = urllib.parse.urlparse(value.strip())
+    parsed = urllib.parse.urllib.parse.urlparse(value.strip())
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in {"http", "https"} or not (
         host == "pinterest.com" or host.endswith(".pinterest.com")
@@ -31,7 +31,7 @@ def parse_pinterest_pin_id(value: str) -> str | None:
 def normalize_https_url(value: str) -> str:
     """Validate an absolute HTTP(S) URL before it is passed to a provider."""
     candidate = value.strip()
-    parsed = urlparse(candidate)
+    parsed = urllib.parse.urlparse(candidate)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise SourceUrlError("Only absolute HTTP or HTTPS URLs are supported.")
     if parsed.username or parsed.password:
@@ -42,7 +42,7 @@ def normalize_https_url(value: str) -> str:
 def assert_public_url(value: str) -> str:
     """Reject local/private network destinations to reduce SSRF risk."""
     candidate = normalize_https_url(value)
-    parsed = urlparse(candidate)
+    parsed = urllib.parse.urlparse(candidate)
     host = parsed.hostname or ""
     if host.lower() == "localhost" or host.lower().endswith(".localhost"):
         raise SourceUrlError("Localhost URLs cannot be downloaded.")
@@ -68,7 +68,7 @@ def assert_public_url(value: str) -> str:
 def pinterest_original_variant(value: str) -> str | None:
     """Try Pinterest's original-size CDN path without changing the image identity."""
     candidate = normalize_https_url(value)
-    parsed = urlparse(candidate)
+    parsed = urllib.parse.urlparse(candidate)
     if (parsed.hostname or "").lower() != "i.pinimg.com":
         return None
     match = re.match(r"^/(?:\d+x|\d+x\d+|736x|474x|236x)/(.+)$", parsed.path)
@@ -78,7 +78,7 @@ def pinterest_original_variant(value: str) -> str | None:
 
 
 def media_type_from_url(value: str) -> str:
-    suffix = urlparse(value).path.rsplit(".", 1)[-1].lower() if "." in urlparse(value).path else ""
+    suffix = urllib.parse.urlparse(value).path.rsplit(".", 1)[-1].lower() if "." in urllib.parse.urlparse(value).path else ""
     if suffix in {"jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"}:
         return "image"
     if suffix == "gif":
