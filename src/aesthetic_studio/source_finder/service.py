@@ -34,6 +34,22 @@ def resolve_pinterest_url(
             result.candidates.append(AssetCandidate(
                 url=url, source="User-supplied direct media URL", media_type=MediaType(direct_kind)
             ))
+            original = pinterest_original_variant(url)
+            if original and original != url:
+                result.candidates.append(AssetCandidate(
+                    url=original,
+                    source="Pinterest CDN original-size variant",
+                    media_type=MediaType(direct_kind),
+                    is_original=True,
+                ))
+            if serpapi_key and direct_kind in {"image", "gif"}:
+                try:
+                    result.candidates.extend(SerpApiLensProvider(serpapi_key).search(url))
+                except ReverseSearchError as exc:
+                    result.warnings.append(str(exc))
+            elif not serpapi_key and direct_kind in {"image", "gif"}:
+                result.warnings.append("Set SERPAPI_API_KEY to enable Google Lens source discovery.")
+            result.candidates = rank_candidates(_deduplicate(result.candidates))
         else:
             result.errors.append("This is not a recognized Pinterest Pin URL or direct media URL.")
         return result
