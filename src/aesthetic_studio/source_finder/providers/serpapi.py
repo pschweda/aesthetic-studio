@@ -125,7 +125,7 @@ class SerpApiLensProvider:
                 continue
             image_url = item.get("image") or item.get("original") or item.get("thumbnail")
             page_url = item.get("link")
-            if _is_excluded_source(image_url, page_url):
+            if _is_excluded_source(image_url, page_url, item.get("source")):
                 continue
             if not isinstance(image_url, str) or not image_url.startswith("https://"):
                 continue
@@ -173,8 +173,12 @@ def _is_excluded_source(*urls: object) -> bool:
     for value in urls:
         if not isinstance(value, str):
             continue
+        normalized = value.strip().lower().rstrip(".")
+        if normalized in {"spotify", "shazam", "deezer"}:
+            return True
         try:
-            hostname = (urlsplit(value).hostname or "").lower().rstrip(".")
+            parsed = urlsplit(value if "://" in value else f"//{value}")
+            hostname = (parsed.hostname or "").lower().rstrip(".")
         except ValueError:
             continue
         if any(
