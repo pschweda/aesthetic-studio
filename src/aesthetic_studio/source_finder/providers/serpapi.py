@@ -168,6 +168,23 @@ class SerpApiLensProvider:
         return candidates
 
 
+
+def _is_excluded_source(*urls: object) -> bool:
+    """Return whether an image or its source page belongs to a blocked platform."""
+    for value in urls:
+        if not isinstance(value, str):
+            continue
+        try:
+            hostname = (urlsplit(value).hostname or "").lower().rstrip(".")
+        except ValueError:
+            continue
+        if any(
+            hostname == domain or hostname.endswith(f".{domain}")
+            for domain in EXCLUDED_SOURCE_DOMAINS
+        ):
+            return True
+    return False
+
 def _prepare_upload(path: Path) -> tuple[bytes, str]:
     """Prepare a supported, <=500 KB upload in memory without touching the original."""
     try:
