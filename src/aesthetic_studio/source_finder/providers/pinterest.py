@@ -22,7 +22,7 @@ class PinterestClient:
     def get_pin(self, pin_id: str) -> dict:
         request = Request(
             f"https://api.pinterest.com/v5/pins/{pin_id}",
-            headers={"Authorization": f"Bearer {self.access_token}", "Accept": "application/json""},
+            headers={"Authorization": f"Bearer {self.access_token}", "Accept": "application/json"},
         )
         try:
             with urlopen(request, timeout=self.timeout) as response:
