@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from aesthetic_studio.source_finder.models import AssetCandidate, MediaType, ResolutionResult
+from aesthetic_studio.source_finder.quality import rank_candidates
 from aesthetic_studio.source_finder.providers.base import PinMetadataProvider
 from aesthetic_studio.source_finder.providers.serpapi import ReverseSearchError, SerpApiLensProvider
-from aesthetic_studio.source_finder.quality import rank_candidates
 from aesthetic_studio.source_finder.urls import (
     media_type_from_url,
     parse_pinterest_pin_id,
