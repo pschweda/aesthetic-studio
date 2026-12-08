@@ -98,7 +98,7 @@ def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
         last_geometry[1] + last_geometry[3]
         > panel.timeline_scroll.viewport().height()
     )
-    assert panel.focus_text_overlay("word-11")
+    assert panel.focus_text_overlay("word-29")
     application.processEvents()
 
     viewport_top = vertical.value()
