@@ -344,7 +344,7 @@ class SourceFinderWindow(QMainWindow):
             f"Loaded saved queue: {report.total_images} image(s), "
             f"{sum(item.status == 'completed' for item in report.items)} completed, "
             f"{sum(item.status == 'failed' for item in report.items)} failed. "
-            "Select pending images and start Google Lens research, "
+            "Select pending images and start exact-image research, "
             "or enable retry for failed items."
         )
 
@@ -423,7 +423,7 @@ class SourceFinderWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Upload local images to SerpApi?",
-            f"{total} image(s) will be uploaded to SerpApi for Google Lens visual search. "
+            f"{total} image(s) will be uploaded to SerpApi for Google Lens exact-match search. "
             "SerpApi documents a 500 KB upload limit and charges one search credit per Lens "
             "query. Continue?",
         )
@@ -465,7 +465,7 @@ class SourceFinderWindow(QMainWindow):
             else item.error
         )
         self.folder_status.setText(
-            f"Google Lens research: {completed}/{total} · {item.relative_path} · {outcome}"
+            f"Exact-image research: {completed}/{total} · {item.relative_path} · {outcome}"
         )
         self._show_folder_report(self._folder_report)
 
