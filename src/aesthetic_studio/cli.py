@@ -825,11 +825,11 @@ def _run_generate(args: argparse.Namespace) -> int:
             soundtrack = None
 
         audio_analysis = None
+        if args.sync_to_audio and not args.audio:
+            raise MusicIntegrationError("--sync-to-audio requires --audio.")
+        if args.beat_aware_durations and not args.audio:
+            raise MusicIntegrationError("--beat-aware-durations requires --audio.")
         if args.sync_to_audio or args.beat_aware_durations:
-            if not args.audio:
-                raise MusicIntegrationError(
-                    "--sync-to-audio and --beat-aware-durations require --audio."
-                )
             audio_analysis = analyze_audio_file(args.audio)
 
         library = _load_library(args.library)
@@ -1342,7 +1342,7 @@ def _run_render(args: argparse.Namespace) -> int:
         )
         if args.variants == 1:
             results = [render_timeline(
-                timeline, output_path, ffmpeg_path=args.ffmpeg,
+                timeline, str(output_path), ffmpeg_path=args.ffmpeg,
                 ffprobe_path=args.ffprobe, timeout_seconds=args.timeout,
                 overwrite=args.overwrite,
             )]
@@ -1363,7 +1363,7 @@ def _run_render(args: argparse.Namespace) -> int:
                         f"Output already exists: {destination}; pass --overwrite to replace it."
                     )
                 results.append(render_timeline(
-                    variant, destination, ffmpeg_path=args.ffmpeg,
+                    variant, str(destination), ffmpeg_path=args.ffmpeg,
                     ffprobe_path=args.ffprobe, timeout_seconds=args.timeout,
                     overwrite=args.overwrite,
                 ))
