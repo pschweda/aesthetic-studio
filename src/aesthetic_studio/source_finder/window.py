@@ -205,6 +205,7 @@ class SourceFinderWindow(QMainWindow):
         self._folder_worker.finished.connect(self._folder_thread.quit)
         self._folder_worker.failed.connect(self._folder_thread.quit)
         self._folder_thread.finished.connect(self._folder_worker.deleteLater)
+        self._folder_thread.finished.connect(self._clear_folder_thread)
         self._folder_thread.finished.connect(self._folder_thread.deleteLater)
         self._folder_thread.start()
 
@@ -231,6 +232,14 @@ class SourceFinderWindow(QMainWindow):
         )
         self.scan_folder_button.setEnabled(True)
         self.load_queue_button.setEnabled(True)
+
+    def _clear_url_thread(self) -> None:
+        self._thread = None
+        self._worker = None
+
+    def _clear_folder_thread(self) -> None:
+        self._folder_thread = None
+        self._folder_worker = None
 
     def _folder_scan_failed(self, message: str) -> None:
         self.folder_status.setText(f"Folder scan failed: {message}")
@@ -312,6 +321,7 @@ class SourceFinderWindow(QMainWindow):
         self._worker.finished.connect(self._show_results)
         self._worker.finished.connect(self._thread.quit)
         self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._clear_url_thread)
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.start()
 
