@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -62,7 +63,13 @@ class AudioSyncEventEditorPanel(QWidget):
         self._build_layout()
 
     def _build_layout(self) -> None:
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        content = QWidget(self)
+        root = QVBoxLayout(content)
+        outer.addWidget(scroll)
+        scroll.setWidget(content)
         root.addWidget(QLabel(
             "Analyze a soundtrack or open an existing analysis document. "
             "Correct event timestamps, add manual markers, then save the analysis "

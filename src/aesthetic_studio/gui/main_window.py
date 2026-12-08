@@ -105,12 +105,18 @@ class MainWindow(QMainWindow):
             thumbnail_dir=self.media_browser.thumbnail_dir,
         )
         self.lyrics_panel = LyricsEditorPanel(parent=self.tabs)
-        self.render_panel = RenderSettingsPanel(parent=self.tabs)
+        self.render_panel = RenderSettingsPanel(
+            parent=self.tabs,
+            library_path=self.media_browser.library_path,
+        )
         self.render_panel.project_settings_changed.connect(
             self._on_render_settings_changed
         )
         self.media_browser.library_path_changed.connect(
             self._update_generation_library_path
+        )
+        self.media_browser.library_path_changed.connect(
+            self._update_render_library_path
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
@@ -153,6 +159,9 @@ class MainWindow(QMainWindow):
 
     def _update_generation_library_path(self, path: str) -> None:
         self.generation_panel.library_path = Path(path)
+
+    def _update_render_library_path(self, path: str) -> None:
+        self.render_panel.library_path = Path(path)
 
     def _on_timeline_generated(self, timeline: Timeline, path: str) -> None:
         self.project = timeline

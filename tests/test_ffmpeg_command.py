@@ -563,3 +563,33 @@ def test_audio_reactive_color_amounts_are_configurable_and_validated(
             tmp_path / "invalid-saturation.mp4",
             saturation_amount=1.01,
         )
+
+
+
+def test_video_source_audio_is_not_mapped_when_project_has_a_soundtrack(
+    tmp_path: Path, monkeypatch
+) -> None:
+    video = make_video(tmp_path / "clip-with-music.mp4", source_in=1.0)
+    audio_path = tmp_path / "selected-soundtrack.mp3"
+    audio_path.touch()
+    soundtrack = AudioTrack(
+        source_path=str(audio_path),
+        start_seconds=0,
+        duration_seconds=2,
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+    command = build_ffmpeg_command(
+        Timeline(items=[video], audio_tracks=[soundtrack]),
+        tmp_path / "render.mp4",
+    )
+
+    maps = [
+        command.arguments[index + 1]
+        for index, argument in enumerate(command.arguments[:-1])
+        if argument == "-map"
+    ]
+    assert maps == ["[vout]", "[aout]"]
+    assert not any(value.endswith(":a") or value == "0:a" for value in maps)
+    assert "[1:a]atrim=duration=2" in command.filter_complex
