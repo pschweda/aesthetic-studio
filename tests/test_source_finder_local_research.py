@@ -44,14 +44,14 @@ def test_serpapi_local_upload_then_google_lens_search(monkeypatch, tmp_path: Pat
             return _Response({"image_id": "temporary-image-id"})
         return _Response(
             {
-                "visual_matches": [
+                "exact_matches": [
                     {
-                        "original": "https://images.example/match.jpg",
+                        "thumbnail": "https://images.example/preview.jpg",
                         "link": "https://source.example/page",
-                        "title": "Visual match",
+                        "title": "Exact image",
                         "source": "Example",
-                        "image_width": 1920,
-                        "image_height": 1080,
+                        "actual_image_width": 3840,
+                        "actual_image_height": 2160,
                     }
                 ]
             }
@@ -73,9 +73,14 @@ def test_serpapi_local_upload_then_google_lens_search(monkeypatch, tmp_path: Pat
     params = parse_qs(urlparse(search_request.full_url).query)
     assert params["engine"] == ["google_lens"]
     assert params["image_id"] == ["temporary-image-id"]
-    assert params["type"] == ["visual_matches"]
-    assert candidates[0].url == "https://images.example/match.jpg"
-    assert candidates[0].width == 1920
+    assert params["type"] == ["exact_matches"]
+    assert candidates[0].url == "https://images.example/preview.jpg"
+    assert candidates[0].page_url == "https://source.example/page"
+    assert candidates[0].width == 3840
+    assert candidates[0].height == 2160
+    assert candidates[0].is_exact_match is True
+    assert candidates[0].is_original is False
+    assert candidates[0].notes
 
 
 def test_local_upload_converts_unsupported_format_in_memory(tmp_path: Path) -> None:
@@ -120,7 +125,8 @@ def test_folder_research_checkpoints_and_resumes_completed_items(
             AssetCandidate(
                 url=f"https://images.example/{Path(path).stem}.jpg",
                 title="match",
-                source="Google Lens",
+                source="Google Lens exact match",
+                is_exact_match=True,
             )
         ]
 
@@ -136,6 +142,7 @@ def test_folder_research_checkpoints_and_resumes_completed_items(
     assert calls == ["one.png", "two.png"]
     assert all(item.status == "completed" for item in second.items)
     assert all(len(item.candidates) == 1 for item in second.items)
+    assert all(item.candidates[0]["is_exact_match"] for item in second.items)
     assert first.items[0].candidates[0]["url"] == "https://images.example/one.jpg"
 
 
@@ -173,3 +180,50 @@ def test_folder_research_isolates_failures_and_retries_only_when_requested(
     )
     assert calls == ["one.png", "two.png", "one.png"]
     assert all(item.status == "completed" for item in restored.items)
+
+ 
+def test_provider_ignores_visual_matches_and_accepts_only_exact_matches() -> None:
+    candidates = serpapi.SerpApiLensProvider._candidates(
+        {
+            "visual_matches": [
+                {
+                    "original": "https://images.example/similar.jpg",
+                    "link": "https://source.example/similar",
+                }
+            ],
+            "exact_matches": [
+                {
+                    "thumbnail": "https://images.example/exact-preview.jpg",
+                    "link": "https://source.example/exact",
+                    "actual_image_width": 2400,
+                    "actual_image_height": 1600,
+                }
+            ],
+        }
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].url == "https://images.example/exact-preview.jpg"
+    assert candidates[0].page_url == "https://source.example/exact"
+    assert candidates[0].is_exact_match is True
+
+
+def test_results_overview_renders_clickable_external_links(monkeypatch) -> None:
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QLabel, QTableWidget
+
+    from aesthetic_studio.source_finder.window import _set_link_cell
+
+    app = QApplication.instance() or QApplication([])
+    table = QTableWidget(1, 1)
+    url = "https://source.example/original-image"
+    _set_link_cell(table, 0, 0, "Open source", url)
+
+    cell = table.cellWidget(0, 0)
+    assert isinstance(cell, QLabel)
+    assert cell.openExternalLinks() is True
+    assert cell.toolTip() == url
+    assert url in cell.text()
+    app.processEvents()
