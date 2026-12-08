@@ -242,7 +242,7 @@ def test_failed_overwrite_preserves_previous_output(
 def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
     tmp_path: Path, monkeypatch
 ) -> None:
-    item_count = 120
+    item_count = 200
     items = []
     for index in range(item_count):
         source = tmp_path / f"source-{index:03d}.jpg"
@@ -283,8 +283,8 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
     arguments = captured["arguments"]
     assert "-filter_complex" not in arguments
     assert "-filter_complex_script" in arguments
-    assert "concat=n=120:v=1:a=0[vout]" in captured["filter_graph"]
-    assert "[119:v]" in captured["filter_graph"]
+    assert "concat=n=200:v=1:a=0[vout]" in captured["filter_graph"]
+    assert "[199:v]" in captured["filter_graph"]
     assert len(subprocess.list2cmdline(list(arguments))) < 32767
     script_path = Path(arguments[arguments.index("-filter_complex_script") + 1])
     assert not script_path.exists()
