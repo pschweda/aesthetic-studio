@@ -12,7 +12,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from PySide6.QtWidgets import QApplication
     except ImportError as exc:
         raise SystemExit(
-            "Asset Source Finder requires PySide6. Install with 'python -m pip install -e \".[gui]\"'."
+            "Asset Source Finder requires PySide6. Install with "
+            "'python -m pip install -e ".[gui]"'.
         ) from exc
 
     from aesthetic_studio.source_finder.window import SourceFinderWindow
