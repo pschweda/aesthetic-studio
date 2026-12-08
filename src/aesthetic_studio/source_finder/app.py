@@ -13,7 +13,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ImportError as exc:
         raise SystemExit(
             "Asset Source Finder requires PySide6. Install with "
-            "'python -m pip install -e ".[gui]"'.
+            "'python -m pip install -e \".[gui]\"'."
         ) from exc
 
     from aesthetic_studio.source_finder.window import SourceFinderWindow
