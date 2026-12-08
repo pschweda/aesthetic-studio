@@ -20,6 +20,7 @@ Start here:
 - [Architecture overview](docs/ARCHITECTURE.md)
 - [Timeline project format](docs/TIMELINE_FORMAT.md)
 - [Sequence generation](docs/SEQUENCE_GENERATION.md)\n- [Desktop GUI](docs/GUI.md)
+- [Asset Source Finder](docs/ASSET_SOURCE_FINDER.md)
 
 ## Planned workflow
 
