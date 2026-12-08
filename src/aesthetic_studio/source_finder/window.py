@@ -480,7 +480,8 @@ class SourceFinderWindow(QMainWindow):
         matches = sum(len(item.candidates) for item in report.items)
         self.folder_status.setText(
             f"Research finished: {completed} completed, {failed} failed, "
-            f"{matches} exact match(es). Similar images are excluded. Results and statuses were saved after each image."
+            f"{matches} exact match(es). Similar images are excluded. "
+            "Results and statuses were saved after each image."
         )
         self.research_folder_button.setEnabled(True)
         self.scan_folder_button.setEnabled(True)
