@@ -850,7 +850,7 @@ def render_timeline(
         )
         filter_script_path = Path(filter_name)
         with os.fdopen(
-            filter_descriptor, "w", encoding="utf-8", newline="\\n"
+            filter_descriptor, "w", encoding="utf-8"
         ) as filter_file:
             filter_file.write(base_command.filter_complex)
 
