@@ -5,7 +5,6 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
-
 import urllib.parse
 
 
@@ -78,7 +77,8 @@ def pinterest_original_variant(value: str) -> str | None:
 
 
 def media_type_from_url(value: str) -> str:
-    suffix = urllib.parse.urlparse(value).path.rsplit(".", 1)[-1].lower() if "." in urllib.parse.urlparse(value).path else ""
+    path = urllib.parse.urlparse(value).path
+    suffix = path.rsplit(".", maxsplit=1)[-1].lower() if "." in path else ""
     if suffix in {"jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"}:
         return "image"
     if suffix == "gif":
