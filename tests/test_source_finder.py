@@ -48,6 +48,7 @@ def test_direct_media_url_is_accepted_without_pinterest_api() -> None:
     result = resolve_pinterest_url("https://i.pinimg.com/736x/aa/bb/cc/image.gif")
     assert result.media_type is MediaType.GIF
     assert result.candidates[0].url.endswith("image.gif")
+    assert any("originals" in candidate.url for candidate in result.candidates)
 
 
 def test_private_network_urls_are_rejected() -> None:
