@@ -226,7 +226,8 @@ class SourceFinderWindow(QMainWindow):
         self.folder_results_table.horizontalHeader().setStretchLastSection(True)
         self.folder_note = QLabel(
             "When you start research, each selected image is uploaded to SerpApi and searched "
-            "with Google Lens exact-match search. Similar-image results are excluded. Uploads are "
+            "with Google Lens exact-match search. Similar-image results are excluded. Google's "
+            "exact-match classification is not a pixel-level identity guarantee. Uploads are "
             "limited to 500 KB; oversized or unsupported images are converted/resized in memory. "
             "Original files are never modified. Each Lens search uses your SerpApi account and "
             "consumes a search credit."
