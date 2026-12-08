@@ -125,7 +125,7 @@ class SerpApiLensProvider:
                 item.get("actual_image_height")
                 or item.get("image_height")
                 or item.get("original_height")
-            
+            )
             kind = media_type_from_url(image_url)
             candidates.append(
                 AssetCandidate(
