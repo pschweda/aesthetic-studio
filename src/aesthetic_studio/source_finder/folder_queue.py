@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -106,7 +106,7 @@ def save_folder_queue(report: FolderScanReport, manifest_path: str | Path) -> Pa
     payload = {
         "schema_version": 1,
         "source_root": str(source_root),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "items": [asdict(item) for item in report.items],
         "skipped": report.skipped,
     }
