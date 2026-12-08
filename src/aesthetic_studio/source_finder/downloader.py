@@ -29,9 +29,15 @@ def download_candidate(
     destination_dir = Path(output_dir).expanduser()
     destination_dir.mkdir(parents=True, exist_ok=True)
     suffix = Path(url.split("?", 1)[0]).suffix.lower()
-    if suffix not in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".mp4", ".mov", ".webm", ".m4v"}:
+    allowed_suffixes = {
+        ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp",
+        ".mp4", ".mov", ".webm", ".m4v",
+    }
+    if suffix not in allowed_suffixes:
         suffix = ".bin"
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", candidate.title or "source")[:60].strip("._") or "source"
+    stem = re.sub(
+        r"[^A-Za-z0-9._-]+", "_", candidate.title or "source"
+    )[:60].strip("._") or "source"
     destination = destination_dir / f"{stem}{suffix}"
     counter = 2
     while destination.exists():
