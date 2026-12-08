@@ -6,7 +6,7 @@ import ipaddress
 import re
 import socket
 
-from urllib.parse import urlparse
+import urllib.parse
 
 
 _PIN_ID = re.compile(r"/pin/(\d+)(?:/|$)", re.IGNORECASE)
@@ -18,7 +18,7 @@ class SourceUrlError(ValueError):
 
 def parse_pinterest_pin_id(value: str) -> str | None:
     """Extract a numeric Pin ID from a canonical Pinterest URL."""
-    parsed = urlparse(value.strip())
+    parsed = urllib.parse.urlparse(value.strip())
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in {"http", "https"} or not (
         host == "pinterest.com" or host.endswith(".pinterest.com")
