@@ -246,3 +246,35 @@ def test_url_search_requests_exact_matches_only(monkeypatch) -> None:
     assert candidates == []
     params = parse_qs(urlparse(calls[0].full_url).query)
     assert params["type"] == ["exact_matches"]
+
+
+def test_provider_excludes_streaming_platforms_and_their_subdomains() -> None:
+    candidates = serpapi.SerpApiLensProvider._candidates(
+        {
+            "exact_matches": [
+                {
+                    "original": "https://i.scdn.co/image/cover.jpg",
+                    "link": "https://open.spotify.com/album/example",
+                },
+                {
+                    "original": "https://images.example/shazam-cover.jpg",
+                    "link": "https://www.shazam.com/track/example",
+                },
+                {
+                    "original": "https://images.example/deezer-cover.jpg",
+                    "link": "https://www.deezer.com/album/example",
+                },
+                {
+                    "original": "https://images.example/deezer-cdn-cover.jpg",
+                    "link": "https://cdn.dzcdn.net/cover.jpg",
+                },
+                {
+                    "original": "https://images.example/independent.jpg",
+                    "link": "https://spotify.com.example.org/independent-page",
+                },
+            ]
+        }
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].url == "https://images.example/independent.jpg"
