@@ -284,8 +284,10 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
     assert "-filter_complex" not in arguments
     assert "-filter_complex_script" in arguments
     assert "concat=n=200:v=1:a=0[vout]" in captured["filter_graph"]
-    assert "[199:v]" in captured["filter_graph"]
-    assert len(subprocess.list2cmdline(list(arguments))) < 32767
+    assert "[src199]" in captured["filter_graph"]
+    assert captured["filter_graph"].count("movie=filename=") == item_count
+    assert "-i" not in arguments
+    assert len(subprocess.list2cmdline(list(arguments))) < 1000
     script_path = Path(arguments[arguments.index("-filter_complex_script") + 1])
     assert not script_path.exists()
     assert result.file_size_bytes == len(b"large rendered mp4")
