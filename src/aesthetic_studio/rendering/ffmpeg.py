@@ -829,6 +829,7 @@ def render_timeline(
         saturation_amount=saturation_amount,
     )
     temporary_path: Path | None = None
+    filter_script_path: Path | None = None
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
@@ -839,7 +840,28 @@ def render_timeline(
         os.close(descriptor)
         temporary_path = Path(temporary_name)
         temporary_path.unlink()
-        arguments = base_command.arguments[:-1] + (str(temporary_path),)
+
+        # Keep the potentially very large filter graph out of the process
+        # command line. On Windows, CreateProcess has a 32,767-character
+        # command-line limit; complex timelines can exceed it even when the
+        # input and output paths themselves are valid.
+        filter_descriptor, filter_name = tempfile.mkstemp(
+            prefix="as_ff_", suffix=".filter"
+        )
+        filter_script_path = Path(filter_name)
+        with os.fdopen(
+            filter_descriptor, "w", encoding="utf-8", newline="\\n"
+        ) as filter_file:
+            filter_file.write(base_command.filter_complex)
+
+        command_arguments = list(base_command.arguments)
+        filter_index = command_arguments.index("-filter_complex")
+        command_arguments[filter_index : filter_index + 2] = [
+            "-filter_complex_script",
+            str(filter_script_path),
+        ]
+        command_arguments[-1] = str(temporary_path)
+        arguments = tuple(command_arguments)
         if cancel_check is None:
             try:
                 completed = subprocess.run(
@@ -964,3 +986,9 @@ def render_timeline(
             except OSError:
                 pass
         raise
+    finally:
+        if filter_script_path is not None:
+            try:
+                filter_script_path.unlink(missing_ok=True)
+            except OSError:
+                pass
