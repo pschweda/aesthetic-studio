@@ -7,7 +7,7 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -34,6 +34,8 @@ class FolderQueueItem:
     format: str
     status: QueueStatus = "pending"
     error: str = ""
+    candidates: list[dict[str, object]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def identity(self) -> str:
@@ -151,7 +153,7 @@ def load_folder_queue(manifest_path: str | Path) -> FolderScanReport:
             image_path = (root / relative).resolve()
             if not image_path.is_relative_to(root):
                 raise FolderQueueError("Queue image path escapes the original folder.")
-            item = FolderQueueItem(**raw)
+            item = FolderQueueItem(**{**raw, "candidates": raw.get("candidates", []), "warnings": raw.get("warnings", [])})
             if item.status not in {"pending", "completed", "failed"}:
                 raise FolderQueueError("Queue contains an unknown item status.")
             if not image_path.is_file():
