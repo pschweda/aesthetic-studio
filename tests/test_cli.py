@@ -1129,3 +1129,45 @@ def test_generate_command_rejects_malformed_category_weight(tmp_path: Path, caps
 
     assert exit_code == 1
     assert "CATEGORY=WEIGHT" in capsys.readouterr().out
+
+
+
+def test_render_command_renders_multiple_seeded_variants(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from aesthetic_studio.cli import _run_render
+    from aesthetic_studio.media.probe import probe_media
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    assets=[]
+    for i in range(4):
+        path=tmp_path/f"image-{i}.png"
+        Image.new("RGB",(64,36)).save(path)
+        assets.append(probe_media(path))
+    library_path=tmp_path/"library.json"
+    MediaLibrary({a.asset_id:a for a in assets}).save(library_path)
+    project_path=tmp_path/"template.json"
+    Timeline(name="Template",items=[
+        TimelineItem(source_path=assets[0].path,kind=TimelineItemKind.IMAGE,
+                     start_seconds=0,duration_seconds=2,asset_id=assets[0].asset_id),
+        TimelineItem(source_path=assets[1].path,kind=TimelineItemKind.IMAGE,
+                     start_seconds=2,duration_seconds=2,asset_id=assets[1].asset_id),
+    ]).save(project_path)
+    rendered=[]
+    def fake_render(timeline, output, **kwargs):
+        rendered.append((timeline,Path(output)))
+        return SimpleNamespace(output_path=str(output),duration_seconds=timeline.duration_seconds,
+            file_size_bytes=100,width=timeline.width,height=timeline.height,
+            has_audio=bool(timeline.audio_tracks))
+    monkeypatch.setattr("aesthetic_studio.cli.render_timeline",fake_render)
+    args=SimpleNamespace(variants=2,project=str(project_path),output=str(tmp_path/"out.mp4"),
+        seed_start=10,library=str(library_path),ffmpeg=None,ffprobe=None,timeout=None,
+        overwrite=False,json=True)
+    assert _run_render(args)==0
+    report=json.loads(capsys.readouterr().out)
+    assert report["variant_count"]==2
+    assert [p.name for _,p in rendered]==["out-seed-10.mp4","out-seed-11.mp4"]
+    assert [(i.start_seconds,i.duration_seconds) for i in rendered[0][0].items] == [
+        (i.start_seconds,i.duration_seconds) for i in rendered[1][0].items
+    ]

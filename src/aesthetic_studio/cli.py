@@ -25,6 +25,7 @@ from aesthetic_studio.generation import (
     compare_visual_coherence,
     evaluate_visual_sequence,
     generate_sequence,
+    generate_visual_variants,
     regenerate_selected_range,
 )
 from aesthetic_studio.generation.source_filter import filter_source_assets
@@ -144,6 +145,13 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--sync-interval", type=float, default=1.5)
     generate_parser.add_argument("--sync-tolerance", type=float, default=0.15)
     generate_parser.add_argument("--sync-min-gap", type=float, default=0.25)
+    generate_parser.add_argument(
+        "--beat-aware-durations", action="store_true",
+        help=(
+            "Choose variable clip durations near musical events within the "
+            "image/video duration ranges."
+        ),
+    )
     generate_parser.add_argument(
         "--visual-fade-in", type=float, default=0.0,
         help="Fade each visual item in from black, in seconds.",
@@ -354,6 +362,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument("--ffmpeg", help="Explicit FFmpeg executable path.")
     render_parser.add_argument("--ffprobe", help="Explicit FFprobe executable path.")
+    render_parser.add_argument(
+        "--variants", type=int, default=1,
+        help="Render multiple seeded visual variants with identical timing and overlays.",
+    )
+    render_parser.add_argument(
+        "--seed-start", type=int, default=0,
+        help="First seed used by --variants.",
+    )
+    render_parser.add_argument(
+        "--library", default=".local/media-library.json",
+        help="Media library for selecting variant visuals.",
+    )
     render_parser.add_argument("--json", action="store_true")
 
     return parser
@@ -817,9 +837,11 @@ def _run_generate(args: argparse.Namespace) -> int:
             soundtrack = None
 
         audio_analysis = None
-        if args.sync_to_audio:
-            if not args.audio:
-                raise MusicIntegrationError("--sync-to-audio requires --audio.")
+        if args.sync_to_audio and not args.audio:
+            raise MusicIntegrationError("--sync-to-audio requires --audio.")
+        if args.beat_aware_durations and not args.audio:
+            raise MusicIntegrationError("--beat-aware-durations requires --audio.")
+        if args.sync_to_audio or args.beat_aware_durations:
             audio_analysis = analyze_audio_file(args.audio)
 
         library = _load_library(args.library)
@@ -860,6 +882,7 @@ def _run_generate(args: argparse.Namespace) -> int:
             sync_interval_seconds=args.sync_interval,
             sync_tolerance_seconds=args.sync_tolerance,
             sync_min_gap_seconds=args.sync_min_gap,
+            beat_aware_durations=args.beat_aware_durations,
             project_name=args.name,
         )
         timeline = generate_sequence(
@@ -924,6 +947,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         "eligible_source_asset_count": len(source_assets),
         "category_weights": dict(settings.category_weights),
         "audio_sync_enabled": audio_analysis is not None,
+        "beat_aware_durations": settings.beat_aware_durations,
         "audio_sync_tempo_bpm": audio_analysis.tempo_bpm if audio_analysis else None,
         "audio_sync_event_count": len(audio_analysis.events) if audio_analysis else 0,
     }
@@ -1322,46 +1346,64 @@ def _run_inspect(args: argparse.Namespace) -> int:
 
 def _run_render(args: argparse.Namespace) -> int:
     try:
+        if args.variants < 1:
+            raise TimelineValidationError("--variants must be at least one.")
         timeline = Timeline.load(args.project)
-        output_path = args.output or str(
+        output_path = Path(args.output) if args.output else (
             Path(".local") / "renders" / f"{Path(args.project).stem}.mp4"
         )
-        result = render_timeline(
-            timeline,
-            output_path,
-            ffmpeg_path=args.ffmpeg,
-            ffprobe_path=args.ffprobe,
-            timeout_seconds=args.timeout,
-            overwrite=args.overwrite,
-        )
+        if args.variants == 1:
+            results = [render_timeline(
+                timeline, str(output_path), ffmpeg_path=args.ffmpeg,
+                ffprobe_path=args.ffprobe, timeout_seconds=args.timeout,
+                overwrite=args.overwrite,
+            )]
+        else:
+            library = _load_library(args.library)
+            seeds = list(range(args.seed_start, args.seed_start + args.variants))
+            variants = generate_visual_variants(
+                timeline, library.assets.values(), seeds,
+                SequenceSettings(seed=args.seed_start, no_repeat_window=1),
+            )
+            results = []
+            for seed, variant in zip(seeds, variants, strict=True):
+                destination = output_path.with_name(
+                    f"{output_path.stem}-seed-{seed}{output_path.suffix or '.mp4'}"
+                )
+                if destination.exists() and not args.overwrite:
+                    raise TimelineFileError(
+                        f"Output already exists: {destination}; pass --overwrite to replace it."
+                    )
+                results.append(render_timeline(
+                    variant, str(destination), ffmpeg_path=args.ffmpeg,
+                    ffprobe_path=args.ffprobe, timeout_seconds=args.timeout,
+                    overwrite=args.overwrite,
+                ))
     except (
-        FFmpegRenderError,
-        TimelineFileError,
-        TimelineValidationError,
-        OSError,
+        FFmpegRenderError, MediaLibraryError, SequenceGenerationError,
+        TimelineFileError, TimelineValidationError, OSError,
     ) as exc:
         print(f"ERROR: {exc}")
         return 1
-
-    summary = {
-        "project": args.project,
-        "output": result.output_path,
+    summaries = [{
+        "project": args.project, "output": result.output_path,
         "duration_seconds": result.duration_seconds,
         "file_size_bytes": result.file_size_bytes,
-        "width": result.width,
-        "height": result.height,
+        "width": result.width, "height": result.height,
         "has_audio": result.has_audio,
-    }
+    } for result in results]
     if args.json:
-        print(json.dumps(summary, indent=2))
+        print(json.dumps({"variant_count": len(summaries), "renders": summaries}
+                         if len(summaries) > 1 else summaries[0], indent=2))
     else:
-        print(f"Rendered video: {result.output_path}")
-        print(
-            f"Duration: {result.duration_seconds:.2f}s | "
-            f"Resolution: {result.width}x{result.height}"
-        )
-        print(f"File size: {result.file_size_bytes:,} bytes")
-        print(f"Soundtrack: {'included' if result.has_audio else 'none'}")
+        for summary in summaries:
+            print(f"Rendered video: {summary['output']}")
+            print(
+                f"Duration: {summary['duration_seconds']:.2f}s | "
+                f"Resolution: {summary['width']}x{summary['height']}"
+            )
+            print(f"File size: {summary['file_size_bytes']:,} bytes")
+            print(f"Soundtrack: {'included' if summary['has_audio'] else 'none'}")
     return 0
 
 

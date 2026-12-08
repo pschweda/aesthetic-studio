@@ -141,3 +141,74 @@ def plan_sync_cuts(
         requested_time = next_requested
 
     return tuple(cuts)
+
+
+def plan_beat_aware_cuts(
+    analysis: AudioAnalysis,
+    *,
+    target_duration_seconds: float,
+    min_duration_seconds: float,
+    max_duration_seconds: float,
+    event_types: Iterable[SyncEventType] = (
+        SyncEventType.BEAT,
+        SyncEventType.ONSET,
+    ),
+) -> tuple[SyncCut, ...]:
+    """Plan variable clip boundaries near events while respecting duration bounds."""
+    if not isinstance(analysis, AudioAnalysis):
+        raise SyncPlanningError("analysis must be an AudioAnalysis instance.")
+    for name, value in (
+        ("target_duration_seconds", target_duration_seconds),
+        ("min_duration_seconds", min_duration_seconds),
+        ("max_duration_seconds", max_duration_seconds),
+    ):
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0
+        ):
+            raise SyncPlanningError(f"{name} must be finite and greater than zero.")
+    if min_duration_seconds > max_duration_seconds:
+        raise SyncPlanningError("min_duration_seconds cannot exceed max_duration_seconds.")
+    if target_duration_seconds > analysis.duration_seconds:
+        raise SyncPlanningError(
+            "target_duration_seconds cannot exceed the analyzed audio duration."
+        )
+    try:
+        selected_types = {SyncEventType(event_type) for event_type in event_types}
+    except (TypeError, ValueError) as exc:
+        raise SyncPlanningError("event_types contains an unsupported event type.") from exc
+    if not selected_types:
+        raise SyncPlanningError("event_types must contain at least one event type.")
+    candidates = sorted(
+        (event for event in analysis.events
+         if event.event_type in selected_types
+         and 0 < event.time_seconds < target_duration_seconds),
+        key=lambda event: (event.time_seconds, event.event_id),
+    )
+    used: set[str] = set()
+    cuts: list[SyncCut] = []
+    elapsed = 0.0
+    preferred = (min_duration_seconds + max_duration_seconds) / 2
+    epsilon = 1e-9
+    while target_duration_seconds - elapsed > max_duration_seconds + epsilon:
+        earliest = elapsed + min_duration_seconds
+        latest = min(elapsed + max_duration_seconds,
+                     target_duration_seconds - min_duration_seconds)
+        if latest < earliest - epsilon:
+            break
+        requested = min(max(elapsed + preferred, earliest), latest)
+        eligible = [event for event in candidates
+                    if event.event_id not in used
+                    and earliest - epsilon <= event.time_seconds <= latest + epsilon]
+        if eligible:
+            chosen = min(eligible, key=lambda event: (
+                abs(event.time_seconds - requested), -event.strength,
+                event.time_seconds, event.event_id))
+            cut = SyncCut(requested, chosen.time_seconds, chosen.event_id,
+                          chosen.event_type, chosen.strength)
+            used.add(chosen.event_id)
+        else:
+            cut = SyncCut(requested, requested)
+        cuts.append(cut)
+        elapsed = cut.cut_time_seconds
+    return tuple(cuts)

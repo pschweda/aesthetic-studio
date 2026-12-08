@@ -16,6 +16,7 @@ from aesthetic_studio.generation.sequence import (
     SequenceGenerationError,
     SequenceSettings,
     generate_sequence,
+    generate_visual_variants,
 )
 from aesthetic_studio.generation.visual_effect_sync import (
     VisualEffectCurve,
@@ -57,6 +58,7 @@ __all__ = [
     "compare_visual_coherence",
     "evaluate_visual_sequence",
     "generate_sequence",
+    "generate_visual_variants",
     "map_emphasis_to_image_motion",
     "map_emphasis_to_visual_effects",
     "plan_visual_emphasis",
