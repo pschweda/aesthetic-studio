@@ -226,4 +226,23 @@ def test_results_overview_renders_clickable_external_links(monkeypatch) -> None:
     assert cell.openExternalLinks() is True
     assert cell.toolTip() == url
     assert url in cell.text()
+    assert table.item(0, 0).text() == url
     app.processEvents()
+
+
+
+def test_url_search_requests_exact_matches_only(monkeypatch) -> None:
+    calls = []
+
+    def fake_urlopen(request, timeout, context):
+        calls.append(request)
+        return _Response({"exact_matches": []})
+
+    monkeypatch.setattr(serpapi, "urlopen", fake_urlopen)
+    candidates = serpapi.SerpApiLensProvider("test-key").search(
+        "https://images.example/reference.jpg"
+    )
+
+    assert candidates == []
+    params = parse_qs(urlparse(calls[0].full_url).query)
+    assert params["type"] == ["exact_matches"]
