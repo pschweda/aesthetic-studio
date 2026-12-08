@@ -881,3 +881,45 @@ def test_visual_variants_keep_clip_timing_and_text_unchanged(tmp_path: Path) -> 
             if item.kind is TimelineItemKind.VIDEO:
                 duration = next(a.duration_seconds for a in assets if a.asset_id == item.asset_id)
                 assert item.source_in_seconds + item.duration_seconds <= duration + 1e-9
+
+
+
+def test_beat_aware_generation_respects_each_media_type_range(tmp_path: Path) -> None:
+    assets = make_assets(tmp_path)
+    analysis = AudioAnalysis(
+        source_path="track.wav",
+        duration_seconds=12.0,
+        events=[
+            SyncEvent(time_seconds=value, event_type=SyncEventType.BEAT, strength=0.8)
+            for value in (1.7, 3.8, 5.9, 8.0, 10.1)
+        ],
+    )
+    timeline = generate_sequence(
+        assets,
+        12.0,
+        SequenceSettings(
+            video_min_seconds=0.5,
+            video_max_seconds=2.0,
+            image_min_seconds=2.0,
+            image_max_seconds=5.0,
+            beat_aware_durations=True,
+            seed=42,
+        ),
+        audio_analysis=analysis,
+    )
+
+    assert len({round(item.duration_seconds, 2) for item in timeline.items}) > 1
+    for item in timeline.items:
+        if item.kind is TimelineItemKind.VIDEO:
+            assert 0.5 <= item.duration_seconds <= 2.0
+        else:
+            assert 2.0 <= item.duration_seconds <= 5.0
+
+
+def test_beat_aware_generation_requires_audio_analysis(tmp_path: Path) -> None:
+    with pytest.raises(SequenceGenerationError, match="requires analyzed soundtrack"):
+        generate_sequence(
+            make_assets(tmp_path),
+            12.0,
+            SequenceSettings(beat_aware_durations=True),
+        )
