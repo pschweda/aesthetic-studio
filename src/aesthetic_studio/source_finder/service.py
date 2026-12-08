@@ -48,7 +48,9 @@ def resolve_pinterest_url(
                 except ReverseSearchError as exc:
                     result.warnings.append(str(exc))
             elif not serpapi_key and direct_kind in {"image", "gif"}:
-                result.warnings.append("Set SERPAPI_API_KEY to enable Google Lens source discovery.")
+                result.warnings.append(
+                    "Set SERPAPI_API_KEY to enable Google Lens source discovery."
+                )
             result.candidates = rank_candidates(_deduplicate(result.candidates))
         else:
             result.errors.append("This is not a recognized Pinterest Pin URL or direct media URL.")
@@ -96,7 +98,11 @@ def resolve_pinterest_url(
         # Lens is an image-search provider. For video Pins, the API's preview image
         # is searched when one is present; it does not prove a video match.
         image_candidate = next(
-            (item for item in result.candidates if item.media_type in {MediaType.IMAGE, MediaType.GIF}),
+            (
+                item
+                for item in result.candidates
+                if item.media_type in {MediaType.IMAGE, MediaType.GIF}
+            ),
             None,
         )
         if image_candidate:
@@ -107,14 +113,17 @@ def resolve_pinterest_url(
                 result.warnings.append(str(exc))
         else:
             result.warnings.append(
-                "Reverse visual search needs a still-image preview; no image preview was exposed by the Pin API."
+                "Reverse visual search needs a still-image preview; "
+                "no image preview was exposed by the Pin API."
             )
     elif not serpapi_key:
         result.warnings.append("Set SERPAPI_API_KEY to enable Google Lens source discovery.")
 
     result.candidates = rank_candidates(_deduplicate(result.candidates))
     if not result.candidates:
-        result.warnings.append("No downloadable media variants were exposed by the connected sources.")
+        result.warnings.append(
+            "No downloadable media variants were exposed by the connected sources."
+        )
     return result
 
 
