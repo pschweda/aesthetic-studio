@@ -50,6 +50,8 @@ def _set_link_cell(table: QTableWidget, row: int, column: int, label: str, url: 
     link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     link.setOpenExternalLinks(True)
     link.setToolTip(url)
+    # Keep the URL in the backing item for existing selection/download logic.
+    table.setItem(row, column, QTableWidgetItem(url))
     table.setCellWidget(row, column, link)
 
 
