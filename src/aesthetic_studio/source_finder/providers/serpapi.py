@@ -1,4 +1,4 @@
-"""Google Lens visual-match discovery through SerpApi, for URLs and local files."""
+"""Google Lens exact-image-match discovery through SerpApi, for URLs and local files."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class SerpApiLensProvider:
         params = {
             "engine": "google_lens",
             "url": image_url,
-            "type": "visual_matches",
+            "type": "exact_matches",
             "api_key": self.api_key,
         }
         payload = self._get_json(f"https://serpapi.com/search.json?{urlencode(params)}")
@@ -109,22 +109,22 @@ class SerpApiLensProvider:
     @staticmethod
     def _candidates(payload: dict) -> list[AssetCandidate]:
         candidates: list[AssetCandidate] = []
-        for item in payload.get("visual_matches", []):
+        for item in payload.get("exact_matches", []):
             if not isinstance(item, dict):
                 continue
-            image_url = item.get("original") or item.get("thumbnail")
+            image_url = item.get("image") or item.get("original") or item.get("thumbnail")
             page_url = item.get("link")
             if not isinstance(image_url, str) or not image_url.startswith("https://"):
                 continue
-            width = item.get("image_width") or item.get("original_width")
-            height = item.get("image_height") or item.get("original_height")
+            width = item.get("actual_image_width") or item.get("image_width") or item.get("original_width")
+            height = item.get("actual_image_height") or item.get("image_height") or item.get("original_height")
             kind = media_type_from_url(image_url)
             candidates.append(
                 AssetCandidate(
                     url=image_url,
                     page_url=page_url if isinstance(page_url, str) else None,
                     title=str(item.get("title") or ""),
-                    source=str(item.get("source") or "Google Lens match"),
+                    source=str(item.get("source") or "Google Lens exact match"),
                     media_type=(
                         MediaType(kind)
                         if kind in MediaType._value2member_map_
@@ -132,6 +132,11 @@ class SerpApiLensProvider:
                     ),
                     width=width if isinstance(width, int) else None,
                     height=height if isinstance(height, int) else None,
+                    is_exact_match=True,
+                    is_original=bool(item.get("image") or item.get("original")),
+                    notes=([] if item.get("image") or item.get("original") else [
+                        "Google Lens supplied a preview only. Open the source page to locate the full-resolution image."
+                    ]),
                 )
             )
         return candidates
