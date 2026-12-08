@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )

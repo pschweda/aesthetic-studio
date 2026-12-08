@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QTableWidget,
     QTableWidgetItem,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )

@@ -21,10 +21,10 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QProgressBar,
+    QScrollArea,
     QPushButton,
     QSlider,
     QSpinBox,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -36,12 +36,13 @@ from aesthetic_studio.audio import (
 )
 from aesthetic_studio.generation import (
     ImageMotionCurve,
+    SequenceSettings,
     VisualEffectCurve,
+    generate_visual_variants,
     map_emphasis_to_image_motion,
     map_emphasis_to_visual_effects,
     plan_visual_emphasis,
 )
-from aesthetic_studio.generation import SequenceSettings, generate_visual_variants
 from aesthetic_studio.media.library import MediaLibrary
 from aesthetic_studio.project.models import Timeline, TimelineItemKind
 from aesthetic_studio.rendering import (
@@ -457,7 +458,8 @@ class RenderSettingsPanel(QWidget):
         self.variant_count.setRange(1, 100)
         self.variant_count.setValue(1)
         self.variant_count.setToolTip(
-            "Render multiple versions with identical clip timing and text, but different seeded visuals."
+            "Render multiple versions with identical clip timing and text, "
+            "but different seeded visuals."
         )
         form.addRow("Visual variants", self.variant_count)
 
