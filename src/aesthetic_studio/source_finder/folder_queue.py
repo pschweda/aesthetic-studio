@@ -132,9 +132,12 @@ def load_folder_queue(manifest_path: str | Path) -> FolderScanReport:
         payload = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise FolderQueueError(f"Could not read queue manifest: {exc}") from exc
-    if payload.get("schema_version") != 1:
-        raise FolderQueueError("Unsupported folder queue manifest version.")
-    root = Path(payload.get("source_root", "")).resolve()
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        raise FolderQueueError("Unsupported or invalid folder queue manifest.")
+    source_root = payload.get("source_root")
+    if not isinstance(source_root, str) or not source_root:
+        raise FolderQueueError("Queue manifest does not contain a valid source folder.")
+    root = Path(source_root).resolve()
     if not root.is_dir():
         raise FolderQueueError(f"Original image folder is no longer available: {root}")
 
@@ -150,6 +153,12 @@ def load_folder_queue(manifest_path: str | Path) -> FolderScanReport:
             item = FolderQueueItem(**raw)
             if item.status not in {"pending", "completed", "failed"}:
                 raise FolderQueueError("Queue contains an unknown item status.")
+            if not image_path.is_file():
+                item.status = "failed"
+                item.error = "Original image is missing; rescan the source folder."
+            elif _sha256_file(image_path) != item.sha256:
+                item.status = "failed"
+                item.error = "Original image changed since scanning; rescan before researching."
             items.append(item)
         except (KeyError, TypeError) as exc:
             raise FolderQueueError(f"Invalid queue item: {exc}") from exc
