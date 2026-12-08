@@ -854,3 +854,32 @@ def test_category_mix_rejects_categories_missing_from_eligible_library(
             5,
             SequenceSettings(category_weights=(("Abstract", 1),)),
         )
+
+
+
+def test_visual_variants_keep_clip_timing_and_text_unchanged(tmp_path: Path) -> None:
+    from aesthetic_studio.generation.sequence import generate_visual_variants
+    from aesthetic_studio.project.models import TextOverlay
+    assets = make_assets(tmp_path)
+    template = generate_sequence(
+        assets, 12,
+        SequenceSettings(video_min_seconds=2, video_max_seconds=2,
+                         image_min_seconds=2, image_max_seconds=2, seed=11),
+    )
+    template.text_overlays.append(
+        TextOverlay(text="unchanged", start_seconds=1, duration_seconds=2)
+    )
+    variants = generate_visual_variants(
+        template, assets, (101, 202), SequenceSettings(no_repeat_window=0)
+    )
+    assert len(variants) == 2
+    expected = [(i.start_seconds, i.duration_seconds, i.kind) for i in template.items]
+    for variant in variants:
+        assert [(i.start_seconds, i.duration_seconds, i.kind) for i in variant.items] == expected
+        assert [x.to_dict() for x in variant.text_overlays] == [
+            x.to_dict() for x in template.text_overlays
+        ]
+        for item in variant.items:
+            if item.kind is TimelineItemKind.VIDEO:
+                duration = next(a.duration_seconds for a in assets if a.asset_id == item.asset_id)
+                assert item.source_in_seconds + item.duration_seconds <= duration + 1e-9

@@ -7,11 +7,11 @@ import math
 import random
 import uuid
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from aesthetic_studio.audio.analysis import AudioAnalysis, SyncEventType
-from aesthetic_studio.audio.sync import SyncPlanningError, plan_sync_cuts
+from aesthetic_studio.audio.sync import SyncPlanningError, plan_beat_aware_cuts, plan_sync_cuts
 from aesthetic_studio.media.models import (
     VISUAL_DESCRIPTOR_VERSION,
     MediaAsset,
@@ -47,6 +47,7 @@ class SequenceSettings:
     fit_mode: str = "cover"
     image_motion: str = "static"
     sync_interval_seconds: float = 1.5
+    beat_aware_durations: bool = False
     sync_tolerance_seconds: float = 0.15
     sync_min_gap_seconds: float = 0.25
     visual_coherence_weight: float = 0.0
@@ -112,6 +113,8 @@ class SequenceSettings:
                 raise SequenceGenerationError(
                     f"{name} must be finite and between {minimum:g} and {maximum:g}."
                 )
+        if not isinstance(self.beat_aware_durations, bool):
+            raise SequenceGenerationError("beat_aware_durations must be a boolean.")
         if not isinstance(self.audio_reactive_motion, bool) or not isinstance(
             self.audio_reactive_color, bool
         ):
@@ -418,6 +421,8 @@ def generate_sequence(
 
     if audio_analysis is not None and not isinstance(audio_analysis, AudioAnalysis):
         raise SequenceGenerationError("audio_analysis must be an AudioAnalysis instance or None.")
+    if settings.beat_aware_durations and audio_analysis is None:
+        raise SequenceGenerationError("beat_aware_durations requires analyzed soundtrack events.")
 
     images, videos = _usable_assets(assets)
     if not images and not videos:
@@ -472,14 +477,23 @@ def generate_sequence(
     sync_boundaries: list[float] = []
     if audio_analysis is not None:
         try:
-            sync_cuts = plan_sync_cuts(
-                audio_analysis,
-                target_duration_seconds=target_duration_seconds,
-                interval_seconds=settings.sync_interval_seconds,
-                tolerance_seconds=settings.sync_tolerance_seconds,
-                min_gap_seconds=settings.sync_min_gap_seconds,
-                event_types=settings.sync_event_types,
-            )
+            if settings.beat_aware_durations:
+                sync_cuts = plan_beat_aware_cuts(
+                    audio_analysis,
+                    target_duration_seconds=target_duration_seconds,
+                    min_duration_seconds=min(settings.image_min_seconds, settings.video_min_seconds),
+                    max_duration_seconds=max(settings.image_max_seconds, settings.video_max_seconds),
+                    event_types=settings.sync_event_types,
+                )
+            else:
+                sync_cuts = plan_sync_cuts(
+                    audio_analysis,
+                    target_duration_seconds=target_duration_seconds,
+                    interval_seconds=settings.sync_interval_seconds,
+                    tolerance_seconds=settings.sync_tolerance_seconds,
+                    min_gap_seconds=settings.sync_min_gap_seconds,
+                    event_types=settings.sync_event_types,
+                )
         except SyncPlanningError as exc:
             raise SequenceGenerationError(f"Could not plan audio-synchronized cuts: {exc}") from exc
         sync_boundaries = [
@@ -630,3 +644,71 @@ def generate_sequence(
         items=items,
         project_id=project_id,
     )
+
+
+def generate_visual_variants(
+    template: Timeline,
+    assets: Iterable[MediaAsset],
+    seeds: Iterable[int],
+    settings: SequenceSettings | None = None,
+) -> tuple[Timeline, ...]:
+    """Create seed-specific visuals while preserving all template timing and overlays."""
+    if not isinstance(template, Timeline):
+        raise SequenceGenerationError("template must be a Timeline instance.")
+    seed_values = tuple(seeds)
+    if not seed_values:
+        raise SequenceGenerationError("At least one variant seed is required.")
+    if any(isinstance(seed, bool) or not isinstance(seed, int) for seed in seed_values):
+        raise SequenceGenerationError("Every variant seed must be an integer.")
+    if len(seed_values) != len(set(seed_values)):
+        raise SequenceGenerationError("Variant seeds cannot contain duplicates.")
+    settings = settings or SequenceSettings()
+    images, videos = _usable_assets(assets)
+    variants: list[Timeline] = []
+    motions = ("zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down")
+    for seed in seed_values:
+        rng = random.Random(seed)
+        usage: dict[str, int] = {}
+        recent: list[str] = []
+        previous: MediaAsset | None = None
+        new_items: list[TimelineItem] = []
+        for index, item in enumerate(template.items):
+            if item.locked:
+                new_items.append(replace(item))
+                continue
+            candidates = images if item.kind is TimelineItemKind.IMAGE else [
+                asset for asset in videos
+                if float(asset.duration_seconds) >= item.duration_seconds
+            ]
+            if not candidates:
+                raise SequenceGenerationError(
+                    f"No eligible source can fill template clip {index + 1}."
+                )
+            asset = _choose_asset(
+                candidates, recent, usage, rng, settings.no_repeat_window,
+                settings.max_asset_reuses, previous, settings.visual_coherence_weight,
+                settings.category_weights,
+            )
+            source_duration = float(asset.duration_seconds or 0)
+            max_in = max(0.0, source_duration - item.duration_seconds)
+            source_in = rng.uniform(0.0, max_in) if max_in else 0.0
+            motion = rng.choice(motions) if item.kind is TimelineItemKind.IMAGE else "static"
+            item_id = str(uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"aesthetic-studio:variant:{template.project_id}:{seed}:{index}:{asset.asset_id}",
+            ))
+            new_items.append(replace(
+                item, source_path=asset.path, asset_id=asset.asset_id,
+                source_in_seconds=source_in, image_motion=motion, item_id=item_id,
+            ))
+            recent.append(asset.asset_id)
+            usage[asset.asset_id] = usage.get(asset.asset_id, 0) + 1
+            previous = asset
+        variants.append(replace(
+            template, name=f"{template.name} (seed {seed})", items=new_items,
+            project_id=str(uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"aesthetic-studio:variant-project:{template.project_id}:{seed}",
+            )),
+        ))
+    return tuple(variants)

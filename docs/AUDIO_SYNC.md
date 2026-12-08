@@ -65,3 +65,21 @@ nearby, the requested cut time remains unchanged.
 The lyric document must contain actual timestamps. Plain imported lyrics without
 alignment do not produce timed sync events. Use the existing lyric alignment or
 manual timing workflow before adding lyric events to the analysis.
+
+
+## Beat-aware variable clip durations
+
+This mode is separate from regular interval snapping. It searches for beat/onset
+events inside the configured minimum and maximum duration window for each clip.
+The closest eligible event to the midpoint target is selected; if none exists,
+the midpoint is used. The final segment stays within bounds whenever the total
+project duration permits.
+
+## Multiple seeded renders
+
+Use render with --variants N and --seed-start S to render N MP4 files from one
+project. Each version preserves exact clip boundaries and durations, soundtrack,
+text overlays, lyrics, transitions, output layout and project treatment. The
+media library supplies replacement visuals; video source in-points and still
+image motion are varied deterministically by seed. Output files use the suffix
+-seed-S.mp4. Existing files are not replaced unless --overwrite is supplied.
