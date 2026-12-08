@@ -2263,7 +2263,7 @@ def test_generation_panel_exposes_mutually_exclusive_audio_cut_modes(
 ) -> None:
     panel = GenerationSettingsPanel(tmp_path / "library.json")
     assert not panel.beat_aware_durations.isChecked()
-    assert not panel.beat_aware_durations.isEnabled() is False or True
+    assert panel.beat_aware_durations.isEnabled()
     panel.beat_aware_durations.setChecked(True)
     assert panel.beat_aware_durations.isChecked()
     assert not panel.sync_to_audio.isChecked()

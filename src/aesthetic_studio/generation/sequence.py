@@ -572,6 +572,17 @@ def generate_sequence(
                     else MediaKind.VIDEO
                 )
 
+        if settings.beat_aware_durations:
+            valid_for_kind = (
+                settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds
+                if kind is MediaKind.VIDEO
+                else settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds
+            )
+            if not valid_for_kind:
+                raise SequenceGenerationError(
+                    "The selected media type cannot satisfy this beat-aware clip duration. "
+                    "Adjust the media-type duration ranges or video share."
+                )
         if kind is MediaKind.VIDEO:
             asset = _choose_asset(
                 eligible_videos, recent_ids, usage_counts, rng,
