@@ -1,6 +1,6 @@
 """URL parsing and safe URL validation for source discovery."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import ipaddress
 import re
