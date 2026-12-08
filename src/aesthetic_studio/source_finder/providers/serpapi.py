@@ -8,7 +8,7 @@ import uuid
 from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import certifi
@@ -19,6 +19,17 @@ from aesthetic_studio.source_finder.urls import media_type_from_url
 
 SERPAPI_UPLOAD_LIMIT = 500 * 1024
 SUPPORTED_UPLOAD_FORMATS = {"JPEG", "PNG", "WEBP"}
+# These services commonly expose resized or upscaled catalogue artwork rather than
+# independent, higher-quality copies of the original image.
+EXCLUDED_SOURCE_DOMAINS = frozenset(
+    {
+        "spotify.com",
+        "scdn.co",
+        "shazam.com",
+        "deezer.com",
+        "dzcdn.net",
+    }
+)
 
 
 class ReverseSearchError(RuntimeError):
@@ -114,6 +125,8 @@ class SerpApiLensProvider:
                 continue
             image_url = item.get("image") or item.get("original") or item.get("thumbnail")
             page_url = item.get("link")
+            if _is_excluded_source(image_url, page_url):
+                continue
             if not isinstance(image_url, str) or not image_url.startswith("https://"):
                 continue
             width = (
