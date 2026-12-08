@@ -572,6 +572,14 @@ class SourceFinderWindow(QMainWindow):
         )
         if candidate is None:
             return
+        if candidate.is_exact_match and not candidate.is_original:
+            QMessageBox.information(
+                self,
+                "Open the source page",
+                "Google Lens returned an exact-match preview, not the full-resolution image. "
+                "Use the clickable Source page link in the overview to access the original.",
+            )
+            return
         try:
             path = download_candidate(candidate)
         except Exception as exc:
