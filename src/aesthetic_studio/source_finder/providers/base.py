@@ -15,3 +15,11 @@ class PinMetadataProvider(Protocol):
     def get_pin(self, pin_id: str) -> dict:
         """Return the API payload for one Pin."""
         ...
+
+
+class LocalImageSearchProvider(Protocol):
+    """Capability for reverse-searching a local image without publishing it."""
+
+    def search(self, image_path: str) -> dict:
+        """Return JSON-serializable candidates and provenance for one local image."""
+        ...
