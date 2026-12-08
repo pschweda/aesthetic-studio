@@ -612,7 +612,7 @@ def build_ffmpeg_command(
         source = _escape_filter_path(
             str(Path(item.source_path).expanduser().resolve())
         )
-        source_options = f"filename='{source}'"
+        source_options = f"filename='{source}':streams=v"
         if item.kind is TimelineItemKind.IMAGE:
             source_options += ":loop=-1"
         elif item.source_in_seconds > 0:

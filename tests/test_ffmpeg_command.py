@@ -612,5 +612,12 @@ def test_source_filter_paths_are_escaped_and_not_process_arguments(
     assert "movie=filename='" in command.filter_complex
     assert "folder with spaces" in command.filter_complex
     assert "\\," in command.filter_complex
+    assert ":streams=v" in command.filter_complex
+
+    from aesthetic_studio.rendering.ffmpeg import _escape_filter_path
+
+    assert _escape_filter_path(
+        r"C:\Users\Paul\Footage\clip,one.mp4"
+    ) == r"C\:\\Users\\Paul\\Footage\\clip\,one.mp4"
 
 
