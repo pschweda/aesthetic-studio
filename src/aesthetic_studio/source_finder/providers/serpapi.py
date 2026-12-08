@@ -29,7 +29,10 @@ class SerpApiLensProvider:
             "type": "visual_matches",
             "api_key": self.api_key,
         })
-        request = Request(f"https://serpapi.com/search.json?{query}", headers={"Accept": "application/json"})
+        request = Request(
+            f"https://serpapi.com/search.json?{query}",
+            headers={"Accept": "application/json"},
+        )
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -57,7 +60,11 @@ class SerpApiLensProvider:
                 page_url=page_url if isinstance(page_url, str) else None,
                 title=str(item.get("title") or ""),
                 source=str(item.get("source") or "Google Lens match"),
-                media_type=MediaType(kind) if kind in MediaType._value2member_map_ else MediaType.UNKNOWN,
+                media_type=(
+                    MediaType(kind)
+                    if kind in MediaType._value2member_map_
+                    else MediaType.UNKNOWN
+                ),
                 width=width if isinstance(width, int) else None,
                 height=height if isinstance(height, int) else None,
             ))
