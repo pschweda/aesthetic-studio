@@ -32,8 +32,12 @@ def test_media_type_recognizes_gif_and_video() -> None:
 
 
 def test_quality_ranking_prefers_higher_resolution() -> None:
-    small = AssetCandidate(url="https://cdn.example/s.jpg", width=640, height=480, media_type=MediaType.IMAGE)
-    large = AssetCandidate(url="https://cdn.example/l.jpg", width=3840, height=2160, media_type=MediaType.IMAGE)
+    small = AssetCandidate(
+        url="https://cdn.example/s.jpg", width=640, height=480, media_type=MediaType.IMAGE
+    )
+    large = AssetCandidate(
+        url="https://cdn.example/l.jpg", width=3840, height=2160, media_type=MediaType.IMAGE
+    )
     assert rank_candidates([small, large])[0] is large
 
 
