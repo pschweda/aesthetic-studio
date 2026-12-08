@@ -79,7 +79,7 @@ class SerpApiLensProvider:
         params = {
             "engine": "google_lens",
             "image_id": image_id,
-            "type": "visual_matches",
+            "type": "exact_matches",
             "api_key": self.api_key,
         }
         search_request = Request(
@@ -116,8 +116,16 @@ class SerpApiLensProvider:
             page_url = item.get("link")
             if not isinstance(image_url, str) or not image_url.startswith("https://"):
                 continue
-            width = item.get("actual_image_width") or item.get("image_width") or item.get("original_width")
-            height = item.get("actual_image_height") or item.get("image_height") or item.get("original_height")
+            width = (
+                item.get("actual_image_width")
+                or item.get("image_width")
+                or item.get("original_width")
+            )
+            height = (
+                item.get("actual_image_height")
+                or item.get("image_height")
+                or item.get("original_height")
+            
             kind = media_type_from_url(image_url)
             candidates.append(
                 AssetCandidate(
@@ -134,9 +142,14 @@ class SerpApiLensProvider:
                     height=height if isinstance(height, int) else None,
                     is_exact_match=True,
                     is_original=bool(item.get("image") or item.get("original")),
-                    notes=([] if item.get("image") or item.get("original") else [
-                        "Google Lens supplied a preview only. Open the source page to locate the full-resolution image."
-                    ]),
+                    notes=(
+                        []
+                        if item.get("image") or item.get("original")
+                        else [
+                            "Google Lens supplied a preview only. Open the source page "
+                            "to locate the full-resolution image."
+                        ]
+                    ),
                 )
             )
         return candidates
