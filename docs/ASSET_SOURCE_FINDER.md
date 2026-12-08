@@ -35,6 +35,11 @@ The tool can also be launched with the repository's Python environment using:
 python -m aesthetic_studio.source_finder.app
 ```
 
+On Windows, run `Launch-Local-Image-Research.bat` from the repository folder to
+start directly in the **Local image folder** tab. The launcher prefers the repository's
+`.venv` interpreter and installs the editable project plus GUI dependencies if they
+are not already importable.
+
 To open directly in the local image folder workflow (without switching tabs), use:
 
 ```powershell
