@@ -8,7 +8,7 @@ import uuid
 from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 import certifi
@@ -19,6 +19,17 @@ from aesthetic_studio.source_finder.urls import media_type_from_url
 
 SERPAPI_UPLOAD_LIMIT = 500 * 1024
 SUPPORTED_UPLOAD_FORMATS = {"JPEG", "PNG", "WEBP"}
+# These services commonly expose resized or upscaled catalogue artwork rather than
+# independent, higher-quality copies of the original image.
+EXCLUDED_SOURCE_DOMAINS = frozenset(
+    {
+        "spotify.com",
+        "scdn.co",
+        "shazam.com",
+        "deezer.com",
+        "dzcdn.net",
+    }
+)
 
 
 class ReverseSearchError(RuntimeError):
@@ -114,6 +125,8 @@ class SerpApiLensProvider:
                 continue
             image_url = item.get("image") or item.get("original") or item.get("thumbnail")
             page_url = item.get("link")
+            if _is_excluded_source(image_url, page_url):
+                continue
             if not isinstance(image_url, str) or not image_url.startswith("https://"):
                 continue
             width = (
@@ -154,6 +167,23 @@ class SerpApiLensProvider:
             )
         return candidates
 
+
+
+def _is_excluded_source(*urls: object) -> bool:
+    """Return whether an image or its source page belongs to a blocked platform."""
+    for value in urls:
+        if not isinstance(value, str):
+            continue
+        try:
+            hostname = (urlsplit(value).hostname or "").lower().rstrip(".")
+        except ValueError:
+            continue
+        if any(
+            hostname == domain or hostname.endswith(f".{domain}")
+            for domain in EXCLUDED_SOURCE_DOMAINS
+        ):
+            return True
+    return False
 
 def _prepare_upload(path: Path) -> tuple[bytes, str]:
     """Prepare a supported, <=500 KB upload in memory without touching the original."""
