@@ -265,6 +265,10 @@ def test_provider_excludes_streaming_platforms_and_their_subdomains() -> None:
                     "link": "https://www.deezer.com/album/example",
                 },
                 {
+                    "original": "https://images.example/catalogue-art.jpg",
+                    "source": "Spotify",
+                },
+                {
                     "original": "https://images.example/deezer-cdn-cover.jpg",
                     "link": "https://cdn.dzcdn.net/cover.jpg",
                 },
