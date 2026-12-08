@@ -18,7 +18,7 @@ class SourceUrlError(ValueError):
 
 def parse_pinterest_pin_id(value: str) -> str | None:
     """Extract a numeric Pin ID from a canonical Pinterest URL."""
-    parsed = urllib.parse.urllib.parse.urlparse(value.strip())
+    parsed = urllib.parse.urlparse(value.strip())
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in {"http", "https"} or not (
         host == "pinterest.com" or host.endswith(".pinterest.com")
