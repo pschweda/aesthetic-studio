@@ -1,15 +1,22 @@
-"""Independent PySide6 interface for resolving and downloading media sources."""
+"""Independent PySide6 interface for URL research and local-image queue preparation."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QThread, Signal
+import hashlib
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QThread, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -18,6 +25,13 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.source_finder.downloader import download_candidate
+from aesthetic_studio.source_finder.folder_queue import (
+    FolderQueueError,
+    FolderScanReport,
+    load_folder_queue,
+    save_folder_queue,
+    scan_image_folder,
+)
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
 from aesthetic_studio.source_finder.service import resolve_sources
 
@@ -42,16 +56,46 @@ class _ResolveWorker(QObject):
         self.finished.emit(results)
 
 
+class _FolderScanWorker(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, folder: str, recursive: bool) -> None:
+        super().__init__()
+        self.folder = folder
+        self.recursive = recursive
+
+    def run(self) -> None:
+        try:
+            self.finished.emit(scan_image_folder(self.folder, recursive=self.recursive))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class SourceFinderWindow(QMainWindow):
     """A standalone workspace; it does not open or modify Aesthetic Studio projects."""
 
     def __init__(self, *, pinterest_token: str = "", serpapi_key: str = "") -> None:
         super().__init__()
         self.setWindowTitle("Asset Source Finder — Aesthetic Studio")
-        self.resize(1120, 760)
+        self.resize(1180, 800)
         self._results: list[ResolutionResult] = []
+        self._folder_report: FolderScanReport | None = None
         self._thread: QThread | None = None
         self._worker: _ResolveWorker | None = None
+        self._folder_thread: QThread | None = None
+        self._folder_worker: _FolderScanWorker | None = None
+        self._build_url_tab(pinterest_token, serpapi_key)
+        self._build_folder_tab()
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.url_tab, "URL research")
+        self.tabs.addTab(self.folder_tab, "Local image folder")
+        self.setCentralWidget(self.tabs)
+
+    def _build_url_tab(self, pinterest_token: str, serpapi_key: str) -> None:
+        self.url_tab = QWidget()
+        layout = QVBoxLayout(self.url_tab)
         self.pinterest_token = QLineEdit(pinterest_token)
         self.pinterest_token.setEchoMode(QLineEdit.EchoMode.Password)
         self.serpapi_key = QLineEdit(serpapi_key)
@@ -76,8 +120,6 @@ class SourceFinderWindow(QMainWindow):
         self.search_button.clicked.connect(self._start_search)
         self.download_button.clicked.connect(self._download_selected)
 
-        central = QWidget(self)
-        layout = QVBoxLayout(central)
         layout.addWidget(QLabel("Pinterest links / direct media URLs"))
         layout.addWidget(self.links, 2)
         credentials = QHBoxLayout()
@@ -92,7 +134,162 @@ class SourceFinderWindow(QMainWindow):
         layout.addLayout(actions)
         layout.addWidget(self.table, 4)
         layout.addWidget(self.status)
-        self.setCentralWidget(central)
+
+    def _build_folder_tab(self) -> None:
+        self.folder_tab = QWidget()
+        layout = QVBoxLayout(self.folder_tab)
+        self.folder_path = QLineEdit()
+        self.folder_path.setPlaceholderText("Choose the folder containing your original images")
+        self.browse_folder_button = QPushButton("Browse…")
+        self.recursive_checkbox = QCheckBox("Include subfolders")
+        self.recursive_checkbox.setChecked(True)
+        self.scan_folder_button = QPushButton("Scan folder and prepare queue")
+        self.load_queue_button = QPushButton("Load saved queue…")
+        self.folder_status = QLabel(
+            "Select a folder to build a local image queue. Original files are never moved or changed."
+        )
+        self.folder_table = QTableWidget(0, 5)
+        self.folder_table.setHorizontalHeaderLabels(
+            ["Preview", "Relative file path", "Dimensions", "File size", "Queue status"]
+        )
+        self.folder_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.folder_table.setIconSize(QPixmap(64, 64).size())
+        self.folder_table.horizontalHeader().setStretchLastSection(True)
+        self.folder_table.verticalHeader().setDefaultSectionSize(72)
+        self.folder_note = QLabel(
+            "Important: this step only scans and saves the queue. It does not upload images or "
+            "run reverse-image search. The configured Google Lens provider currently accepts "
+            "public image URLs, not local files."
+        )
+        self.folder_note.setWordWrap(True)
+
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(self.folder_path, 1)
+        folder_row.addWidget(self.browse_folder_button)
+        actions = QHBoxLayout()
+        actions.addWidget(self.recursive_checkbox)
+        actions.addStretch(1)
+        actions.addWidget(self.load_queue_button)
+        actions.addWidget(self.scan_folder_button)
+        layout.addWidget(QLabel("Original image folder"))
+        layout.addLayout(folder_row)
+        layout.addLayout(actions)
+        layout.addWidget(self.folder_table, 1)
+        layout.addWidget(self.folder_status)
+        layout.addWidget(self.folder_note)
+        self.browse_folder_button.clicked.connect(self._browse_folder)
+        self.scan_folder_button.clicked.connect(self._start_folder_scan)
+        self.load_queue_button.clicked.connect(self._load_saved_queue)
+
+    def _browse_folder(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Choose original image folder")
+        if folder:
+            self.folder_path.setText(folder)
+
+    def _start_folder_scan(self) -> None:
+        folder = self.folder_path.text().strip()
+        if not folder:
+            QMessageBox.information(self, "No folder selected", "Choose an image folder first.")
+            return
+        self.scan_folder_button.setEnabled(False)
+        self.load_queue_button.setEnabled(False)
+        self.folder_status.setText("Scanning images and calculating stable file identities…")
+        self._folder_thread = QThread(self)
+        self._folder_worker = _FolderScanWorker(
+            folder, self.recursive_checkbox.isChecked()
+        )
+        self._folder_worker.moveToThread(self._folder_thread)
+        self._folder_thread.started.connect(self._folder_worker.run)
+        self._folder_worker.finished.connect(self._save_and_show_folder_report)
+        self._folder_worker.failed.connect(self._folder_scan_failed)
+        self._folder_worker.finished.connect(self._folder_thread.quit)
+        self._folder_worker.failed.connect(self._folder_thread.quit)
+        self._folder_thread.finished.connect(self._folder_worker.deleteLater)
+        self._folder_thread.finished.connect(self._folder_thread.deleteLater)
+        self._folder_thread.start()
+
+    def _save_and_show_folder_report(self, report: FolderScanReport) -> None:
+        root_digest = hashlib.sha256(report.root.encode("utf-8")).hexdigest()[:20]
+        manifest = (
+            Path.home()
+            / ".aesthetic-studio"
+            / "source-finder"
+            / "queues"
+            / f"{root_digest}.json"
+        )
+        try:
+            saved_path = save_folder_queue(report, manifest)
+        except FolderQueueError as exc:
+            self._folder_scan_failed(str(exc))
+            return
+        self._folder_report = report
+        self.folder_path.setText(report.root)
+        self._show_folder_report(report)
+        self.folder_status.setText(
+            f"Queue prepared: {report.total_images} image(s), "
+            f"{len(report.skipped)} unreadable/unsupported image(s). Saved to {saved_path}"
+        )
+        self.scan_folder_button.setEnabled(True)
+        self.load_queue_button.setEnabled(True)
+
+    def _folder_scan_failed(self, message: str) -> None:
+        self.folder_status.setText(f"Folder scan failed: {message}")
+        self.scan_folder_button.setEnabled(True)
+        self.load_queue_button.setEnabled(True)
+
+    def _load_saved_queue(self) -> None:
+        manifest, _ = QFileDialog.getOpenFileName(
+            self,
+            "Load saved image queue",
+            str(Path.home() / ".aesthetic-studio" / "source-finder" / "queues"),
+            "Queue manifests (*.json)",
+        )
+        if not manifest:
+            return
+        try:
+            report = load_folder_queue(manifest)
+        except FolderQueueError as exc:
+            QMessageBox.warning(self, "Could not load queue", str(exc))
+            return
+        self._folder_report = report
+        self.folder_path.setText(report.root)
+        self._show_folder_report(report)
+        self.folder_status.setText(
+            f"Loaded saved queue: {report.total_images} image(s), "
+            f"{sum(item.status == 'completed' for item in report.items)} completed, "
+            f"{sum(item.status == 'failed' for item in report.items)} failed. "
+            "Research execution is not yet enabled for local files."
+        )
+
+    def _show_folder_report(self, report: FolderScanReport) -> None:
+        self.folder_table.setRowCount(len(report.items))
+        root = Path(report.root)
+        for row, item in enumerate(report.items):
+            image_path = root / item.relative_path
+            pixmap = QPixmap(str(image_path))
+            if not pixmap.isNull():
+                pixmap = pixmap.scaled(
+                    64, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                preview = QLabel()
+                preview.setPixmap(pixmap)
+                preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.folder_table.setCellWidget(row, 0, preview)
+            else:
+                self.folder_table.setItem(row, 0, QTableWidgetItem("Unavailable"))
+            values = [
+                item.relative_path,
+                f"{item.width} × {item.height} ({item.format})",
+                f"{item.size_bytes / 1024:.1f} KB",
+                item.status,
+            ]
+            for column, value in enumerate(values, start=1):
+                cell = QTableWidgetItem(value)
+                if column == 1:
+                    cell.setToolTip(f"SHA-256: {item.sha256}")
+                self.folder_table.setItem(row, column, cell)
+            self.folder_table.setRowHeight(row, 72)
 
     def _start_search(self) -> None:
         urls = [line.strip() for line in self.links.toPlainText().splitlines() if line.strip()]
@@ -181,7 +378,8 @@ class SourceFinderWindow(QMainWindow):
         self.status.setText(f"Downloaded: {path}")
 
     def closeEvent(self, event) -> None:
-        if self._thread is not None and self._thread.isRunning():
-            self._thread.quit()
-            self._thread.wait(3000)
+        for thread in (self._thread, self._folder_thread):
+            if thread is not None and thread.isRunning():
+                thread.quit()
+                thread.wait(3000)
         event.accept()
