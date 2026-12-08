@@ -166,4 +166,4 @@ def test_beat_aware_cut_planner_uses_safe_fallback_without_events() -> None:
         min_duration_seconds=2.0, max_duration_seconds=3.0,
     )
     boundaries = [0.0, *(cut.cut_time_seconds for cut in cuts), 10.0]
-    assert [b-a for a,b in zip(boundaries,boundaries[1:])] == pytest.approx([2.5]*4)
+    assert [b-a for a,b in zip(boundaries, boundaries[1:], strict=True)] == pytest.approx([2.5]*4)
