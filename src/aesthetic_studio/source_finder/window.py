@@ -327,7 +327,8 @@ class SourceFinderWindow(QMainWindow):
             f"Loaded saved queue: {report.total_images} image(s), "
             f"{sum(item.status == 'completed' for item in report.items)} completed, "
             f"{sum(item.status == 'failed' for item in report.items)} failed. "
-            "Select pending images and start Google Lens research, or enable retry for failed items."
+            "Select pending images and start Google Lens research, "
+            "or enable retry for failed items."
         )
 
     def _show_folder_report(self, report: FolderScanReport) -> None:
