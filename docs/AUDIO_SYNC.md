@@ -83,3 +83,8 @@ text overlays, lyrics, transitions, output layout and project treatment. The
 media library supplies replacement visuals; video source in-points and still
 image motion are varied deterministically by seed. Output files use the suffix
 -seed-S.mp4. Existing files are not replaced unless --overwrite is supplied.
+
+
+For CLI generation, pass --beat-aware-durations together with --audio. The
+Generate tab exposes the same mode and analyzes the soundtrack asynchronously.
+This mode is mutually exclusive with regular fixed-interval audio cut snapping.

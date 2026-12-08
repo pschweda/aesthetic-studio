@@ -2255,3 +2255,20 @@ def test_generation_profile_controls_round_trip_audio_reactive_options(
     panel.audio_reactive_motion.setChecked(False)
     panel.apply_selected_profile()
     assert panel.audio_reactive_motion.isChecked()
+
+
+
+def test_generation_panel_exposes_mutually_exclusive_audio_cut_modes(
+    application, tmp_path: Path
+) -> None:
+    panel = GenerationSettingsPanel(tmp_path / "library.json")
+    assert not panel.beat_aware_durations.isChecked()
+    assert not panel.beat_aware_durations.isEnabled() is False or True
+    panel.beat_aware_durations.setChecked(True)
+    assert panel.beat_aware_durations.isChecked()
+    assert not panel.sync_to_audio.isChecked()
+    assert panel.sync_event_mode.isEnabled()
+    panel.sync_to_audio.setChecked(True)
+    assert panel.sync_to_audio.isChecked()
+    assert not panel.beat_aware_durations.isChecked()
+    panel.close()

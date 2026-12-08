@@ -174,6 +174,13 @@ class GenerationSettingsPanel(QWidget):
             "Choose variable clip durations near beats within the min/max ranges", self
         )
         self.beat_aware_durations.setObjectName("beatAwareDurations")
+        self.beat_aware_durations.toggled.connect(self._set_sync_controls_enabled)
+        self.sync_to_audio.toggled.connect(
+            lambda checked: self.beat_aware_durations.setChecked(False) if checked else None
+        )
+        self.beat_aware_durations.toggled.connect(
+            lambda checked: self.sync_to_audio.setChecked(False) if checked else None
+        )
         form.addRow("Beat-aware durations", self.beat_aware_durations)
         self.sync_to_audio.setObjectName("syncToAudio")
         self.sync_to_audio.toggled.connect(self._set_sync_controls_enabled)
@@ -468,6 +475,7 @@ class GenerationSettingsPanel(QWidget):
             sync_interval_seconds=self.sync_interval.value(),
             sync_tolerance_seconds=self.sync_tolerance.value(),
             sync_min_gap_seconds=self.sync_min_gap.value(),
+            beat_aware_durations=self.beat_aware_durations.isChecked(),
             sync_event_types=self._selected_sync_event_types(),
             project_name=self.project_name.text().strip() or "Generated sequence",
         )
@@ -574,6 +582,7 @@ class GenerationSettingsPanel(QWidget):
             sync_mode_index if sync_mode_index >= 0 else 0
         )
         self.sync_to_audio.setChecked(profile.sync_to_audio)
+        self.beat_aware_durations.setChecked(settings.beat_aware_durations)
         event_choices = (
             (SyncEventType.BEAT, SyncEventType.ONSET),
             (SyncEventType.DOWNBEAT,),
@@ -752,12 +761,12 @@ class GenerationSettingsPanel(QWidget):
             )
         return selected_assets
 
-    def _set_sync_controls_enabled(self, enabled: bool) -> None:
-        """Enable synchronization parameters only when audio sync is selected."""
+    def _set_sync_controls_enabled(self, _enabled: bool = False) -> None:
+        """Enable shared event-analysis controls when either sync mode is active."""
+        enabled = self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked()
         for control in (
             self.sync_event_mode,
             self.lyric_path,
-            self.beat_aware_durations,
             self.sync_interval,
             self.sync_tolerance,
             self.sync_min_gap,
