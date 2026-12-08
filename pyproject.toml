@@ -9,6 +9,7 @@ description = "A desktop application for generating music videos from mixed visu
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "certifi>=2024.2.2",
     "Pillow>=10.0",
 ]
 

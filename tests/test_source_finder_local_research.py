@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ssl
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -37,8 +38,8 @@ def test_serpapi_local_upload_then_google_lens_search(monkeypatch, tmp_path: Pat
     Image.new("RGB", (40, 30), "navy").save(image_path)
     calls = []
 
-    def fake_urlopen(request, timeout):
-        calls.append((request, timeout))
+    def fake_urlopen(request, timeout, context):
+        calls.append((request, timeout, context))
         if request.full_url == "https://serpapi.com/image":
             return _Response({"image_id": "temporary-image-id"})
         return _Response(
@@ -60,12 +61,15 @@ def test_serpapi_local_upload_then_google_lens_search(monkeypatch, tmp_path: Pat
     candidates = serpapi.SerpApiLensProvider("test-key").search_file(image_path)
 
     assert len(calls) == 2
-    upload_request, _ = calls[0]
+    upload_request, _, ssl_context = calls[0]
+    assert ssl_context.verify_mode == ssl.CERT_REQUIRED
+    assert ssl_context.check_hostname is True
     assert upload_request.get_method() == "POST"
     assert "multipart/form-data" in upload_request.get_header("Content-type")
     assert b"test-key" in upload_request.data
     assert b"reference.png" in upload_request.data
-    search_request, _ = calls[1]
+    search_request, _, search_ssl_context = calls[1]
+    assert search_ssl_context is ssl_context
     params = parse_qs(urlparse(search_request.full_url).query)
     assert params["engine"] == ["google_lens"]
     assert params["image_id"] == ["temporary-image-id"]

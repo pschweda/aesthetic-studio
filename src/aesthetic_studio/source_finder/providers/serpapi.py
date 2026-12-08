@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import ssl
 import uuid
 from io import BytesIO
 from pathlib import Path
@@ -10,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import certifi
 from PIL import Image, ImageOps
 
 from aesthetic_studio.source_finder.models import AssetCandidate, MediaType
@@ -29,6 +31,7 @@ class SerpApiLensProvider:
     def __init__(self, api_key: str, *, timeout: float = 45.0) -> None:
         self.api_key = api_key.strip()
         self.timeout = timeout
+        self.ssl_context = ssl.create_default_context(cafile=certifi.where())
         if not self.api_key:
             raise ReverseSearchError("A SerpApi API key is required.")
 
@@ -90,7 +93,7 @@ class SerpApiLensProvider:
 
     def _request_json(self, request: Request) -> dict:
         try:
-            with urlopen(request, timeout=self.timeout) as response:
+            with urlopen(request, timeout=self.timeout, context=self.ssl_context) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
