@@ -34,6 +34,7 @@ dev = [
 [project.scripts]
 aesthetic-studio = "aesthetic_studio.cli:main"
 aesthetic-studio-gui = "aesthetic_studio.gui.app:main"
+asset-source-finder = "aesthetic_studio.source_finder.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
