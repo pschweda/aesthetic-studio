@@ -90,7 +90,7 @@ def test_local_upload_converts_unsupported_format_in_memory(tmp_path: Path) -> N
 
 def test_local_upload_reduces_large_images_below_provider_limit(tmp_path: Path) -> None:
     image_path = tmp_path / "large.png"
-    Image.new("RGB", (2400, 1800), "navy").save(image_path)
+    Image.effect_noise((2400, 1800), 100).convert("RGB").save(image_path)
 
     data, image_format = serpapi._prepare_upload(image_path)
 
