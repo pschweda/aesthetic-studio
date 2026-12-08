@@ -48,7 +48,8 @@ def research_folder_queue(
             if not image_path.is_relative_to(root) or not image_path.is_file():
                 raise ReverseSearchError("Original image is missing or outside its source folder.")
             candidates = provider.search_file(image_path)
-            item.candidates = [_candidate_to_dict(candidate) for candidate in rank_candidates(candidates)]
+            ranked = rank_candidates(candidates)
+            item.candidates = [_candidate_to_dict(candidate) for candidate in ranked]
             item.warnings = (
                 ["Google Lens returned no visual matches."]
                 if not item.candidates
