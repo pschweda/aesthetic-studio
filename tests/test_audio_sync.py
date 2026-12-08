@@ -153,7 +153,7 @@ def test_beat_aware_cut_planner_respects_min_max_and_uses_events() -> None:
         min_duration_seconds=1.5, max_duration_seconds=2.5,
     )
     boundaries = [0.0, *(cut.cut_time_seconds for cut in cuts), 12.0]
-    durations = [b-a for a,b in zip(boundaries,boundaries[1:])]
+    durations = [b-a for a,b in zip(boundaries, boundaries[1:], strict=True)]
     assert all(1.5-1e-9 <= d <= 2.5+1e-9 for d in durations)
     assert any(cut.event_id is not None for cut in cuts)
 

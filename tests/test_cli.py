@@ -1132,11 +1132,14 @@ def test_generate_command_rejects_malformed_category_weight(tmp_path: Path, caps
 
 
 
-def test_render_command_renders_multiple_seeded_variants(tmp_path: Path, capsys, monkeypatch) -> None:
+def test_render_command_renders_multiple_seeded_variants(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
     from types import SimpleNamespace
+
     from aesthetic_studio.cli import _run_render
-    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
     from aesthetic_studio.media.probe import probe_media
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
     assets=[]
     for i in range(4):
         path=tmp_path/f"image-{i}.png"

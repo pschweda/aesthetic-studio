@@ -147,7 +147,10 @@ def _build_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--sync-min-gap", type=float, default=0.25)
     generate_parser.add_argument(
         "--beat-aware-durations", action="store_true",
-        help="Choose variable clip durations near musical events within the image/video duration ranges.",
+        help=(
+            "Choose variable clip durations near musical events within the "
+            "image/video duration ranges."
+        ),
     )
     generate_parser.add_argument(
         "--visual-fade-in", type=float, default=0.0,
@@ -359,9 +362,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument("--ffmpeg", help="Explicit FFmpeg executable path.")
     render_parser.add_argument("--ffprobe", help="Explicit FFprobe executable path.")
-    render_parser.add_argument("--variants", type=int, default=1, help="Render multiple seeded visual variants with identical timing and overlays.")
-    render_parser.add_argument("--seed-start", type=int, default=0, help="First seed used by --variants.")
-    render_parser.add_argument("--library", default=".local/media-library.json", help="Media library for selecting variant visuals.")
+    render_parser.add_argument(
+        "--variants", type=int, default=1,
+        help="Render multiple seeded visual variants with identical timing and overlays.",
+    )
+    render_parser.add_argument(
+        "--seed-start", type=int, default=0,
+        help="First seed used by --variants.",
+    )
+    render_parser.add_argument(
+        "--library", default=".local/media-library.json",
+        help="Media library for selecting variant visuals.",
+    )
     render_parser.add_argument("--json", action="store_true")
 
     return parser
@@ -1386,7 +1398,10 @@ def _run_render(args: argparse.Namespace) -> int:
     else:
         for summary in summaries:
             print(f"Rendered video: {summary['output']}")
-            print(f"Duration: {summary['duration_seconds']:.2f}s | Resolution: {summary['width']}x{summary['height']}")
+            print(
+                f"Duration: {summary['duration_seconds']:.2f}s | "
+                f"Resolution: {summary['width']}x{summary['height']}"
+            )
             print(f"File size: {summary['file_size_bytes']:,} bytes")
             print(f"Soundtrack: {'included' if summary['has_audio'] else 'none'}")
     return 0

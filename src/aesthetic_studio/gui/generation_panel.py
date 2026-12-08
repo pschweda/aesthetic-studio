@@ -873,7 +873,9 @@ class GenerationSettingsPanel(QWidget):
         self.generate_button.setEnabled(False)
         try:
             music_path = self.music_path.text().strip()
-            if (self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked()) and not music_path:
+            if (
+                self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked()
+            ) and not music_path:
                 raise MusicIntegrationError(
                     "Choose a soundtrack before enabling audio synchronization."
                 )

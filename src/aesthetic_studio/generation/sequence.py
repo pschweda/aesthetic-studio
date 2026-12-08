@@ -481,8 +481,12 @@ def generate_sequence(
                 sync_cuts = plan_beat_aware_cuts(
                     audio_analysis,
                     target_duration_seconds=target_duration_seconds,
-                    min_duration_seconds=min(settings.image_min_seconds, settings.video_min_seconds),
-                    max_duration_seconds=max(settings.image_max_seconds, settings.video_max_seconds),
+                    min_duration_seconds=min(
+                        settings.image_min_seconds, settings.video_min_seconds
+                    ),
+                    max_duration_seconds=max(
+                        settings.image_max_seconds, settings.video_max_seconds
+                    ),
                     event_types=settings.sync_event_types,
                 )
             else:
@@ -537,7 +541,11 @@ def generate_sequence(
             if kind is MediaKind.VIDEO and not (
                 settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds
             ):
-                if images and settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds:
+                if images and (
+                    settings.image_min_seconds
+                    <= segment_duration_target
+                    <= settings.image_max_seconds
+                ):
                     kind = MediaKind.IMAGE
                 else:
                     raise SequenceGenerationError(
@@ -547,7 +555,11 @@ def generate_sequence(
             elif kind is MediaKind.IMAGE and not (
                 settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds
             ):
-                if videos and settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds:
+                if videos and (
+                    settings.video_min_seconds
+                    <= segment_duration_target
+                    <= settings.video_max_seconds
+                ):
                     kind = MediaKind.VIDEO
                     eligible_videos = [
                         asset for asset in videos
@@ -574,9 +586,17 @@ def generate_sequence(
 
         if settings.beat_aware_durations:
             valid_for_kind = (
-                settings.video_min_seconds <= segment_duration_target <= settings.video_max_seconds
+                (
+                    settings.video_min_seconds
+                    <= segment_duration_target
+                    <= settings.video_max_seconds
+                )
                 if kind is MediaKind.VIDEO
-                else settings.image_min_seconds <= segment_duration_target <= settings.image_max_seconds
+                else (
+                    settings.image_min_seconds
+                    <= segment_duration_target
+                    <= settings.image_max_seconds
+                )
             )
             if not valid_for_kind:
                 raise SequenceGenerationError(
