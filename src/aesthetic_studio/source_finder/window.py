@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.source_finder.downloader import download_candidate
-from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.folder_queue import (
     FolderQueueError,
     FolderScanReport,
@@ -33,6 +32,7 @@ from aesthetic_studio.source_finder.folder_queue import (
     save_folder_queue,
     scan_image_folder,
 )
+from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
 from aesthetic_studio.source_finder.service import resolve_sources
 
@@ -407,7 +407,9 @@ class SourceFinderWindow(QMainWindow):
         self.research_folder_button.setEnabled(False)
         self.scan_folder_button.setEnabled(False)
         self.load_queue_button.setEnabled(False)
-        self.folder_status.setText(f"Starting sequential Google Lens research for {total} image(s)…")
+        self.folder_status.setText(
+            f"Starting sequential Google Lens research for {total} image(s)…"
+        )
         self._research_thread = QThread(self)
         self._research_worker = _FolderResearchWorker(
             self._folder_report, api_key, manifest, retry_failed
