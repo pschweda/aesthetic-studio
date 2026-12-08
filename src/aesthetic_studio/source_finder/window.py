@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.source_finder.downloader import download_candidate
+from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.folder_queue import (
     FolderQueueError,
     FolderScanReport,
@@ -33,7 +34,6 @@ from aesthetic_studio.source_finder.folder_queue import (
     scan_image_folder,
 )
 from aesthetic_studio.source_finder.models import AssetCandidate, ResolutionResult
-from aesthetic_studio.source_finder.folder_research import research_folder_queue
 from aesthetic_studio.source_finder.service import resolve_sources
 
 
@@ -76,6 +76,7 @@ class _FolderScanWorker(QObject):
 class _FolderResearchWorker(QObject):
     progress = Signal(int, int, object)
     finished = Signal(object)
+    failed = Signal(str)
 
     def __init__(
         self, report: FolderScanReport, api_key: str, manifest_path: Path, retry_failed: bool
@@ -87,13 +88,17 @@ class _FolderResearchWorker(QObject):
         self.retry_failed = retry_failed
 
     def run(self) -> None:
-        result = research_folder_queue(
-            self.report,
-            serpapi_key=self.api_key,
-            manifest_path=self.manifest_path,
-            retry_failed=self.retry_failed,
-            progress_callback=self.progress.emit,
-        )
+        try:
+            result = research_folder_queue(
+                self.report,
+                serpapi_key=self.api_key,
+                manifest_path=self.manifest_path,
+                retry_failed=self.retry_failed,
+                progress_callback=self.progress.emit,
+            )
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+            return
         self.finished.emit(result)
 
 
@@ -411,7 +416,9 @@ class SourceFinderWindow(QMainWindow):
         self._research_thread.started.connect(self._research_worker.run)
         self._research_worker.progress.connect(self._update_folder_research_progress)
         self._research_worker.finished.connect(self._folder_research_finished)
+        self._research_worker.failed.connect(self._folder_research_failed)
         self._research_worker.finished.connect(self._research_thread.quit)
+        self._research_worker.failed.connect(self._research_thread.quit)
         self._research_thread.finished.connect(self._research_worker.deleteLater)
         self._research_thread.finished.connect(self._clear_research_thread)
         self._research_thread.finished.connect(self._research_thread.deleteLater)
@@ -440,6 +447,12 @@ class SourceFinderWindow(QMainWindow):
             f"Research finished: {completed} completed, {failed} failed, "
             f"{matches} visual match(es). Results and statuses were saved after each image."
         )
+        self.research_folder_button.setEnabled(True)
+        self.scan_folder_button.setEnabled(True)
+        self.load_queue_button.setEnabled(True)
+
+    def _folder_research_failed(self, message: str) -> None:
+        self.folder_status.setText(f"Folder research stopped: {message}")
         self.research_folder_button.setEnabled(True)
         self.scan_folder_button.setEnabled(True)
         self.load_queue_button.setEnabled(True)
