@@ -146,7 +146,8 @@ class SourceFinderWindow(QMainWindow):
         self.scan_folder_button = QPushButton("Scan folder and prepare queue")
         self.load_queue_button = QPushButton("Load saved queue…")
         self.folder_status = QLabel(
-            "Select a folder to build a local image queue. Original files are never moved or changed."
+            "Select a folder to build a local image queue. "
+            "Original files are never moved or changed."
         )
         self.folder_table = QTableWidget(0, 5)
         self.folder_table.setHorizontalHeaderLabels(
