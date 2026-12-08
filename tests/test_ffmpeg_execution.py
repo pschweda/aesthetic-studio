@@ -237,3 +237,55 @@ def test_failed_overwrite_preserves_previous_output(
         render_timeline(timeline, output, ffmpeg_path="ffmpeg", overwrite=True)
 
     assert output.read_bytes() == b"old valid render"
+
+
+def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
+    tmp_path: Path, monkeypatch
+) -> None:
+    item_count = 200
+    items = []
+    for index in range(item_count):
+        source = tmp_path / f"source-{index:03d}.jpg"
+        source.touch()
+        items.append(
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=float(index),
+                duration_seconds=1,
+            )
+        )
+    timeline = Timeline(width=640, height=360, frame_rate=25, items=items)
+    output = tmp_path / "large-render.mp4"
+    captured = {}
+
+    def fake_run(arguments, **kwargs):
+        captured["arguments"] = tuple(arguments)
+        filter_index = arguments.index("-filter_complex_script")
+        script_path = Path(arguments[filter_index + 1])
+        assert script_path.is_file()
+        captured["filter_graph"] = script_path.read_text(encoding="utf-8")
+        Path(arguments[-1]).write_bytes(b"large rendered mp4")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(
+            Path(path), duration=float(item_count)
+        ),
+    )
+
+    result = render_timeline(
+        timeline, output, ffmpeg_path="ffmpeg.exe", ffprobe_path="ffprobe.exe"
+    )
+
+    arguments = captured["arguments"]
+    assert "-filter_complex" not in arguments
+    assert "-filter_complex_script" in arguments
+    assert "concat=n=200:v=1:a=0[vout]" in captured["filter_graph"]
+    assert "[199:v]" in captured["filter_graph"]
+    assert len(subprocess.list2cmdline(list(arguments))) < 32767
+    script_path = Path(arguments[arguments.index("-filter_complex_script") + 1])
+    assert not script_path.exists()
+    assert result.file_size_bytes == len(b"large rendered mp4")
