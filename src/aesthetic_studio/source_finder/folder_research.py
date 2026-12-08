@@ -51,7 +51,10 @@ def research_folder_queue(
             ranked = rank_candidates(candidates)
             item.candidates = [_candidate_to_dict(candidate) for candidate in ranked]
             item.warnings = (
-                ["Google Lens found no exact image matches. Similar images are intentionally excluded."]
+                [
+                    "Google Lens found no exact image matches. Similar images are "
+                    "intentionally excluded."
+                ]
                 if not item.candidates
                 else []
             )
