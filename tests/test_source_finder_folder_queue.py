@@ -118,3 +118,34 @@ def test_manifest_rejects_parent_traversal_paths(tmp_path: Path) -> None:
         assert "unsafe" in str(exc)
     else:
         raise AssertionError("Unsafe relative paths must be rejected")
+
+
+
+def test_loading_queue_marks_changed_original_as_failed(tmp_path: Path) -> None:
+    root = tmp_path / "references"
+    root.mkdir()
+    original = root / "source.png"
+    Image.new("RGB", (24, 16)).save(original)
+    report = scan_image_folder(root)
+    manifest = save_folder_queue(report, tmp_path / "queue.json")
+
+    Image.new("RGB", (30, 20)).save(original)
+    restored = load_folder_queue(manifest)
+
+    assert restored.items[0].status == "failed"
+    assert "changed since scanning" in restored.items[0].error
+
+
+def test_loading_queue_marks_missing_original_as_failed(tmp_path: Path) -> None:
+    root = tmp_path / "references"
+    root.mkdir()
+    original = root / "source.png"
+    Image.new("RGB", (24, 16)).save(original)
+    report = scan_image_folder(root)
+    manifest = save_folder_queue(report, tmp_path / "queue.json")
+    original.unlink()
+
+    restored = load_folder_queue(manifest)
+
+    assert restored.items[0].status == "failed"
+    assert "missing" in restored.items[0].error
