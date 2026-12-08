@@ -49,7 +49,11 @@ class PinterestClient:
                     width = value.get("width")
                     height = value.get("height")
                     if kind != "unknown" or (isinstance(width, int) and isinstance(height, int)):
-                        media_type = MediaType(kind) if kind in MediaType._value2member_map_ else MediaType.UNKNOWN
+                        media_type = (
+                            MediaType(kind)
+                            if kind in MediaType._value2member_map_
+                            else MediaType.UNKNOWN
+                        )
                         candidate = AssetCandidate(
                             url=url,
                             title=str(pin.get("title") or ""),
