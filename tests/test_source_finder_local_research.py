@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from io import BytesIO
 import ssl
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
