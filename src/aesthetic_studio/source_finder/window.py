@@ -105,7 +105,13 @@ class _FolderResearchWorker(QObject):
 class SourceFinderWindow(QMainWindow):
     """A standalone workspace; it does not open or modify Aesthetic Studio projects."""
 
-    def __init__(self, *, pinterest_token: str = "", serpapi_key: str = "") -> None:
+    def __init__(
+        self,
+        *,
+        pinterest_token: str = "",
+        serpapi_key: str = "",
+        initial_tab: str = "url",
+    ) -> None:
         super().__init__()
         self.setWindowTitle("Asset Source Finder — Aesthetic Studio")
         self.resize(1180, 800)
@@ -124,6 +130,9 @@ class SourceFinderWindow(QMainWindow):
         self.tabs.addTab(self.url_tab, "URL research")
         self.tabs.addTab(self.folder_tab, "Local image folder")
         self.setCentralWidget(self.tabs)
+        if initial_tab not in {"url", "folder"}:
+            raise ValueError("initial_tab must be either 'url' or 'folder'.")
+        self.tabs.setCurrentWidget(self.folder_tab if initial_tab == "folder" else self.url_tab)
 
     def _build_url_tab(self, pinterest_token: str, serpapi_key: str) -> None:
         self.url_tab = QWidget()
@@ -318,7 +327,8 @@ class SourceFinderWindow(QMainWindow):
             f"Loaded saved queue: {report.total_images} image(s), "
             f"{sum(item.status == 'completed' for item in report.items)} completed, "
             f"{sum(item.status == 'failed' for item in report.items)} failed. "
-            "Research execution is not yet enabled for local files."
+            "Select pending images and start Google Lens research, "
+            "or enable retry for failed items."
         )
 
     def _show_folder_report(self, report: FolderScanReport) -> None:
