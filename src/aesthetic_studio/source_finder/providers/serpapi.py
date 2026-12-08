@@ -203,7 +203,7 @@ def _multipart_body(
                 b"\r\n",
             ]
         )
-    safe_name = Path(filename).name.replace('"', "")
+    safe_name = Path(filename).name.replace('"', "").replace("\r", "").replace("\n", "")
     chunks.extend(
         [
             f"--{boundary}\r\n".encode(),
