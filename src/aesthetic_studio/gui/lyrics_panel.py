@@ -179,7 +179,7 @@ class LyricsEditorPanel(QWidget):
         alignment_form = QFormLayout()
         self.language_code = QLineEdit("en", self)
         self.language_code.setPlaceholderText("e.g. en, de, fr")
-        alignment_form.addRow("Alignment language code", self.language_code)
+        alignment_form.addRow("Language code (transcription / alignment)", self.language_code)
         self.device = QLineEdit("cpu", self)
         self.device.setPlaceholderText("cpu or cuda")
         alignment_form.addRow("Inference device (Whisper / WhisperX)", self.device)

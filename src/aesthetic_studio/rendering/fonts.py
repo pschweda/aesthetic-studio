@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -17,28 +18,29 @@ def _windows_font_file(family: str | None) -> Path | None:
 
     font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
     requested = (family or "").casefold().strip()
-    try:
-        with winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
-        ) as key:
-            index = 0
-            while True:
-                try:
-                    label, filename, _ = winreg.EnumValue(key, index)
-                except OSError:
-                    break
-                index += 1
-                base_label = label.split(" (", 1)[0].casefold()
-                if requested and base_label != requested:
-                    continue
-                candidate = Path(filename)
-                if not candidate.is_absolute():
-                    candidate = font_dir / candidate
-                if candidate.is_file():
-                    return candidate
-    except OSError:
-        pass
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(
+                hive,
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+            ) as key:
+                index = 0
+                while True:
+                    try:
+                        label, filename, _ = winreg.EnumValue(key, index)
+                    except OSError:
+                        break
+                    index += 1
+                    base_label = label.split(" (", 1)[0].casefold()
+                    if requested and base_label != requested:
+                        continue
+                    candidate = Path(filename)
+                    if not candidate.is_absolute():
+                        candidate = font_dir / candidate
+                    if candidate.is_file():
+                        return candidate
+        except OSError:
+            continue
 
     for filename in (
         "arial.ttf",
@@ -53,6 +55,7 @@ def _windows_font_file(family: str | None) -> Path | None:
     return None
 
 
+@lru_cache(maxsize=128)
 def resolve_font_file(family: str | None = None) -> str | None:
     """Resolve an installed font family to a concrete file path.
 
