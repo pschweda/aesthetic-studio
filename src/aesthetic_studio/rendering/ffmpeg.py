@@ -623,7 +623,7 @@ def build_ffmpeg_command(
         )
         source_options = f"filename='{source}':streams=v"
         if item.kind is TimelineItemKind.IMAGE:
-            source_options += ":loop=-1"
+            source_options += ":loop=0"
         elif item.source_in_seconds > 0:
             source_options += f":seek_point={_number(item.source_in_seconds)}"
         source_filters.append(
