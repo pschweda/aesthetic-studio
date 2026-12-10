@@ -55,9 +55,9 @@ def test_builds_silent_image_command_with_cover_normalization(
     assert command.arguments[0] == "ffmpeg.exe"
     assert "-i" in command.arguments
     image_input = command.arguments.index("-i")
-    assert command.arguments[image_input - 6 : image_input] == [
+    assert command.arguments[image_input - 6 : image_input] == (
         "-loop", "1", "-framerate", "25", "-t", "2"
-    ]
+    )
     assert "movie=filename=" not in command.filter_complex
     assert command.duration_seconds == 2
     assert "scale=1280:720:force_original_aspect_ratio=increase" in command.filter_complex
