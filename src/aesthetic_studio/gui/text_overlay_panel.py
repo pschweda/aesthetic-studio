@@ -92,7 +92,17 @@ class TextOverlayEditorPanel(QWidget):
         preset_row.addWidget(QLabel("Style preset", self))
         self.preset = QComboBox(self)
         self.preset.addItems(
-            ["Centered title", "Lower third", "Top-left label", "Soft caption", "Brat-inspired", "Bold karaoke", "TikTok bold captions", "Minimal subtitles", "Retro monospace"]
+            [
+                "Centered title",
+                "Lower third",
+                "Top-left label",
+                "Soft caption",
+                "Brat-inspired",
+                "Bold karaoke",
+                "TikTok bold captions",
+                "Minimal subtitles",
+                "Retro monospace",
+            ]
         )
         preset_row.addWidget(self.preset, 1)
         self.apply_preset_button = QPushButton("Apply preset", self)
