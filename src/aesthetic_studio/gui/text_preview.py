@@ -162,15 +162,34 @@ class TextOverlayPreview(QWidget):
             scale = 1.0
             elapsed = timestamp - overlay.start_seconds
             remaining = overlay.end_seconds - timestamp
-            if overlay.animation_in == "scale" and elapsed < overlay.animation_in_seconds:
+            if overlay.animation_in in {"scale", "pop", "slam", "bounce", "focus"} and elapsed < overlay.animation_in_seconds:
                 progress = max(0.0, min(1.0, elapsed / overlay.animation_in_seconds))
-                scale = 0.65 + 0.35 * progress
-            if overlay.animation_out == "scale" and remaining < overlay.animation_out_seconds:
+                strength = overlay.animation_strength
+                if overlay.animation_in == "pop":
+                    scale = 0.55 + 0.45 * progress * strength
+                elif overlay.animation_in == "slam":
+                    scale = 0.25 + 0.75 * (1.0 - (1.0 - progress) ** 3) * strength
+                elif overlay.animation_in == "bounce":
+                    scale = 1.0 + 0.22 * strength * math.sin(progress * math.pi * 3) * (1.0 - progress)
+                elif overlay.animation_in == "focus":
+                    scale = 1.0 + 0.35 * strength * (1.0 - progress)
+                else:
+                    scale = 0.65 + 0.35 * progress
+            if overlay.animation_out in {"scale", "pop", "slam", "bounce", "focus"} and remaining < overlay.animation_out_seconds:
                 progress = max(
                     0.0,
                     min(1.0, 1.0 - remaining / overlay.animation_out_seconds),
                 )
-                scale *= 1.0 - 0.35 * progress
+                if overlay.animation_out == "pop":
+                    scale *= 1.0 - 0.45 * progress * overlay.animation_strength
+                elif overlay.animation_out == "slam":
+                    scale *= 1.0 - 0.65 * progress * overlay.animation_strength
+                elif overlay.animation_out == "bounce":
+                    scale *= 1.0 + 0.18 * overlay.animation_strength * math.sin(progress * math.pi * 2)
+                elif overlay.animation_out == "focus":
+                    scale *= 1.0 + 0.25 * overlay.animation_strength * progress
+                else:
+                    scale *= 1.0 - 0.35 * progress
             font = QFont(overlay.font_family or "")
             font.setPixelSize(max(1, round(overlay.font_size * scale)))
             painter.setFont(font)
@@ -189,6 +208,14 @@ class TextOverlayPreview(QWidget):
             else:
                 text_x = anchor_x
             text_y = overlay.y * self._height
+            if overlay.animation_in in {"drift-up", "drift-down"}:
+                progress = max(0.0, min(1.0, elapsed / max(overlay.animation_in_seconds, 0.001)))
+                direction = -1 if overlay.animation_in == "drift-up" else 1
+                text_y += direction * overlay.animation_distance * overlay.animation_strength * (1.0 - progress)
+            if overlay.animation_out in {"drift-up", "drift-down"} and remaining < overlay.animation_out_seconds:
+                progress = max(0.0, min(1.0, 1.0 - remaining / max(overlay.animation_out_seconds, 0.001)))
+                direction = -1 if overlay.animation_out == "drift-up" else 1
+                text_y += direction * overlay.animation_distance * overlay.animation_strength * progress
             if (
                 overlay.animation_in.startswith("slide-")
                 and elapsed < overlay.animation_in_seconds

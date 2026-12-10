@@ -188,6 +188,7 @@ class TextOverlay:
     animation_in_seconds: float = 0.5
     animation_out_seconds: float = 0.5
     animation_distance: int = 120
+    animation_strength: float = 1.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -244,7 +245,8 @@ class TextOverlay:
                 "Text fade-in and fade-out durations cannot exceed the overlay duration."
             )
         animation_modes = {
-            "none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter"
+            "none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter",
+            "pop", "slam", "bounce", "drift-up", "drift-down", "focus"
         }
         for field_name, value in (
             ("animation_in", self.animation_in),
@@ -254,6 +256,7 @@ class TextOverlay:
                 raise TimelineValidationError(
                     f"{field_name} has an unsupported animation mode."
                 )
+        _validate_number(self.animation_strength, "animation_strength", minimum=0.1, maximum=2.0)
         _validate_number(
             self.animation_in_seconds,
             "animation_in_seconds",

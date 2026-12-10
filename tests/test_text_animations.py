@@ -52,7 +52,7 @@ def test_text_animation_round_trip() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "mode_field", "mode"),
     [
-        ("animation_in", "bounce", "animation_in", "bounce"),
+        ("animation_in", "elastic", "animation_in", "elastic"),
         ("animation_out", "fade", "animation_out", "fade"),
         ("animation_in_seconds", 0, "animation_in", "slide-left"),
         ("animation_out_seconds", -0.1, "animation_out", "scale"),

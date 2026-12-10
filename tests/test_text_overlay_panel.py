@@ -413,3 +413,22 @@ def test_tiktok_caption_preset_uses_high_contrast_all_caps_style(application) ->
     assert draft.font_size == 60
     assert draft.y == 0.76
     panel.close()
+
+
+def test_new_lyric_presets_configure_distinct_animation_behaviours(application):
+    for preset, expected in (
+        ("Kinetic word slam", "slam"),
+        ("Editorial collage", "pop"),
+        ("Dreamy scroll", "drift-up"),
+        ("Depth focus", "focus"),
+    ):
+        panel = TextOverlayEditorPanel()
+        panel.set_timeline(_timeline())
+        panel.text.setText("A lyric line")
+        panel.preset.setCurrentText(preset)
+        panel.apply_text_preset()
+        draft = panel._draft_overlay()
+        assert draft is not None
+        assert draft.animation_in == expected
+        assert draft.animation_strength > 0
+        panel.close()

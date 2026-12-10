@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -102,6 +103,10 @@ class TextOverlayEditorPanel(QWidget):
                 "TikTok bold captions",
                 "Minimal subtitles",
                 "Retro monospace",
+                "Kinetic word slam",
+                "Editorial collage",
+                "Dreamy scroll",
+                "Depth focus",
             ]
         )
         preset_row.addWidget(self.preset, 1)
@@ -160,7 +165,7 @@ class TextOverlayEditorPanel(QWidget):
 
         self.animation_in = QComboBox(self)
         self.animation_in.addItems(
-            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter"]
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter", "pop", "slam", "bounce", "drift-up", "drift-down", "focus"]
         )
         form.addRow("Entrance animation", self.animation_in)
         self.animation_in_seconds = self._time_spin()
@@ -168,7 +173,7 @@ class TextOverlayEditorPanel(QWidget):
         form.addRow("Entrance duration", self.animation_in_seconds)
         self.animation_out = QComboBox(self)
         self.animation_out.addItems(
-            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale"]
+            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "pop", "slam", "bounce", "drift-up", "drift-down", "focus"]
         )
         form.addRow("Exit animation", self.animation_out)
         self.animation_out_seconds = self._time_spin()
@@ -179,6 +184,12 @@ class TextOverlayEditorPanel(QWidget):
         self.animation_distance.setValue(120)
         self.animation_distance.setSuffix(" px")
         form.addRow("Slide distance", self.animation_distance)
+        self.animation_strength = QDoubleSpinBox(self)
+        self.animation_strength.setRange(0.1, 2.0)
+        self.animation_strength.setDecimals(2)
+        self.animation_strength.setSingleStep(0.1)
+        self.animation_strength.setValue(1.0)
+        form.addRow("Animation intensity", self.animation_strength)
 
         self.alignment = QComboBox(self)
         self.alignment.addItems(["left", "center", "right"])
@@ -300,6 +311,7 @@ class TextOverlayEditorPanel(QWidget):
             (self.animation_out, "currentTextChanged"),
             (self.animation_out_seconds, "valueChanged"),
             (self.animation_distance, "valueChanged"),
+            (self.animation_strength, "valueChanged"),
             (self.alignment, "currentTextChanged"),
             (self.outline_width, "valueChanged"),
             (self.outline_color, "textChanged"),
@@ -355,6 +367,10 @@ class TextOverlayEditorPanel(QWidget):
                 "x": 0.08, "y": 0.16, "font_size": 42,
                 "color": "#A8FF60", "opacity": 1.0, "alignment": "left",
             },
+            "Kinetic word slam": {"x": 0.5, "y": 0.48, "font_size": 78, "color": "#FFFFFF", "opacity": 1.0, "alignment": "center"},
+            "Editorial collage": {"x": 0.08, "y": 0.18, "font_size": 66, "color": "#F7EBD8", "opacity": 1.0, "alignment": "left"},
+            "Dreamy scroll": {"x": 0.5, "y": 0.72, "font_size": 42, "color": "#E8E4F0", "opacity": 0.92, "alignment": "center"},
+            "Depth focus": {"x": 0.5, "y": 0.48, "font_size": 68, "color": "#FFFFFF", "opacity": 1.0, "alignment": "center"},
         }
         name = self.preset.currentText()
         values = presets[name]
@@ -367,7 +383,7 @@ class TextOverlayEditorPanel(QWidget):
 
         advanced = name in {
             "Brat-inspired", "Bold karaoke", "TikTok bold captions",
-            "Minimal subtitles", "Retro monospace",
+            "Minimal subtitles", "Retro monospace", "Kinetic word slam", "Editorial collage", "Dreamy scroll", "Depth focus",
         }
         self.advanced_group.setChecked(advanced)
         self.outline_width.setValue(0)
@@ -418,6 +434,39 @@ class TextOverlayEditorPanel(QWidget):
             self.box_opacity.setValue(0.82)
             self.box_padding.setValue(10)
             font_preferences = ("Consolas", "DejaVu Sans Mono", "Courier New")
+        elif name == "Kinetic word slam":
+            self.animation_in.setCurrentText("slam")
+            self.animation_out.setCurrentText("focus")
+            self.animation_strength.setValue(1.25)
+            self.outline_width.setValue(2)
+            self.outline_color.setText("#171717")
+            font_preferences = ("Impact", "Arial Black", "DejaVu Sans")
+        elif name == "Editorial collage":
+            self.box_enabled.setChecked(True)
+            self.box_color.setText("#352D36")
+            self.box_opacity.setValue(0.88)
+            self.box_padding.setValue(22)
+            self.shadow_x.setValue(5)
+            self.shadow_y.setValue(6)
+            self.shadow_color.setText("#17131A")
+            self.animation_in.setCurrentText("pop")
+            self.animation_strength.setValue(0.9)
+            font_preferences = ("Georgia", "Bodoni 72", "Liberation Serif")
+        elif name == "Dreamy scroll":
+            self.animation_in.setCurrentText("drift-up")
+            self.animation_out.setCurrentText("drift-up")
+            self.animation_distance.setValue(90)
+            self.animation_strength.setValue(0.65)
+            self.fade_in.setValue(min(0.5, self.duration.value() / 2))
+            self.fade_out.setValue(min(0.7, self.duration.value() / 2))
+            font_preferences = ("Georgia", "Palatino Linotype", "DejaVu Serif")
+        elif name == "Depth focus":
+            self.animation_in.setCurrentText("focus")
+            self.animation_out.setCurrentText("focus")
+            self.animation_strength.setValue(0.8)
+            self.shadow_y.setValue(8)
+            self.shadow_color.setText("#000000")
+            font_preferences = ("Arial", "Helvetica", "DejaVu Sans")
 
         for family in font_preferences:
             if self.font_family.findText(family) >= 0:
@@ -531,6 +580,7 @@ class TextOverlayEditorPanel(QWidget):
         self.animation_out.setCurrentText(overlay.animation_out)
         self.animation_out_seconds.setValue(overlay.animation_out_seconds)
         self.animation_distance.setValue(overlay.animation_distance)
+        self.animation_strength.setValue(overlay.animation_strength)
         self.alignment.setCurrentText(overlay.alignment)
         self.advanced_group.setChecked(
             bool(
@@ -598,6 +648,7 @@ class TextOverlayEditorPanel(QWidget):
                 animation_in_seconds=self.animation_in_seconds.value(),
                 animation_out_seconds=self.animation_out_seconds.value(),
                 animation_distance=self.animation_distance.value(),
+                animation_strength=self.animation_strength.value(),
                 alignment=self.alignment.currentText(),
                 **self._style_values(),
             )
@@ -674,6 +725,7 @@ class TextOverlayEditorPanel(QWidget):
             animation_in_seconds=self.animation_in_seconds.value(),
             animation_out_seconds=self.animation_out_seconds.value(),
             animation_distance=self.animation_distance.value(),
+            animation_strength=self.animation_strength.value(),
             alignment=self.alignment.currentText(),
             **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),
@@ -687,18 +739,7 @@ class TextOverlayEditorPanel(QWidget):
     def _with_overlays(self, overlays: list[TextOverlay]) -> Timeline:
         if self.timeline is None:
             raise TimelineValidationError("No active timeline is loaded.")
-        return Timeline(
-            name=self.timeline.name,
-            width=self.timeline.width,
-            height=self.timeline.height,
-            frame_rate=self.timeline.frame_rate,
-            items=list(self.timeline.items),
-            audio_tracks=list(self.timeline.audio_tracks),
-            text_overlays=overlays,
-            lyrics=self.timeline.lyrics,
-            project_id=self.timeline.project_id,
-            schema_version=self.timeline.schema_version,
-        )
+        return replace(self.timeline, text_overlays=overlays)
 
     def add_overlay(self) -> None:
         """Append a new text layer from the current form values."""
