@@ -481,6 +481,15 @@ class RenderSettingsPanel(QWidget):
         self.add_effect_button = QPushButton("Add effect layer", self)
         self.add_effect_button.clicked.connect(self._add_visual_effect_layer)
         effect_actions.addWidget(self.add_effect_button)
+        self.toggle_effect_button = QPushButton("Enable / disable", self)
+        self.toggle_effect_button.clicked.connect(self._toggle_visual_effect_layer)
+        effect_actions.addWidget(self.toggle_effect_button)
+        self.move_effect_up_button = QPushButton("Move up", self)
+        self.move_effect_up_button.clicked.connect(lambda: self._move_visual_effect_layer(-1))
+        effect_actions.addWidget(self.move_effect_up_button)
+        self.move_effect_down_button = QPushButton("Move down", self)
+        self.move_effect_down_button.clicked.connect(lambda: self._move_visual_effect_layer(1))
+        effect_actions.addWidget(self.move_effect_down_button)
         self.remove_effect_button = QPushButton("Remove selected", self)
         self.remove_effect_button.clicked.connect(self._remove_visual_effect_layer)
         effect_actions.addWidget(self.remove_effect_button)
@@ -667,6 +676,37 @@ class RenderSettingsPanel(QWidget):
         )
         self.effect_layers_list.setCurrentRow(self.effect_layers_list.count() - 1)
         self.remove_effect_button.setEnabled(True)
+        self.project_settings_changed.emit(self.timeline)
+
+    def _toggle_visual_effect_layer(self) -> None:
+        """Toggle the selected effect layer without deleting its settings."""
+        if self.timeline is None:
+            return
+        index = self.effect_layers_list.currentRow()
+        if not 0 <= index < len(self.timeline.visual_effect_layers):
+            return
+        layer = self.timeline.visual_effect_layers[index]
+        layer.enabled = not layer.enabled
+        state = "On" if layer.enabled else "Off"
+        self.effect_layers_list.item(index).setText(
+            f"{state} · {layer.effect.replace('-', ' ').title()} · "
+            f"{layer.scope} · {layer.intensity:.2f}"
+        )
+        self.project_settings_changed.emit(self.timeline)
+
+    def _move_visual_effect_layer(self, offset: int) -> None:
+        """Move the selected effect layer up or down in the processing stack."""
+        if self.timeline is None:
+            return
+        index = self.effect_layers_list.currentRow()
+        target = index + offset
+        layers = self.timeline.visual_effect_layers
+        if not 0 <= index < len(layers) or not 0 <= target < len(layers):
+            return
+        layers[index], layers[target] = layers[target], layers[index]
+        item = self.effect_layers_list.takeItem(index)
+        self.effect_layers_list.insertItem(target, item)
+        self.effect_layers_list.setCurrentRow(target)
         self.project_settings_changed.emit(self.timeline)
 
     def _remove_visual_effect_layer(self) -> None:
