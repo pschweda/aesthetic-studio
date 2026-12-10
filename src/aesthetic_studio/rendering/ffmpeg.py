@@ -22,7 +22,6 @@ class FFmpegRenderCancelled(FFmpegRenderError):
     """Raised when the user cancels an active FFmpeg render."""
 
 
-_MAX_DIRECT_SOURCE_COUNT = 32
 _MAX_DIRECT_INPUT_COMMAND_LENGTH = 24000
 
 
@@ -615,8 +614,7 @@ def build_ffmpeg_command(
         + sum(len(path) + 96 for path in source_paths)
     )
     use_movie_sources = (
-        len(timeline.items) > _MAX_DIRECT_SOURCE_COUNT
-        or estimated_input_command_length >= _MAX_DIRECT_INPUT_COMMAND_LENGTH
+        estimated_input_command_length >= _MAX_DIRECT_INPUT_COMMAND_LENGTH
     )
 
     source_filters: list[str] = []
