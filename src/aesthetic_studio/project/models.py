@@ -330,7 +330,6 @@ class Timeline:
     items: list[TimelineItem] = field(default_factory=list)
     audio_tracks: list[AudioTrack] = field(default_factory=list)
     text_overlays: list[TextOverlay] = field(default_factory=list)
-    visual_effect_layers: list[VisualEffectLayer] = field(default_factory=list)
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = TIMELINE_SCHEMA_VERSION
     lyrics: LyricDocument | None = None
@@ -348,6 +347,7 @@ class Timeline:
     audio_reactive_sync_mode: str = "energy"
     audio_reactive_brightness: float = 0.08
     audio_reactive_saturation: float = 0.20
+    visual_effect_layers: list[VisualEffectLayer] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
