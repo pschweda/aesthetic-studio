@@ -61,7 +61,7 @@ The Render tab includes a saved, ordered visual-effect stack. Add film grain, vi
 
 - **Footage only** applies the layer after clip assembly and existing project-wide image adjustments, but before text overlays.
 - **Full composition (including text)** applies it after all text and lyric overlays have been drawn, so the treatment affects both the footage and typography.
-- Layers are applied in their saved list order within each scope. Remove the selected layer to disable it; projects without effect layers render exactly as before.
+- Layers are applied in their saved list order within each scope. Toggle, reorder or remove the selected layer; projects without effect layers render exactly as before.
 - Film grain uses a per-layer seed, so a saved project produces repeatable grain patterns across renders. The existing project-wide color, blur and grain controls remain supported for backward compatibility.
 
 These are non-destructive project settings. They are stored in the timeline JSON and included in both preview and final export. The current effect stack is global to the composition; it does not yet support independently keyframing effect intensity or masking an effect to a region.
