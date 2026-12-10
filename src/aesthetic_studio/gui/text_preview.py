@@ -124,6 +124,12 @@ class TextOverlayPreview(QWidget):
                 self._source_label,
             )
 
+        if self._overlay is not None and self._overlay.background_enabled:
+            background_color = QColor(self._overlay.background_color)
+            if background_color.isValid():
+                background_color.setAlphaF(self._overlay.background_opacity)
+                painter.fillRect(frame, background_color)
+
         if self._overlay is not None:
             painter.save()
             painter.setClipRect(frame)

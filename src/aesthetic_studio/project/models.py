@@ -178,6 +178,9 @@ class TextOverlay:
     box_color: str = "#000000"
     box_opacity: float = 0.65
     box_padding: int = 12
+    background_enabled: bool = False
+    background_color: str = "#000000"
+    background_opacity: float = 1.0
     fade_in_seconds: float = 0.0
     fade_out_seconds: float = 0.0
     animation_in: str = "none"
@@ -224,12 +227,16 @@ class TextOverlay:
             ("outline_color", self.outline_color),
             ("shadow_color", self.shadow_color),
             ("box_color", self.box_color),
+            ("background_color", self.background_color),
         ):
             if not isinstance(value, str) or not value.strip():
                 raise TimelineValidationError(f"{field_name} must be a non-empty string.")
         if not isinstance(self.box_enabled, bool):
             raise TimelineValidationError("box_enabled must be a boolean.")
+        if not isinstance(self.background_enabled, bool):
+            raise TimelineValidationError("background_enabled must be a boolean.")
         _validate_number(self.box_opacity, "box_opacity", minimum=0, maximum=1)
+        _validate_number(self.background_opacity, "background_opacity", minimum=0, maximum=1)
         _validate_number(self.fade_in_seconds, "fade_in_seconds", minimum=0)
         _validate_number(self.fade_out_seconds, "fade_out_seconds", minimum=0)
         if self.fade_in_seconds + self.fade_out_seconds > self.duration_seconds:

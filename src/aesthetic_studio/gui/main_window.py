@@ -316,6 +316,7 @@ class MainWindow(QMainWindow):
         if self._confirm_discard_changes():
             self.generation_panel.wait_for_analysis()
             self.audio_sync_panel.wait_for_analysis()
+            self.lyrics_panel.wait_for_transcription()
             self.lyrics_panel.wait_for_alignment()
             self.render_panel.wait_for_render()
             self.timeline_panel.wait_for_waveform()

@@ -73,7 +73,9 @@ def test_builds_video_command_with_source_in_point_and_contain_fit(
     tmp_path: Path, monkeypatch
 ) -> None:
     video = make_video(tmp_path / "clip.mp4", source_in=7.25)
-    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
     timeline = Timeline(width=1920, height=1080, items=[video])
 
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
@@ -368,6 +370,57 @@ def test_builds_text_overlay_filter_after_visual_concatenation(
     assert "text='Title':expansion=none" in command.filter_complex
     assert "enable='between(t,0.5,1.5)'" in command.filter_complex
     assert "[vtext0]" in command.arguments
+
+
+def test_drawtext_resolves_a_concrete_font_file_even_for_system_default(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    font_file = tmp_path / "installed-font.ttf"
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
+        lambda family: str(font_file) if family is None else str(font_file),
+    )
+    timeline = Timeline(
+        items=[image],
+        text_overlays=[TextOverlay(text="Default font", start_seconds=0, duration_seconds=1)],
+    )
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert f"fontfile='{font_file}'" in command.filter_complex
+    assert "font='Sans'" not in command.filter_complex
+
+
+def test_drawtext_can_apply_full_frame_background_for_lyric_styles(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
+        lambda _family: str(tmp_path / "font.ttf"),
+    )
+    overlay = TextOverlay(
+        text="brat",
+        start_seconds=0.5,
+        duration_seconds=1.5,
+        background_enabled=True,
+        background_color="#B8F000",
+        background_opacity=0.9,
+    )
+    command = build_ffmpeg_command(
+        Timeline(items=[image], text_overlays=[overlay]),
+        tmp_path / "render.mp4",
+    )
+
+    drawbox = "drawbox=x=0:y=0:w=iw:h=ih:color=0xB8F000@0.9:t=fill"
+    assert drawbox in command.filter_complex
+    assert command.filter_complex.index("drawbox=") < command.filter_complex.index("drawtext=")
+    assert "enable='between(t,0.5,2)'" in command.filter_complex
 
 
 def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:

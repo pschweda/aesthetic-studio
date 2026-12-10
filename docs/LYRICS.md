@@ -17,6 +17,30 @@ timestamps on one line. Each timestamp becomes a separate lyric phrase event.
 An optional offset_seconds shifts imported LRC timestamps; offsets that would
 move any timestamp before zero are rejected.
 
+## Automatic transcription
+
+Install the optional local speech-to-text backend:
+
+    python -m pip install -e ".[transcription]"
+
+In the Lyrics tab, choose a Whisper model and select **Transcribe soundtrack**.
+The transcription runs in a background worker and uses the project's single
+soundtrack, which must start at zero with no source in-point. The first run may
+download model weights. The tiny and base models are quicker; small and medium
+can improve recognition at the cost of more processing time and memory.
+
+Whisper returns phrase segments as editable plain text. Review and correct
+names, slang, ad-libs, repeated words and line breaks in the transcript editor,
+then explicitly apply the corrected transcript to the project. Transcription
+does not overwrite existing lyrics automatically and does not create word
+timestamps. After applying the corrected text, use word-level forced alignment
+below to estimate word timings.
+
+Automatic speech recognition is a draft, not an authoritative lyric source.
+Singing, rap, backing vocals, overlapping voices, vocal effects and instrumental
+bleed can produce omissions or substitutions. Always check the words against
+the recording before alignment and rendering.
+
 ## Word-level forced alignment
 
 Install the optional backend:

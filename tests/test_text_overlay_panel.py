@@ -55,7 +55,9 @@ def test_text_panel_adds_updates_and_removes_overlay_without_losing_project_data
     panel.duration.setValue(3)
     panel.x.setValue(0.5)
     panel.y.setValue(0.82)
-    panel.font_family.setText("Arial")
+    assert panel.font_family.count() > 1
+    panel.font_family.setCurrentIndex(1)
+    selected_font = panel.font_family.currentData()
     panel.font_size.setValue(64)
     panel.color.setText("#F4F4F4")
     panel.opacity.setValue(0.75)
@@ -69,7 +71,7 @@ def test_text_panel_adds_updates_and_removes_overlay_without_losing_project_data
     assert overlay.text == "Track title"
     assert overlay.start_seconds == 1.25
     assert overlay.duration_seconds == 3
-    assert overlay.font_family == "Arial"
+    assert overlay.font_family == selected_font
     assert overlay.font_size == 64
     assert overlay.color == "#F4F4F4"
     assert overlay.opacity == 0.75
@@ -223,6 +225,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     panel.box_color.setText("#778899")
     panel.box_opacity.setValue(0.4)
     panel.box_padding.setValue(18)
+    panel.background_enabled.setChecked(True)
+    panel.background_color.setText("#ABCDEF")
+    panel.background_opacity.setValue(0.8)
 
     panel._refresh_preview()
     draft = panel.preview._overlay
@@ -233,6 +238,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     assert draft.box_enabled is True
     assert draft.box_opacity == 0.4
     assert draft.box_padding == 18
+    assert draft.background_enabled is True
+    assert draft.background_color == "#ABCDEF"
+    assert draft.background_opacity == 0.8
 
     panel.add_overlay()
     saved = panel.timeline.text_overlays[0]
@@ -240,6 +248,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     assert saved.shadow_color == "#445566"
     assert saved.box_color == "#778899"
     assert saved.box_enabled is True
+    assert saved.background_enabled is True
+    assert saved.background_color == "#ABCDEF"
+    assert saved.background_opacity == 0.8
     panel.close()
 
 
@@ -258,6 +269,9 @@ def test_text_panel_loads_advanced_styles_from_selected_overlay(application) -> 
             box_enabled=True,
             box_opacity=0.5,
             box_padding=20,
+            background_enabled=True,
+            background_color="#B8F000",
+            background_opacity=0.9,
         )
     ]
     panel = TextOverlayEditorPanel()
@@ -270,8 +284,10 @@ def test_text_panel_loads_advanced_styles_from_selected_overlay(application) -> 
     assert panel.box_enabled.isChecked()
     assert panel.box_opacity.value() == 0.5
     assert panel.box_padding.value() == 20
+    assert panel.background_enabled.isChecked()
+    assert panel.background_color.text() == "#B8F000"
+    assert panel.background_opacity.value() == 0.9
     panel.close()
-
 
 
 def test_disabling_advanced_styling_removes_optional_effects_from_draft(application) -> None:
@@ -348,4 +364,52 @@ def test_text_panel_scrolls_when_all_editor_controls_do_not_fit(application) -> 
     assert scroll.verticalScrollBar().maximum() > 0
     scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
     assert scroll.verticalScrollBar().value() > 0
+    panel.close()
+
+
+def test_font_dropdown_contains_installed_fonts_and_system_default(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+
+    assert panel.font_family.itemText(0) == "System default"
+    assert panel.font_family.currentData() is None
+    assert panel.font_family.count() > 1
+    panel.close()
+
+
+def test_brat_inspired_preset_applies_lime_card_style(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("Good luck babe")
+    panel.preset.setCurrentText("Brat-inspired")
+
+    panel.apply_text_preset()
+    draft = panel._draft_overlay()
+
+    assert draft is not None
+    assert draft.text == "good luck babe"
+    assert draft.color == "#111111"
+    assert draft.box_enabled is False
+    assert draft.background_enabled is True
+    assert draft.background_color == "#B8F000"
+    assert draft.background_opacity == 1.0
+    assert draft.alignment == "center"
+    panel.close()
+
+
+def test_tiktok_caption_preset_uses_high_contrast_all_caps_style(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("wait for it")
+    panel.preset.setCurrentText("TikTok bold captions")
+
+    panel.apply_text_preset()
+    draft = panel._draft_overlay()
+
+    assert draft is not None
+    assert draft.text == "WAIT FOR IT"
+    assert draft.outline_width == 5
+    assert draft.outline_color == "#000000"
+    assert draft.font_size == 60
+    assert draft.y == 0.76
     panel.close()
