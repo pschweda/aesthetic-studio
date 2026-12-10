@@ -2,11 +2,29 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 
 class LyricTranscriptionError(RuntimeError):
     """Raised when local lyric transcription cannot be completed."""
+
+
+@lru_cache(maxsize=1)
+def _load_whisper_model(model_size: str, device: str):
+    """Keep one model resident so repeated transcription requests avoid reloading it."""
+    try:
+        import whisper
+    except ImportError as exc:
+        raise LyricTranscriptionError(
+            'Local transcription requires the optional dependency. '
+            'Install it with: python -m pip install -e ".[transcription]"'
+        ) from exc
+
+    try:
+        return whisper.load_model(model_size, device=device)
+    except Exception as exc:
+        raise LyricTranscriptionError(str(exc)) from exc
 
 
 def transcribe_audio(
@@ -18,6 +36,7 @@ def transcribe_audio(
 ) -> str:
     """Transcribe a soundtrack with the optional OpenAI Whisper package.
 
+    The selected model is loaded once and kept resident for subsequent calls.
     Segment text is returned as separate lines so the user can correct phrase
     boundaries before importing and running word-level forced alignment.
     """
@@ -29,16 +48,8 @@ def transcribe_audio(
     if device not in {"cpu", "cuda"}:
         raise LyricTranscriptionError("Whisper device must be 'cpu' or 'cuda'.")
 
+    model = _load_whisper_model(model_size, device)
     try:
-        import whisper
-    except ImportError as exc:
-        raise LyricTranscriptionError(
-            'Local transcription requires the optional dependency. '
-            'Install it with: python -m pip install -e ".[transcription]"'
-        ) from exc
-
-    try:
-        model = whisper.load_model(model_size, device=device)
         result = model.transcribe(
             str(source),
             task="transcribe",

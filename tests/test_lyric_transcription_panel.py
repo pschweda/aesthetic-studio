@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+
 import pytest
 
 from aesthetic_studio.project.models import AudioTrack, Timeline
@@ -14,8 +15,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 def gui():
     qt_widgets = pytest.importorskip("PySide6.QtWidgets")
     from aesthetic_studio.gui.lyrics_panel import (
-        LyricTranscriptionThread,
         LyricsEditorPanel,
+        LyricTranscriptionThread,
     )
 
     application = qt_widgets.QApplication.instance() or qt_widgets.QApplication([])
