@@ -12,6 +12,7 @@ from pathlib import Path
 from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
 from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.rendering.fonts import resolve_font_file
 
 
 class FFmpegRenderError(ValueError):
