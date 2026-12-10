@@ -12,6 +12,7 @@ from pathlib import Path
 from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
 from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.rendering.fonts import resolve_font_file
 
 
 class FFmpegRenderError(ValueError):
@@ -320,8 +321,12 @@ def _text_overlay_filter(
                 f"max(0,({end}-t)/{_number(fade_out)}),1)"
             )
         options.append(f"alpha='{alpha}'")
-    if overlay.font_family:
-        options.append(f"font='{_escape_drawtext(overlay.font_family)}'")
+    font_file = resolve_font_file(overlay.font_family)
+    if font_file:
+        options.append(f"fontfile='{_escape_drawtext(font_file)}'")
+    else:
+        fallback_family = overlay.font_family or "Sans"
+        options.append(f"font='{_escape_drawtext(fallback_family)}'")
     if overlay.outline_width:
         options.extend(
             [

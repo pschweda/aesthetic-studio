@@ -370,6 +370,26 @@ def test_builds_text_overlay_filter_after_visual_concatenation(
     assert "[vtext0]" in command.arguments
 
 
+def test_drawtext_resolves_a_concrete_font_file_even_for_system_default(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    font_file = tmp_path / "installed-font.ttf"
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
+        lambda family: str(font_file) if family is None else str(font_file),
+    )
+    timeline = Timeline(
+        items=[image],
+        text_overlays=[TextOverlay(text="Default font", start_seconds=0, duration_seconds=1)],
+    )
+
+    command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
+
+    assert f"fontfile='{font_file}'" in command.filter_complex
+    assert "font='Sans'" not in command.filter_complex
+
+
 def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:
     image = make_image(tmp_path / "still.jpg")
     first_path = tmp_path / "one.mp3"

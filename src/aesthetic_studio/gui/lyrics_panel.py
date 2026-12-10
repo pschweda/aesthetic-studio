@@ -8,11 +8,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, Slot
 from PySide6.QtWidgets import (
+    QComboBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QComboBox,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QTableWidget,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio.detection import analyze_audio_file
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.alignment import align_lyrics_to_audio
+from aesthetic_studio.text.transcription import transcribe_audio
 from aesthetic_studio.text.lyric_overlays import (
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,
@@ -35,6 +39,7 @@ from aesthetic_studio.text.lyrics import (
     LyricWord,
     import_lyrics,
 )
+from aesthetic_studio.text.transcription import transcribe_audio
 
 
 class LyricAlignmentThread(QThread):
@@ -72,6 +77,40 @@ class LyricAlignmentThread(QThread):
             self.alignment_succeeded.emit(aligned)
 
 
+class LyricTranscriptionThread(QThread):
+    """Run local speech-to-text inference away from the GUI thread."""
+
+    transcription_succeeded = Signal(str)
+    transcription_failed = Signal(str)
+
+    def __init__(
+        self,
+        audio_path: str,
+        language_code: str,
+        model_size: str,
+        device: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.audio_path = audio_path
+        self.language_code = language_code
+        self.model_size = model_size
+        self.device = device
+
+    def run(self) -> None:
+        try:
+            transcript = transcribe_audio(
+                self.audio_path,
+                language_code=self.language_code,
+                model_size=self.model_size,
+                device=self.device,
+            )
+        except Exception as exc:
+            self.transcription_failed.emit(str(exc))
+        else:
+            self.transcription_succeeded.emit(transcript)
+
+
 class LyricsEditorPanel(QWidget):
     """Import, align, correct and convert lyric words to timed text overlays."""
 
@@ -82,6 +121,7 @@ class LyricsEditorPanel(QWidget):
         super().__init__(parent)
         self.timeline: Timeline | None = None
         self._alignment_thread: LyricAlignmentThread | None = None
+        self._transcription_thread: LyricTranscriptionThread | None = None
         self._word_rows: list[tuple[int, int]] = []
         self._selected_word: tuple[int, int] | None = None
         self._build_layout()
@@ -109,13 +149,40 @@ class LyricsEditorPanel(QWidget):
         actions.addStretch(1)
         root.addLayout(actions)
 
+        root.addWidget(QLabel("Automatic soundtrack transcription", self))
+        transcription_form = QFormLayout()
+        self.transcription_model = QComboBox(self)
+        self.transcription_model.addItems(["tiny", "base", "small", "medium"])
+        self.transcription_model.setCurrentText("base")
+        transcription_form.addRow("Whisper model", self.transcription_model)
+        root.addLayout(transcription_form)
+        transcription_actions = QHBoxLayout()
+        self.transcribe_button = QPushButton("Transcribe soundtrack", self)
+        self.transcribe_button.clicked.connect(self.start_transcription)
+        self.transcribe_button.setEnabled(False)
+        transcription_actions.addWidget(self.transcribe_button)
+        self.apply_transcript_button = QPushButton("Use corrected transcript", self)
+        self.apply_transcript_button.clicked.connect(self.apply_transcription)
+        self.apply_transcript_button.setEnabled(False)
+        transcription_actions.addWidget(self.apply_transcript_button)
+        transcription_actions.addStretch(1)
+        root.addLayout(transcription_actions)
+        self.transcript_editor = QPlainTextEdit(self)
+        self.transcript_editor.setPlaceholderText(
+            "The automatic transcript will appear here. Correct names, wording and "
+            "line breaks, then use it as the lyric document before word alignment."
+        )
+        self.transcript_editor.setMinimumHeight(120)
+        self.transcript_editor.textChanged.connect(self._update_transcript_apply_availability)
+        root.addWidget(self.transcript_editor)
+
         alignment_form = QFormLayout()
         self.language_code = QLineEdit("en", self)
         self.language_code.setPlaceholderText("e.g. en, de, fr")
         alignment_form.addRow("Alignment language code", self.language_code)
         self.device = QLineEdit("cpu", self)
         self.device.setPlaceholderText("cpu or cuda")
-        alignment_form.addRow("WhisperX device", self.device)
+        alignment_form.addRow("Inference device (Whisper / WhisperX)", self.device)
         root.addLayout(alignment_form)
 
         self.align_button = QPushButton("Align words to soundtrack", self)
@@ -204,6 +271,8 @@ class LyricsEditorPanel(QWidget):
             self.remove_button.setEnabled(False)
             self.align_button.setEnabled(False)
             self.generate_overlays_button.setEnabled(False)
+            self._update_transcription_availability()
+            self._update_transcript_apply_availability()
             self._update_word_controls()
             self.word_table.blockSignals(False)
             return
@@ -255,11 +324,20 @@ class LyricsEditorPanel(QWidget):
 
         self.table.resizeColumnsToContents()
         self.word_table.resizeColumnsToContents()
-        self.remove_button.setEnabled(self._alignment_thread is None)
+        self.remove_button.setEnabled(
+            self._alignment_thread is None and self._transcription_thread is None
+        )
         self._update_alignment_availability()
+        self._update_transcription_availability()
+        self.apply_transcript_button.setEnabled(
+            bool(self.transcript_editor.toPlainText().strip())
+            and self._transcription_thread is None
+            and self._alignment_thread is None
+        )
         self.generate_overlays_button.setEnabled(
             len(self.timeline.audio_tracks) == 1
             and self._alignment_thread is None
+            and self._transcription_thread is None
         )
         self.word_table.blockSignals(False)
         self._update_word_controls()
@@ -268,7 +346,36 @@ class LyricsEditorPanel(QWidget):
         has_lyrics = self.timeline is not None and self.timeline.lyrics is not None
         has_soundtrack = self.timeline is not None and len(self.timeline.audio_tracks) == 1
         self.align_button.setEnabled(
-            bool(has_lyrics and has_soundtrack and self._alignment_thread is None)
+            bool(
+                has_lyrics and has_soundtrack
+                and self._alignment_thread is None
+                and self._transcription_thread is None
+            )
+        )
+
+    def _update_transcript_apply_availability(self) -> None:
+        self.apply_transcript_button.setEnabled(
+            bool(
+                self.timeline is not None
+                and self.transcript_editor.toPlainText().strip()
+                and self._transcription_thread is None
+                and self._alignment_thread is None
+            )
+        )
+
+    def _update_transcription_availability(self) -> None:
+        soundtrack_ok = (
+            self.timeline is not None
+            and len(self.timeline.audio_tracks) == 1
+            and self.timeline.audio_tracks[0].start_seconds == 0
+            and self.timeline.audio_tracks[0].source_in_seconds == 0
+        )
+        self.transcribe_button.setEnabled(
+            bool(
+                soundtrack_ok
+                and self._transcription_thread is None
+                and self._alignment_thread is None
+            )
         )
 
     def _update_word_controls(self) -> None:
@@ -277,6 +384,7 @@ class LyricsEditorPanel(QWidget):
             and self.timeline is not None
             and self.timeline.lyrics is not None
             and self._alignment_thread is None
+            and self._transcription_thread is None
         )
         self.word_start.setEnabled(enabled)
         self.word_end.setEnabled(enabled)
@@ -325,7 +433,7 @@ class LyricsEditorPanel(QWidget):
         if self.timeline is None:
             self.status.setText("Open or generate a project before importing lyrics.")
             return False
-        if self._alignment_thread is not None:
+        if self._alignment_thread is not None or self._transcription_thread is not None:
             return False
         source = Path(path).expanduser()
         try:
@@ -346,6 +454,105 @@ class LyricsEditorPanel(QWidget):
         self.timeline = updated
         self._populate()
         self.timeline_changed.emit(updated)
+
+    def start_transcription(self) -> None:
+        """Transcribe the project's single soundtrack into an editable draft."""
+        if self._transcription_thread is not None or self._alignment_thread is not None:
+            return
+        if self.timeline is None or len(self.timeline.audio_tracks) != 1:
+            self.status.setText("Automatic transcription requires exactly one soundtrack.")
+            return
+        soundtrack = self.timeline.audio_tracks[0]
+        if soundtrack.start_seconds != 0 or soundtrack.source_in_seconds != 0:
+            self.status.setText(
+                "Automatic transcription currently requires a soundtrack starting at "
+                "zero with no source in-point."
+            )
+            return
+        language = self.language_code.text().strip()
+        device = self.device.text().strip()
+        if device not in {"cpu", "cuda"}:
+            self.status.setText("Whisper device must be 'cpu' or 'cuda'.")
+            return
+
+        self.import_button.setEnabled(False)
+        self.remove_button.setEnabled(False)
+        self.align_button.setEnabled(False)
+        self.transcribe_button.setEnabled(False)
+        self.apply_transcript_button.setEnabled(False)
+        self.transcription_model.setEnabled(False)
+        self.language_code.setEnabled(False)
+        self.device.setEnabled(False)
+        self.progress_label.setText(
+            "Transcribing the soundtrack locally in the background. The first run may "
+            "download the selected Whisper model; larger models take longer."
+        )
+        self.status.setText(
+            "Transcription is running. Existing project lyrics will not be changed "
+            "until you review and apply the transcript."
+        )
+        thread = LyricTranscriptionThread(
+            soundtrack.source_path,
+            language,
+            self.transcription_model.currentText(),
+            device,
+            self,
+        )
+        self._transcription_thread = thread
+        thread.transcription_succeeded.connect(self._on_transcription_succeeded)
+        thread.transcription_failed.connect(self._on_transcription_failed)
+        thread.finished.connect(self._on_transcription_finished)
+        thread.start()
+
+    @Slot(str)
+    def _on_transcription_succeeded(self, transcript: str) -> None:
+        self.transcript_editor.setPlainText(transcript)
+        self.status.setText(
+            "Transcription complete. Correct the text and line breaks below, then "
+            "choose 'Use corrected transcript' to load it into the lyric editor."
+        )
+
+    @Slot(str)
+    def _on_transcription_failed(self, message: str) -> None:
+        self.status.setText(
+            f"Transcription failed; existing project lyrics were kept: {message}"
+        )
+
+    @Slot()
+    def _on_transcription_finished(self) -> None:
+        thread = self._transcription_thread
+        self._transcription_thread = None
+        if thread is not None:
+            thread.deleteLater()
+        self.import_button.setEnabled(True)
+        self.transcription_model.setEnabled(True)
+        self.language_code.setEnabled(True)
+        self.device.setEnabled(True)
+        self._populate()
+        self.progress_label.setText(
+            "Review the transcript before applying it. Then run word alignment to "
+            "estimate word timings; automatic transcription does not create word timing."
+        )
+
+    def apply_transcription(self) -> bool:
+        """Import the user's corrected transcript without changing it implicitly."""
+        if (
+            self.timeline is None
+            or self._transcription_thread is not None
+            or self._alignment_thread is not None
+        ):
+            return False
+        try:
+            document = import_lyrics(self.transcript_editor.toPlainText())
+        except LyricImportError as exc:
+            self.status.setText(f"Could not use corrected transcript: {exc}")
+            return False
+        self._apply_document(document)
+        self.status.setText(
+            f"Applied corrected transcript with {len(document.lines)} lyric line(s). "
+            "Run word alignment when the wording is final."
+        )
+        return True
 
     def apply_word_timing(self) -> bool:
         """Apply a manually entered source-audio interval to the selected word."""
@@ -415,7 +622,11 @@ class LyricsEditorPanel(QWidget):
 
     def generate_word_overlays(self) -> bool:
         """Create or refresh renderer-ready overlays from timed lyric words."""
-        if self.timeline is None or self._alignment_thread is not None:
+        if (
+            self.timeline is None
+            or self._alignment_thread is not None
+            or self._transcription_thread is not None
+        ):
             return False
         try:
             updated = create_lyric_word_overlays(self.timeline)
@@ -461,7 +672,7 @@ class LyricsEditorPanel(QWidget):
 
     def start_alignment(self) -> None:
         """Align the active lyric document against its single soundtrack."""
-        if self._alignment_thread is not None:
+        if self._alignment_thread is not None or self._transcription_thread is not None:
             return
         if self.timeline is None or self.timeline.lyrics is None:
             self.status.setText("Import lyrics before starting word alignment.")
@@ -487,6 +698,8 @@ class LyricsEditorPanel(QWidget):
 
         self.import_button.setEnabled(False)
         self.remove_button.setEnabled(False)
+        self.transcribe_button.setEnabled(False)
+        self.apply_transcript_button.setEnabled(False)
         self.align_button.setEnabled(False)
         self.generate_overlays_button.setEnabled(False)
         self.language_code.setEnabled(False)
@@ -544,7 +757,7 @@ class LyricsEditorPanel(QWidget):
 
     def remove_lyrics(self) -> None:
         """Remove the lyric document from the active project."""
-        if self._alignment_thread is not None:
+        if self._alignment_thread is not None or self._transcription_thread is not None:
             return
         if self.timeline is None or self.timeline.lyrics is None:
             return
@@ -553,6 +766,15 @@ class LyricsEditorPanel(QWidget):
         self._populate()
         self.status.setText("Lyrics removed from the project.")
         self.timeline_changed.emit(updated)
+
+    def wait_for_transcription(self) -> None:
+        """Wait for active local transcription before the owning window closes."""
+        thread = self._transcription_thread
+        if thread is not None and thread.isRunning():
+            self.status.setText("Waiting for lyric transcription to finish before closing…")
+            thread.wait()
+            self._transcription_thread = None
+            thread.deleteLater()
 
     def wait_for_alignment(self) -> None:
         """Wait for an active alignment before the owning window is destroyed."""

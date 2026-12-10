@@ -1,0 +1,90 @@
+"""Cross-platform font-file lookup for reliable FFmpeg drawtext rendering."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+def _windows_font_file(family: str | None) -> Path | None:
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    import os
+
+    font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    requested = (family or "").casefold().strip()
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts",
+        ) as key:
+            index = 0
+            while True:
+                try:
+                    label, filename, _ = winreg.EnumValue(key, index)
+                except OSError:
+                    break
+                index += 1
+                base_label = label.split(" (", 1)[0].casefold()
+                if requested and base_label != requested:
+                    continue
+                candidate = Path(filename)
+                if not candidate.is_absolute():
+                    candidate = font_dir / candidate
+                if candidate.is_file():
+                    return candidate
+    except OSError:
+        pass
+
+    for filename in (
+        "arial.ttf",
+        "segoeui.ttf",
+        "tahoma.ttf",
+        "calibri.ttf",
+        "verdana.ttf",
+    ):
+        candidate = font_dir / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def resolve_font_file(family: str | None = None) -> str | None:
+    """Resolve an installed font family to a concrete file path.
+
+    FFmpeg's drawtext font lookup depends on fontconfig and is unreliable in
+    common Windows builds. Passing fontfile makes exports deterministic.
+    """
+    if sys.platform == "win32":
+        result = _windows_font_file(family)
+        return str(result) if result is not None else None
+
+    requested = family.strip() if family else "sans-serif"
+    try:
+        result = subprocess.run(
+            ["fc-match", "-f", "%{file}", requested],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        candidate = Path(result.stdout.strip()) if result.stdout.strip() else None
+        if candidate is not None and candidate.is_file():
+            return str(candidate)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    fallback_paths = (
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+        Path("/Library/Fonts/Arial.ttf"),
+    )
+    for candidate in fallback_paths:
+        if candidate.is_file():
+            return str(candidate)
+    return None

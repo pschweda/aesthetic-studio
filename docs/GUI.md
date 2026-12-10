@@ -84,8 +84,8 @@ The **Text** tab manages timed text layers on the active project:
 - Add, select, update and remove multiple text layers.
 - Set text content, start time and duration in seconds.
 - Set normalized horizontal/vertical position (0 is the left/top edge; 1 is the right/bottom edge).
-- Configure optional font family, font size, color, opacity and left/center/right alignment. Set independent fade-in and fade-out durations; their sum cannot exceed the text layer duration. The live preview reflects the selected timestamp within those fades. Use the native color picker instead of entering a hex value manually.
-- Apply one of four editable style presets: centered title, lower third, top-left label or soft caption. Presets change position and typography fields only; they do not alter text or timing, and are not committed until you add or update the layer.
+- Choose from the installed font families in the font dropdown, or use **System default**. FFmpeg resolves the selected family to a concrete font file for export, including a deterministic system-font fallback when no family is selected. Configure font size, color, opacity and left/center/right alignment. Set independent fade-in and fade-out durations; their sum cannot exceed the text layer duration. The live preview reflects the selected timestamp within those fades. Use the native color picker instead of entering a hex value manually.
+- Apply editable presets for centered titles, lower thirds, top-left labels, soft captions, a brat-inspired lime/black card, bold karaoke, high-contrast TikTok captions, minimal subtitles and retro monospace text. The brat-inspired and bold-caption presets also apply their intended lowercase/uppercase treatment. Presets do not alter timing and are not committed until you add or update the layer.
 - The live preview follows a selectable timeline timestamp and updates as form values change, before committing the edit.
 - Still-image clips are previewed from their source files. Video clips use cached thumbnails in `.local/thumbnails` when an asset ID is available; video playback is not part of this preview.
 - Text layers must end within the visual clip duration; this is checked before an edit is applied.
@@ -97,6 +97,11 @@ The renderer draws layers in their project order. Optional text styling includes
 ## Lyrics
 
 The **Lyrics** tab imports a UTF-8 `.txt` lyric sheet or a timestamped `.lrc` file into the active project:
+
+- Install the optional local transcription backend with `python -m pip install -e ".[transcription]"`.
+- With exactly one soundtrack starting at zero, choose a Whisper model (tiny, base, small or medium) and select **Transcribe soundtrack**. Transcription runs in a background worker; the first run may download model weights.
+- The resulting phrase text is placed in an editable transcript area. Correct misheard words, names, ad-libs and line breaks, then choose **Use corrected transcript** to apply it to the project. Existing lyrics are not replaced until you explicitly apply the reviewed draft.
+- Transcription creates text only. Once the wording is corrected and applied, use **Align words to soundtrack** to estimate word-level timings.
 
 - Use **Import lyrics…** to choose a file. UTF-8 byte-order marks are accepted.
 - Plain-text files create ordered lyric lines without timestamps. LRC files preserve their supplied line timestamps.

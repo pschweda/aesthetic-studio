@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPixmap
+from PySide6.QtGui import QColor, QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
@@ -92,7 +92,7 @@ class TextOverlayEditorPanel(QWidget):
         preset_row.addWidget(QLabel("Style preset", self))
         self.preset = QComboBox(self)
         self.preset.addItems(
-            ["Centered title", "Lower third", "Top-left label", "Soft caption"]
+            ["Centered title", "Lower third", "Top-left label", "Soft caption", "Brat-inspired", "Bold karaoke", "TikTok bold captions", "Minimal subtitles", "Retro monospace"]
         )
         preset_row.addWidget(self.preset, 1)
         self.apply_preset_button = QPushButton("Apply preset", self)
@@ -118,9 +118,12 @@ class TextOverlayEditorPanel(QWidget):
         self.y = self._normalized_spin()
         form.addRow("Vertical position (0–1)", self.y)
 
-        self.font_family = QLineEdit(self)
-        self.font_family.setPlaceholderText("Default font")
-        form.addRow("Font family", self.font_family)
+        self.font_family = QComboBox(self)
+        self.font_family.addItem("System default", None)
+        for family in sorted(QFontDatabase.families(), key=str.casefold):
+            self.font_family.addItem(family, family)
+        self.font_family.setCurrentIndex(0)
+        form.addRow("Installed font", self.font_family)
 
         self.font_size = QSpinBox(self)
         self.font_size.setRange(1, 500)
@@ -262,7 +265,7 @@ class TextOverlayEditorPanel(QWidget):
         self.preview_time.valueChanged.connect(self._refresh_preview)
         for widget, signal_name in (
             (self.text, "textChanged"),
-            (self.font_family, "textChanged"),
+            (self.font_family, "currentTextChanged"),
             (self.color, "textChanged"),
             (self.start, "valueChanged"),
             (self.duration, "valueChanged"),
@@ -291,48 +294,110 @@ class TextOverlayEditorPanel(QWidget):
             getattr(widget, signal_name).connect(self._refresh_preview)
 
     def apply_text_preset(self) -> None:
-        """Apply a visual layout preset to the editable form fields only."""
+        """Apply a short-form lyric/caption treatment to the editable form."""
         presets = {
             "Centered title": {
-                "x": 0.5,
-                "y": 0.46,
-                "font_size": 72,
-                "color": "#FFFFFF",
-                "opacity": 1.0,
-                "alignment": "center",
+                "x": 0.5, "y": 0.46, "font_size": 72,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
             },
             "Lower third": {
-                "x": 0.08,
-                "y": 0.78,
-                "font_size": 48,
-                "color": "#FFFFFF",
-                "opacity": 1.0,
-                "alignment": "left",
+                "x": 0.08, "y": 0.78, "font_size": 48,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "left",
             },
             "Top-left label": {
-                "x": 0.06,
-                "y": 0.08,
-                "font_size": 36,
-                "color": "#F2F2F2",
-                "opacity": 0.95,
-                "alignment": "left",
+                "x": 0.06, "y": 0.08, "font_size": 36,
+                "color": "#F2F2F2", "opacity": 0.95, "alignment": "left",
             },
             "Soft caption": {
-                "x": 0.5,
-                "y": 0.9,
-                "font_size": 32,
-                "color": "#E6E6E6",
-                "opacity": 0.85,
-                "alignment": "center",
+                "x": 0.5, "y": 0.9, "font_size": 32,
+                "color": "#E6E6E6", "opacity": 0.85, "alignment": "center",
+            },
+            "Brat-inspired": {
+                "x": 0.5, "y": 0.48, "font_size": 64,
+                "color": "#111111", "opacity": 1.0, "alignment": "center",
+            },
+            "Bold karaoke": {
+                "x": 0.5, "y": 0.72, "font_size": 66,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
+            },
+            "TikTok bold captions": {
+                "x": 0.5, "y": 0.76, "font_size": 60,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
+            },
+            "Minimal subtitles": {
+                "x": 0.5, "y": 0.86, "font_size": 40,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
+            },
+            "Retro monospace": {
+                "x": 0.08, "y": 0.16, "font_size": 42,
+                "color": "#A8FF60", "opacity": 1.0, "alignment": "left",
             },
         }
-        values = presets[self.preset.currentText()]
+        name = self.preset.currentText()
+        values = presets[name]
         self.x.setValue(values["x"])
         self.y.setValue(values["y"])
         self.font_size.setValue(values["font_size"])
         self.color.setText(values["color"])
         self.opacity.setValue(values["opacity"])
         self.alignment.setCurrentText(values["alignment"])
+
+        advanced = name in {
+            "Brat-inspired", "Bold karaoke", "TikTok bold captions",
+            "Minimal subtitles", "Retro monospace",
+        }
+        self.advanced_group.setChecked(advanced)
+        self.outline_width.setValue(0)
+        self.shadow_x.setValue(0)
+        self.shadow_y.setValue(0)
+        self.box_enabled.setChecked(False)
+        self.box_color.setText("#000000")
+        self.box_opacity.setValue(0.65)
+        self.box_padding.setValue(14)
+        self.animation_in.setCurrentText("none")
+        self.animation_out.setCurrentText("none")
+
+        font_preferences: tuple[str, ...] = ()
+        if name == "Brat-inspired":
+            self.text.setText(self.text.text().lower())
+            self.box_enabled.setChecked(True)
+            self.box_color.setText("#B8F000")
+            self.box_opacity.setValue(1.0)
+            self.box_padding.setValue(18)
+            font_preferences = ("Arial", "Helvetica", "Liberation Sans")
+        elif name == "Bold karaoke":
+            self.outline_width.setValue(4)
+            self.outline_color.setText("#000000")
+            self.shadow_x.setValue(2)
+            self.shadow_y.setValue(3)
+            self.animation_in.setCurrentText("scale")
+            self.animation_in_seconds.setValue(min(0.3, max(0.001, self.duration.value())))
+            font_preferences = ("Impact", "Arial Black", "DejaVu Sans")
+        elif name == "TikTok bold captions":
+            self.text.setText(self.text.text().upper())
+            self.outline_width.setValue(5)
+            self.outline_color.setText("#000000")
+            self.shadow_x.setValue(2)
+            self.shadow_y.setValue(3)
+            font_preferences = ("Impact", "Arial Black", "DejaVu Sans")
+        elif name == "Minimal subtitles":
+            self.box_enabled.setChecked(True)
+            self.box_color.setText("#000000")
+            self.box_opacity.setValue(0.62)
+            self.box_padding.setValue(12)
+            font_preferences = ("Arial", "Helvetica", "DejaVu Sans")
+        elif name == "Retro monospace":
+            self.box_enabled.setChecked(True)
+            self.box_color.setText("#050B05")
+            self.box_opacity.setValue(0.82)
+            self.box_padding.setValue(10)
+            font_preferences = ("Consolas", "DejaVu Sans Mono", "Courier New")
+
+        for family in font_preferences:
+            if self.font_family.findText(family) >= 0:
+                self.font_family.setCurrentText(family)
+                break
+
         self.status.setText(
             "Style preset applied to the form. Add or update the text layer to save it."
         )
@@ -425,7 +490,11 @@ class TextOverlayEditorPanel(QWidget):
         self.duration.setValue(overlay.duration_seconds)
         self.x.setValue(overlay.x)
         self.y.setValue(overlay.y)
-        self.font_family.setText(overlay.font_family or "")
+        font_index = self.font_family.findText(overlay.font_family or "System default")
+        if font_index < 0 and overlay.font_family:
+            self.font_family.addItem(overlay.font_family, overlay.font_family)
+            font_index = self.font_family.findText(overlay.font_family)
+        self.font_family.setCurrentIndex(max(0, font_index))
         self.font_size.setValue(overlay.font_size)
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
@@ -485,7 +554,7 @@ class TextOverlayEditorPanel(QWidget):
                 duration_seconds=self.duration.value(),
                 x=self.x.value(),
                 y=self.y.value(),
-                font_family=self.font_family.text().strip() or None,
+                font_family=self.font_family.currentData(),
                 font_size=self.font_size.value(),
                 color=self.color.text().strip() or "#FFFFFF",
                 opacity=self.opacity.value(),
