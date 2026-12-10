@@ -34,6 +34,11 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    font_file = tmp_path / "Arial.ttf"
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
+        lambda _family: str(font_file),
+    )
     overlay = TextOverlay(
         text="Snowy Days",
         start_seconds=1.5,
@@ -57,7 +62,7 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     assert "fontcolor=#F4F4F4@0.75" in command.filter_complex
     assert "x=640-text_w/2" in command.filter_complex
     assert "y=576" in command.filter_complex
-    assert "font='Arial'" in command.filter_complex
+    assert f"fontfile='{font_file}'" in command.filter_complex
     assert "enable='between(t,1.5,4.5)'" in command.filter_complex
     assert "-map" in command.arguments
     assert "[vtext0]" in command.arguments
