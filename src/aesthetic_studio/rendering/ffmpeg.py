@@ -259,9 +259,15 @@ def _text_overlay_filter(
             progress = f"min(max((t-{phase_start})/{_number(duration)},0),1)"
             direction = -1 if mode == "drift-up" else 1
             if entering:
-                y_animation = f"({y_animation}+{direction}*{distance}*{_number(overlay.animation_strength)}*(1-{progress}))"
+                y_animation = (
+                    f"({y_animation}+{direction}*{distance}*"
+                    f"{_number(overlay.animation_strength)}*(1-{progress}))"
+                )
             else:
-                y_animation = f"({y_animation}+{direction}*{distance}*{_number(overlay.animation_strength)}*{progress})"
+                y_animation = (
+                    f"({y_animation}+{direction}*{distance}*"
+                    f"{_number(overlay.animation_strength)}*{progress})"
+                )
         elif mode.startswith("slide-"):
             if mode.endswith(("left", "right")):
                 x_animation = slide_expression(
@@ -277,9 +283,9 @@ def _text_overlay_filter(
     if overlay.animation_in in {"scale", "pop", "slam", "bounce", "focus"}:
         progress = f"min(max((t-{start})/{_number(overlay.animation_in_seconds)},0),1)"
         if overlay.animation_in == "pop":
-            scale_factors.append(f"(0.55+0.45*{progress}*{strength})")
+            scale_factors.append(f"(min(1,0.55+0.45*{progress}*{strength}))")
         elif overlay.animation_in == "slam":
-            scale_factors.append(f"(0.25+0.75*(1-pow(1-{progress},3))*{strength})")
+            scale_factors.append(f"(min(1,0.25+0.75*(1-pow(1-{progress},3))*{strength}))")
         elif overlay.animation_in == "bounce":
             scale_factors.append(f"(1+0.22*{strength}*sin({progress}*PI*3)*(1-{progress}))")
         elif overlay.animation_in == "focus":
@@ -290,9 +296,9 @@ def _text_overlay_filter(
         phase_start = _number(overlay.end_seconds - overlay.animation_out_seconds)
         progress = f"min(max((t-{phase_start})/{_number(overlay.animation_out_seconds)},0),1)"
         if overlay.animation_out == "pop":
-            scale_factors.append(f"(1-0.45*{progress}*{strength})")
+            scale_factors.append(f"(max(0.1,1-0.45*{progress}*{strength}))")
         elif overlay.animation_out == "slam":
-            scale_factors.append(f"(1-0.65*{progress}*{strength})")
+            scale_factors.append(f"(max(0.1,1-0.65*{progress}*{strength}))")
         elif overlay.animation_out == "bounce":
             scale_factors.append(f"(1+0.18*{strength}*sin({progress}*PI*2))")
         elif overlay.animation_out == "focus":

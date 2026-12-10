@@ -165,7 +165,11 @@ class TextOverlayEditorPanel(QWidget):
 
         self.animation_in = QComboBox(self)
         self.animation_in.addItems(
-            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "typewriter", "pop", "slam", "bounce", "drift-up", "drift-down", "focus"]
+            [
+                "none", "slide-left", "slide-right", "slide-up", "slide-down",
+                "scale", "typewriter", "pop", "slam", "bounce", "drift-up",
+                "drift-down", "focus",
+            ]
         )
         form.addRow("Entrance animation", self.animation_in)
         self.animation_in_seconds = self._time_spin()
@@ -173,7 +177,10 @@ class TextOverlayEditorPanel(QWidget):
         form.addRow("Entrance duration", self.animation_in_seconds)
         self.animation_out = QComboBox(self)
         self.animation_out.addItems(
-            ["none", "slide-left", "slide-right", "slide-up", "slide-down", "scale", "pop", "slam", "bounce", "drift-up", "drift-down", "focus"]
+            [
+                "none", "slide-left", "slide-right", "slide-up", "slide-down",
+                "scale", "pop", "slam", "bounce", "drift-up", "drift-down", "focus",
+            ]
         )
         form.addRow("Exit animation", self.animation_out)
         self.animation_out_seconds = self._time_spin()
@@ -367,10 +374,22 @@ class TextOverlayEditorPanel(QWidget):
                 "x": 0.08, "y": 0.16, "font_size": 42,
                 "color": "#A8FF60", "opacity": 1.0, "alignment": "left",
             },
-            "Kinetic word slam": {"x": 0.5, "y": 0.48, "font_size": 78, "color": "#FFFFFF", "opacity": 1.0, "alignment": "center"},
-            "Editorial collage": {"x": 0.08, "y": 0.18, "font_size": 66, "color": "#F7EBD8", "opacity": 1.0, "alignment": "left"},
-            "Dreamy scroll": {"x": 0.5, "y": 0.72, "font_size": 42, "color": "#E8E4F0", "opacity": 0.92, "alignment": "center"},
-            "Depth focus": {"x": 0.5, "y": 0.48, "font_size": 68, "color": "#FFFFFF", "opacity": 1.0, "alignment": "center"},
+            "Kinetic word slam": {
+                "x": 0.5, "y": 0.48, "font_size": 78,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
+            },
+            "Editorial collage": {
+                "x": 0.08, "y": 0.18, "font_size": 66,
+                "color": "#F7EBD8", "opacity": 1.0, "alignment": "left",
+            },
+            "Dreamy scroll": {
+                "x": 0.5, "y": 0.72, "font_size": 42,
+                "color": "#E8E4F0", "opacity": 0.92, "alignment": "center",
+            },
+            "Depth focus": {
+                "x": 0.5, "y": 0.48, "font_size": 68,
+                "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
+            },
         }
         name = self.preset.currentText()
         values = presets[name]
@@ -383,7 +402,8 @@ class TextOverlayEditorPanel(QWidget):
 
         advanced = name in {
             "Brat-inspired", "Bold karaoke", "TikTok bold captions",
-            "Minimal subtitles", "Retro monospace", "Kinetic word slam", "Editorial collage", "Dreamy scroll", "Depth focus",
+            "Minimal subtitles", "Retro monospace", "Kinetic word slam",
+            "Editorial collage", "Dreamy scroll", "Depth focus",
         }
         self.advanced_group.setChecked(advanced)
         self.outline_width.setValue(0)
