@@ -17,7 +17,7 @@ def _windows_font_file(family: str | None) -> Path | None:
     import os
 
     font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-    requested = (family or "").casefold().strip()
+    requested = (family or "Arial").casefold().strip()
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
             with winreg.OpenKey(
