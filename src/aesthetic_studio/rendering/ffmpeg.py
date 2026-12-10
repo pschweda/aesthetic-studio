@@ -867,37 +867,43 @@ def render_timeline(
         command_arguments = list(base_command.arguments)
         filter_index = command_arguments.index("-filter_complex")
         command_arguments[filter_index : filter_index + 2] = [
-            "-filter_complex_script",
+            "-/filter_complex",
             str(filter_script_path),
         ]
         command_arguments[-1] = str(temporary_path)
         arguments = tuple(command_arguments)
-        if cancel_check is None:
-            try:
-                completed = subprocess.run(
-                    arguments,
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_seconds,
-                )
-            except subprocess.TimeoutExpired as exc:
-                detail = (
-                    f" after {timeout_seconds} seconds"
-                    if timeout_seconds is not None
-                    else ""
-                )
-                raise FFmpegRenderError(f"FFmpeg render timed out{detail}.") from exc
-            except OSError as exc:
-                raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
-        else:
+
+        def execute(arguments_to_run: tuple[str, ...]):
+            if cancel_check is None:
+                try:
+                    return subprocess.run(
+                        arguments_to_run,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_seconds,
+                    )
+                except subprocess.TimeoutExpired as exc:
+                    detail = (
+                        f" after {timeout_seconds} seconds"
+                        if timeout_seconds is not None
+                        else ""
+                    )
+                    raise FFmpegRenderError(
+                        f"FFmpeg render timed out{detail}."
+                    ) from exc
+                except OSError as exc:
+                    raise FFmpegRenderError(
+                        f"Could not start FFmpeg: {exc}"
+                    ) from exc
+
             import time
 
             if cancel_check():
                 raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
             try:
                 process = subprocess.Popen(
-                    arguments,
+                    arguments_to_run,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
@@ -909,10 +915,10 @@ def render_timeline(
                 if cancel_check():
                     process.terminate()
                     try:
-                        stdout, stderr = process.communicate(timeout=5)
+                        process.communicate(timeout=5)
                     except subprocess.TimeoutExpired:
                         process.kill()
-                        stdout, stderr = process.communicate()
+                        process.communicate()
                     raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
                 elapsed = time.monotonic() - started_at
                 if timeout_seconds is not None and elapsed >= timeout_seconds:
@@ -926,9 +932,22 @@ def render_timeline(
                     break
                 except subprocess.TimeoutExpired:
                     continue
-            completed = subprocess.CompletedProcess(
-                arguments, process.returncode, stdout=stdout, stderr=stderr
+            return subprocess.CompletedProcess(
+                arguments_to_run, process.returncode, stdout=stdout, stderr=stderr
             )
+
+        completed = execute(arguments)
+        diagnostic = (completed.stderr or "").lower()
+        if completed.returncode != 0 and (
+            "unrecognized option '/filter_complex'" in diagnostic
+            or 'unrecognized option "/filter_complex"' in diagnostic
+        ):
+            # FFmpeg 7.1+ supports reading option values from files with -/.
+            # Older builds require the deprecated -filter_complex_script flag.
+            legacy_arguments = list(arguments)
+            legacy_arguments[filter_index] = "-filter_complex_script"
+            arguments = tuple(legacy_arguments)
+            completed = execute(arguments)
 
         if completed.returncode != 0:
             detail = (completed.stderr or "").strip()

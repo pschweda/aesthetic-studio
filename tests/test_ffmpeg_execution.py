@@ -261,7 +261,7 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
 
     def fake_run(arguments, **kwargs):
         captured["arguments"] = tuple(arguments)
-        filter_index = arguments.index("-filter_complex_script")
+        filter_index = arguments.index("-/filter_complex")
         script_path = Path(arguments[filter_index + 1])
         assert script_path.is_file()
         captured["filter_graph"] = script_path.read_text(encoding="utf-8")
@@ -282,7 +282,7 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
 
     arguments = captured["arguments"]
     assert "-filter_complex" not in arguments
-    assert "-filter_complex_script" in arguments
+    assert "-/filter_complex" in arguments
     assert "concat=n=200:v=1:a=0[vout]" in captured["filter_graph"]
     assert "[src199]" in captured["filter_graph"]
     assert captured["filter_graph"].count("movie=filename=") == item_count
@@ -291,3 +291,42 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
     script_path = Path(arguments[arguments.index("-filter_complex_script") + 1])
     assert not script_path.exists()
     assert result.file_size_bytes == len(b"large rendered mp4")
+
+
+
+def test_large_filter_graph_falls_back_for_older_ffmpeg(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "fallback.mp4"
+    calls = []
+
+    def fake_run(arguments, **kwargs):
+        calls.append(tuple(arguments))
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(
+                arguments, 1, stdout="",
+                stderr="Unrecognized option '/filter_complex'. Error splitting the argument list: Option not found",
+            )
+        script_index = arguments.index("-filter_complex_script")
+        script_path = Path(arguments[script_index + 1])
+        assert script_path.is_file()
+        assert "[vout]" in script_path.read_text(encoding="utf-8")
+        Path(arguments[-1]).write_bytes(b"rendered with legacy FFmpeg")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    result = render_timeline(
+        timeline, output, ffmpeg_path="ffmpeg.exe", ffprobe_path="ffprobe.exe"
+    )
+
+    assert len(calls) == 2
+    assert "-/filter_complex" in calls[0]
+    assert "-filter_complex_script" in calls[1]
+    assert result.command == calls[1]
+    assert Path(result.output_path).read_bytes() == b"rendered with legacy FFmpeg"
