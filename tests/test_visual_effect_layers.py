@@ -97,7 +97,7 @@ def test_renderer_applies_footage_effects_before_text_and_composition_effects_af
     footage_effect = graph.index("noise=alls=20:allf=t+u:all_seed=41")
     text = graph.index("drawtext=")
     composition_effect = graph.index("vignette=angle=")
-    scanlines = graph.index("drawgrid=width=iw:height=4:thickness=1:")
+    scanlines = graph.index("drawgrid=w=iw:h=4:t=1:")
 
     assert footage_effect < text < composition_effect < scanlines
     assert "[veffects_footage]" in graph
