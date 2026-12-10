@@ -22,6 +22,10 @@ class FFmpegRenderCancelled(FFmpegRenderError):
     """Raised when the user cancels an active FFmpeg render."""
 
 
+_MAX_DIRECT_SOURCE_COUNT = 32
+_MAX_DIRECT_INPUT_COMMAND_LENGTH = 24000
+
+
 @dataclass(frozen=True, slots=True)
 class FFmpegCommand:
     """An inspectable FFmpeg invocation ready to pass to subprocess.run."""
@@ -423,6 +427,7 @@ def _visual_filter(
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
     render_duration_seconds: float | None = None,
+    source_label: str | None = None,
 ) -> str:
     width = timeline.width
     height = timeline.height
@@ -432,6 +437,7 @@ def _visual_filter(
         else render_duration_seconds
     )
     frame_rate = _number(timeline.frame_rate)
+    source_label = source_label or f"src{index}"
     if item.fit_mode == "cover":
         fit = (
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
@@ -489,12 +495,12 @@ def _visual_filter(
             f"d=1:s={width}x{height}:fps={frame_rate}"
         )
         filters = [
-            f"[src{index}]{fit},setsar=1,{motion},"
+            f"[{source_label}]{fit},setsar=1,{motion},"
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
     else:
         filters = [
-            f"[src{index}]{fit},setsar=1,fps={frame_rate},"
+            f"[{source_label}]{fit},setsar=1,fps={frame_rate},"
             "format=yuv420p,setpts=PTS-STARTPTS"
         ]
     if effect_curve is not None:
@@ -610,40 +616,91 @@ def build_ffmpeg_command(
         for index, item in enumerate(timeline.items)
     ]
 
-    # Use FFmpeg's movie/amovie source filters instead of one process-level
-    # -i argument per clip. The filter graph is written to a script at render
-    # time, so neither long Windows paths nor dense timelines can overflow
-    # CreateProcess' command-line length limit.
-    source_filters = []
-    for index, (item, render_duration) in enumerate(
-        zip(timeline.items, render_durations, strict=True)
-    ):
-        source = _escape_filter_path(
-            str(Path(item.source_path).expanduser().resolve())
-        )
-        source_options = f"filename='{source}':streams=v"
-        if item.kind is TimelineItemKind.IMAGE:
-            source_options += ":loop=0"
-        elif item.source_in_seconds > 0:
-            source_options += f":seek_point={_number(item.source_in_seconds)}"
-        source_filters.append(
-            f"movie={source_options},"
-            f"trim=duration={_number(render_duration)},"
-            f"setpts=PTS-STARTPTS[src{index}]"
-        )
-
+    # Keep the efficient demuxer-level input path for ordinary projects. Use
+    # movie/amovie filters only when many sources or long paths could approach
+    # Windows' CreateProcess command-line limit.
+    source_paths = [
+        str(Path(item.source_path).expanduser().resolve())
+        for item in timeline.items
+    ]
     if soundtrack is not None:
-        audio_source = _escape_filter_path(
+        source_paths.append(
             str(Path(soundtrack.source_path).expanduser().resolve())
         )
-        audio_seek = (
-            f":seek_point={_number(soundtrack.source_in_seconds)}"
-            if soundtrack.source_in_seconds > 0
-            else ""
-        )
-        source_filters.append(
-            f"amovie=filename='{audio_source}'{audio_seek}[audio]"
-        )
+    estimated_input_command_length = (
+        len(str(executable))
+        + len(str(destination))
+        + 512
+        + sum(len(path) + 96 for path in source_paths)
+    )
+    use_movie_sources = (
+        len(timeline.items) > _MAX_DIRECT_SOURCE_COUNT
+        or estimated_input_command_length >= _MAX_DIRECT_INPUT_COMMAND_LENGTH
+    )
+
+    source_filters: list[str] = []
+    source_labels: list[str] = []
+    audio_input_label: str | None = None
+    if use_movie_sources:
+        for index, (item, render_duration, source_path) in enumerate(
+            zip(timeline.items, render_durations, source_paths, strict=False)
+        ):
+            source = _escape_filter_path(source_path)
+            source_options = f"filename='{source}':streams=v"
+            if item.kind is TimelineItemKind.IMAGE:
+                source_options += ":loop=0"
+            elif item.source_in_seconds > 0:
+                source_options += f":seek_point={_number(item.source_in_seconds)}"
+            source_filters.append(
+                f"movie={source_options},"
+                f"trim=duration={_number(render_duration)},"
+                f"setpts=PTS-STARTPTS[src{index}]"
+            )
+            source_labels.append(f"src{index}")
+
+        if soundtrack is not None:
+            audio_source = _escape_filter_path(source_paths[-1])
+            audio_seek = (
+                f":seek_point={_number(soundtrack.source_in_seconds)}"
+                if soundtrack.source_in_seconds > 0
+                else ""
+            )
+            source_filters.append(
+                f"amovie=filename='{audio_source}'{audio_seek}[audio]"
+            )
+            audio_input_label = "audio"
+    else:
+        for index, (item, render_duration, source_path) in enumerate(
+            zip(timeline.items, render_durations, source_paths[:len(timeline.items)], strict=True)
+        ):
+            if item.kind is TimelineItemKind.IMAGE:
+                arguments.extend(
+                    [
+                        "-loop", "1",
+                        "-framerate", _number(timeline.frame_rate),
+                        "-t", _number(render_duration),
+                        "-i", source_path,
+                    ]
+                )
+            else:
+                arguments.extend(
+                    [
+                        "-ss", _number(item.source_in_seconds),
+                        "-t", _number(render_duration),
+                        "-i", source_path,
+                    ]
+                )
+            source_labels.append(f"{index}:v")
+
+        if soundtrack is not None:
+            arguments.extend(
+                [
+                    "-ss", _number(soundtrack.source_in_seconds),
+                    "-t", _number(soundtrack.duration_seconds),
+                    "-i", source_paths[-1],
+                ]
+            )
+            audio_input_label = f"{len(timeline.items)}:a"
 
     filters = source_filters + [
         _visual_filter(
@@ -655,6 +712,7 @@ def build_ffmpeg_command(
             brightness_amount,
             saturation_amount,
             render_durations[index],
+            source_labels[index],
         )
         for index, item in enumerate(timeline.items)
     ]
@@ -737,7 +795,7 @@ def build_ffmpeg_command(
 
     if soundtrack is not None:
         audio_filters = [
-            f"[audio]atrim=duration={_number(soundtrack.duration_seconds)}",
+            f"[{audio_input_label}]atrim=duration={_number(soundtrack.duration_seconds)}",
             "asetpts=PTS-STARTPTS",
             f"volume={_number(soundtrack.volume)}",
         ]
