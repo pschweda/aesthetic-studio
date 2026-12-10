@@ -167,6 +167,36 @@ def test_visual_treatments_add_color_blur_and_grain_filters(
     assert "noise=alls=24:allf=t+u" in command.filter_complex
 
 
+def test_project_wide_treatments_are_applied_once_after_dense_timeline_assembly(
+    tmp_path: Path, monkeypatch
+) -> None:
+    items = []
+    for index in range(40):
+        item = make_image(tmp_path / f"source-{index:02d}.jpg")
+        item.start_seconds = float(index * 2)
+        items.append(item)
+    timeline = Timeline(
+        items=items,
+        color_brightness=0.1,
+        color_contrast=1.2,
+        color_saturation=0.8,
+        color_gamma=1.1,
+        blur_sigma=2.5,
+        grain_strength=24,
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(timeline, tmp_path / "dense-treated.mp4")
+    graph = command.filter_complex
+
+    assert graph.count("eq=brightness=0.1:contrast=1.2:saturation=0.8:gamma=1.1") == 1
+    assert graph.count("gblur=sigma=2.5") == 1
+    assert graph.count("noise=alls=24:allf=t+u") == 1
+    assert graph.index("concat=n=40:v=1:a=0[vout]") < graph.index("[vout]eq=")
+    assert "[vglobal]" in graph
+    assert command.arguments[command.arguments.index("-map") + 1] == "[vglobal]"
+
+
 def test_neutral_visual_treatments_do_not_add_effect_filters(
     tmp_path: Path, monkeypatch
 ) -> None:
