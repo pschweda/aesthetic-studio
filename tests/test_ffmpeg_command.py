@@ -374,6 +374,7 @@ def test_drawtext_resolves_a_concrete_font_file_even_for_system_default(
     tmp_path: Path, monkeypatch
 ) -> None:
     image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
     font_file = tmp_path / "installed-font.ttf"
     monkeypatch.setattr(
         "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
@@ -401,7 +402,7 @@ def test_drawtext_can_apply_full_frame_background_for_lyric_styles(
     overlay = TextOverlay(
         text="brat",
         start_seconds=0.5,
-        duration_seconds=2,
+        duration_seconds=1.5,
         background_enabled=True,
         background_color="#B8F000",
         background_opacity=0.9,
@@ -414,7 +415,7 @@ def test_drawtext_can_apply_full_frame_background_for_lyric_styles(
     drawbox = "drawbox=x=0:y=0:w=iw:h=ih:color=0xB8F000@0.9:t=fill"
     assert drawbox in command.filter_complex
     assert command.filter_complex.index("drawbox=") < command.filter_complex.index("drawtext=")
-    assert "enable='between(t,0.5,2.5)'" in command.filter_complex
+    assert "enable='between(t,0.5,2)'" in command.filter_complex
 
 
 def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:
