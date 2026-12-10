@@ -525,25 +525,6 @@ def _visual_filter(
                 + ")':eval=frame,setpts=PTS-STARTPTS"
             ),
         )
-    if any((
-        timeline.color_brightness != 0.0,
-        timeline.color_contrast != 1.0,
-        timeline.color_saturation != 1.0,
-        timeline.color_gamma != 1.0,
-    )):
-        filters.append(
-            "eq="
-            f"brightness={_number(timeline.color_brightness)}:"
-            f"contrast={_number(timeline.color_contrast)}:"
-            f"saturation={_number(timeline.color_saturation)}:"
-            f"gamma={_number(timeline.color_gamma)}"
-        )
-    if timeline.blur_sigma > 0:
-        filters.append(f"gblur=sigma={_number(timeline.blur_sigma)}")
-    if timeline.grain_strength > 0:
-        filters.append(
-            f"noise=alls={_number(timeline.grain_strength)}:allf=t+u"
-        )
     if item.fade_in_seconds > 0:
         filters.append(f"fade=t=in:st=0:d={_number(item.fade_in_seconds)}")
     if item.fade_out_seconds > 0:
@@ -736,6 +717,36 @@ def build_ffmpeg_command(
             f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
         )
         video_label = "vout"
+    # Project-wide treatments belong after clip assembly. Applying them to
+    # every source chain duplicates expensive filters (especially blur and
+    # temporal grain) for every visual item in dense timelines.
+    global_filters = []
+    if any((
+        timeline.color_brightness != 0.0,
+        timeline.color_contrast != 1.0,
+        timeline.color_saturation != 1.0,
+        timeline.color_gamma != 1.0,
+    )):
+        global_filters.append(
+            "eq="
+            f"brightness={_number(timeline.color_brightness)}:"
+            f"contrast={_number(timeline.color_contrast)}:"
+            f"saturation={_number(timeline.color_saturation)}:"
+            f"gamma={_number(timeline.color_gamma)}"
+        )
+    if timeline.blur_sigma > 0:
+        global_filters.append(f"gblur=sigma={_number(timeline.blur_sigma)}")
+    if timeline.grain_strength > 0:
+        global_filters.append(
+            f"noise=alls={_number(timeline.grain_strength)}:allf=t+u"
+        )
+    if global_filters:
+        global_label = "vglobal"
+        filters.append(
+            f"[{video_label}]{','.join(global_filters)}[{global_label}]"
+        )
+        video_label = global_label
+
     for index, overlay in enumerate(timeline.text_overlays):
         if not overlay.text:
             continue
