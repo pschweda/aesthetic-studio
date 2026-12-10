@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QComboBox,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
@@ -27,7 +26,6 @@ from PySide6.QtWidgets import (
 from aesthetic_studio.audio.detection import analyze_audio_file
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.alignment import align_lyrics_to_audio
-from aesthetic_studio.text.transcription import transcribe_audio
 from aesthetic_studio.text.lyric_overlays import (
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,

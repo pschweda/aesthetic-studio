@@ -25,6 +25,9 @@ def test_text_animation_defaults_preserve_existing_projects() -> None:
     assert overlay.animation_in_seconds == 0.5
     assert overlay.animation_out_seconds == 0.5
     assert overlay.animation_distance == 120
+    assert overlay.background_enabled is False
+    assert overlay.background_color == "#000000"
+    assert overlay.background_opacity == 1.0
 
 
 def test_text_animation_round_trip() -> None:
@@ -35,6 +38,9 @@ def test_text_animation_round_trip() -> None:
                 animation_in="slide-left", animation_out="scale",
                 animation_in_seconds=0.4, animation_out_seconds=0.6,
                 animation_distance=240,
+                background_enabled=True,
+                background_color="#B8F000",
+                background_opacity=0.9,
             )
         ]
     )
@@ -60,6 +66,25 @@ def test_invalid_text_animation_settings_are_rejected(field, value, mode_field, 
         TextOverlay(
             text="Title", start_seconds=1, duration_seconds=3,
             **{field: value, mode_field: mode},
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("background_enabled", 1),
+        ("background_color", ""),
+        ("background_opacity", -0.1),
+        ("background_opacity", 1.1),
+    ],
+)
+def test_invalid_text_background_settings_are_rejected(field, value) -> None:
+    with pytest.raises(ValueError):
+        TextOverlay(
+            text="Title",
+            start_seconds=1,
+            duration_seconds=3,
+            **{field: value},
         )
 
 

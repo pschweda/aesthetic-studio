@@ -390,6 +390,33 @@ def test_drawtext_resolves_a_concrete_font_file_even_for_system_default(
     assert "font='Sans'" not in command.filter_complex
 
 
+def test_drawtext_can_apply_full_frame_background_for_lyric_styles(
+    tmp_path: Path, monkeypatch
+) -> None:
+    image = make_image(tmp_path / "still.jpg")
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.resolve_font_file",
+        lambda _family: str(tmp_path / "font.ttf"),
+    )
+    overlay = TextOverlay(
+        text="brat",
+        start_seconds=0.5,
+        duration_seconds=2,
+        background_enabled=True,
+        background_color="#B8F000",
+        background_opacity=0.9,
+    )
+    command = build_ffmpeg_command(
+        Timeline(items=[image], text_overlays=[overlay]),
+        tmp_path / "render.mp4",
+    )
+
+    drawbox = "drawbox=x=0:y=0:w=iw:h=ih:color=0xB8F000@0.9:t=fill"
+    assert drawbox in command.filter_complex
+    assert command.filter_complex.index("drawbox=") < command.filter_complex.index("drawtext=")
+    assert "enable='between(t,0.5,2.5)'" in command.filter_complex
+
+
 def test_rejects_multiple_soundtracks(tmp_path: Path) -> None:
     image = make_image(tmp_path / "still.jpg")
     first_path = tmp_path / "one.mp3"

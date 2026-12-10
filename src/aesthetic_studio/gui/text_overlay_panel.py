@@ -216,7 +216,17 @@ class TextOverlayEditorPanel(QWidget):
         self.box_padding.setRange(0, 100)
         self.box_padding.setSuffix(" px")
         self.box_padding.setValue(12)
-        advanced_form.addRow("Background padding", self.box_padding)
+        advanced_form.addRow("Text box padding", self.box_padding)
+
+        self.background_enabled = QCheckBox(
+            "Use a full-frame background while this text is visible", self
+        )
+        advanced_form.addRow("Full-frame background", self.background_enabled)
+        self.background_color = QLineEdit("#000000", self)
+        advanced_form.addRow("Frame background color", self.background_color)
+        self.background_opacity = self._normalized_spin()
+        self.background_opacity.setValue(1.0)
+        advanced_form.addRow("Frame background opacity", self.background_opacity)
         advanced_group.toggled.connect(self._refresh_preview)
         root.addLayout(form)
         root.addWidget(advanced_group)
@@ -290,6 +300,9 @@ class TextOverlayEditorPanel(QWidget):
             (self.box_color, "textChanged"),
             (self.box_opacity, "valueChanged"),
             (self.box_padding, "valueChanged"),
+            (self.background_enabled, "toggled"),
+            (self.background_color, "textChanged"),
+            (self.background_opacity, "valueChanged"),
         ):
             getattr(widget, signal_name).connect(self._refresh_preview)
 
@@ -354,16 +367,19 @@ class TextOverlayEditorPanel(QWidget):
         self.box_color.setText("#000000")
         self.box_opacity.setValue(0.65)
         self.box_padding.setValue(14)
+        self.background_enabled.setChecked(False)
+        self.background_color.setText("#000000")
+        self.background_opacity.setValue(1.0)
         self.animation_in.setCurrentText("none")
         self.animation_out.setCurrentText("none")
 
         font_preferences: tuple[str, ...] = ()
         if name == "Brat-inspired":
             self.text.setText(self.text.text().lower())
-            self.box_enabled.setChecked(True)
-            self.box_color.setText("#B8F000")
-            self.box_opacity.setValue(1.0)
-            self.box_padding.setValue(18)
+            self.background_enabled.setChecked(True)
+            self.background_color.setText("#B8F000")
+            self.background_opacity.setValue(1.0)
+            self.box_enabled.setChecked(False)
             font_preferences = ("Arial", "Helvetica", "Liberation Sans")
         elif name == "Bold karaoke":
             self.outline_width.setValue(4)
@@ -512,6 +528,7 @@ class TextOverlayEditorPanel(QWidget):
                 or overlay.shadow_x
                 or overlay.shadow_y
                 or overlay.box_enabled
+                or overlay.background_enabled
             )
         )
         self.outline_width.setValue(overlay.outline_width)
@@ -523,6 +540,9 @@ class TextOverlayEditorPanel(QWidget):
         self.box_color.setText(overlay.box_color)
         self.box_opacity.setValue(overlay.box_opacity)
         self.box_padding.setValue(overlay.box_padding)
+        self.background_enabled.setChecked(overlay.background_enabled)
+        self.background_color.setText(overlay.background_color)
+        self.background_opacity.setValue(overlay.background_opacity)
         self.preview_time.setValue(overlay.start_seconds)
         self.update_button.setEnabled(True)
         self.remove_button.setEnabled(True)
@@ -542,6 +562,9 @@ class TextOverlayEditorPanel(QWidget):
             "box_color": self.box_color.text().strip(),
             "box_opacity": self.box_opacity.value(),
             "box_padding": self.box_padding.value(),
+            "background_enabled": self.background_enabled.isChecked(),
+            "background_color": self.background_color.text().strip(),
+            "background_opacity": self.background_opacity.value(),
         }
 
     def _draft_overlay(self) -> TextOverlay | None:

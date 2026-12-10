@@ -225,6 +225,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     panel.box_color.setText("#778899")
     panel.box_opacity.setValue(0.4)
     panel.box_padding.setValue(18)
+    panel.background_enabled.setChecked(True)
+    panel.background_color.setText("#ABCDEF")
+    panel.background_opacity.setValue(0.8)
 
     panel._refresh_preview()
     draft = panel.preview._overlay
@@ -235,6 +238,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     assert draft.box_enabled is True
     assert draft.box_opacity == 0.4
     assert draft.box_padding == 18
+    assert draft.background_enabled is True
+    assert draft.background_color == "#ABCDEF"
+    assert draft.background_opacity == 0.8
 
     panel.add_overlay()
     saved = panel.timeline.text_overlays[0]
@@ -242,6 +248,9 @@ def test_text_panel_persists_advanced_style_controls_and_preview(application) ->
     assert saved.shadow_color == "#445566"
     assert saved.box_color == "#778899"
     assert saved.box_enabled is True
+    assert saved.background_enabled is True
+    assert saved.background_color == "#ABCDEF"
+    assert saved.background_opacity == 0.8
     panel.close()
 
 
@@ -260,6 +269,9 @@ def test_text_panel_loads_advanced_styles_from_selected_overlay(application) -> 
             box_enabled=True,
             box_opacity=0.5,
             box_padding=20,
+            background_enabled=True,
+            background_color="#B8F000",
+            background_opacity=0.9,
         )
     ]
     panel = TextOverlayEditorPanel()
@@ -272,8 +284,10 @@ def test_text_panel_loads_advanced_styles_from_selected_overlay(application) -> 
     assert panel.box_enabled.isChecked()
     assert panel.box_opacity.value() == 0.5
     assert panel.box_padding.value() == 20
+    assert panel.background_enabled.isChecked()
+    assert panel.background_color.text() == "#B8F000"
+    assert panel.background_opacity.value() == 0.9
     panel.close()
-
 
 
 def test_disabling_advanced_styling_removes_optional_effects_from_draft(application) -> None:
@@ -353,7 +367,6 @@ def test_text_panel_scrolls_when_all_editor_controls_do_not_fit(application) -> 
     panel.close()
 
 
-
 def test_font_dropdown_contains_installed_fonts_and_system_default(application) -> None:
     panel = TextOverlayEditorPanel()
     panel.set_timeline(_timeline())
@@ -376,9 +389,10 @@ def test_brat_inspired_preset_applies_lime_card_style(application) -> None:
     assert draft is not None
     assert draft.text == "good luck babe"
     assert draft.color == "#111111"
-    assert draft.box_enabled is True
-    assert draft.box_color == "#B8F000"
-    assert draft.box_opacity == 1.0
+    assert draft.box_enabled is False
+    assert draft.background_enabled is True
+    assert draft.background_color == "#B8F000"
+    assert draft.background_opacity == 1.0
     assert draft.alignment == "center"
     panel.close()
 

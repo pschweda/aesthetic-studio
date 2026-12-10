@@ -35,7 +35,11 @@ def test_transcription_returns_whisper_segments_as_editable_lines(
     monkeypatch.setitem(
         sys.modules,
         "whisper",
-        SimpleNamespace(load_model=lambda model, device: (calls.append((model, device)) or Model())),
+        SimpleNamespace(
+            load_model=lambda model, device: (
+                calls.append((model, device)) or Model()
+            )
+        ),
     )
 
     result = transcribe_audio(
