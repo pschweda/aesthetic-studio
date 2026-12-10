@@ -56,7 +56,7 @@ def test_builds_silent_image_command_with_cover_normalization(
     assert "-i" in command.arguments
     image_input = command.arguments.index("-i")
     assert command.arguments[image_input - 6 : image_input] == [
-        "-loop", "1", "-framerate", "30", "-t", "2"
+        "-loop", "1", "-framerate", "25", "-t", "2"
     ]
     assert "movie=filename=" not in command.filter_complex
     assert command.duration_seconds == 2
