@@ -55,6 +55,17 @@ The **Generate** tab exposes the existing deterministic sequence generator:
 Generation reads the media library selected in the **Media library** tab and writes a normal versioned timeline project. The generated timeline becomes the active project in the main window. This step creates a timeline project; use the **Render** tab to export it to MP4.
 
 
+## Visual effect layers
+
+The Render tab includes a saved, ordered visual-effect stack. Add film grain, vignette, scanlines or chromatic aberration, set an intensity from 0 to 1, and choose the processing scope:
+
+- **Footage only** applies the layer after clip assembly and existing project-wide image adjustments, but before text overlays.
+- **Full composition (including text)** applies it after all text and lyric overlays have been drawn, so the treatment affects both the footage and typography.
+- Layers are applied in their saved list order within each scope. Toggle, reorder or remove the selected layer; projects without effect layers render exactly as before.
+- Film grain uses a per-layer seed, so a saved project produces repeatable grain patterns across renders. The existing project-wide color, blur and grain controls remain supported for backward compatibility.
+
+These are non-destructive project settings. They are stored in the timeline JSON and included in both preview and final export. The current effect stack is global to the composition; it does not yet support independently keyframing effect intensity or masking an effect to a region.
+
 ## MP4 rendering
 
 The **Render** tab renders the active project through the existing FFmpeg renderer:
