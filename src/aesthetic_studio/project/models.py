@@ -296,6 +296,30 @@ class TextOverlay:
 
 
 @dataclass(slots=True)
+class VisualEffectLayer:
+    """One ordered, reusable visual treatment targeting footage or the full composition."""
+
+    effect: str
+    scope: str = "composition"
+    intensity: float = 0.35
+    enabled: bool = True
+    seed: int = 0
+    layer_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+    def __post_init__(self) -> None:
+        _validate_non_empty_string(self.layer_id, "layer_id")
+        if self.effect not in {"grain", "vignette", "scanlines", "chromatic-aberration"}:
+            raise TimelineValidationError("Unsupported visual effect layer type.")
+        if self.scope not in {"footage", "composition"}:
+            raise TimelineValidationError("Visual effect scope must be footage or composition.")
+        _validate_number(self.intensity, "effect intensity", minimum=0.0, maximum=1.0)
+        if not isinstance(self.enabled, bool):
+            raise TimelineValidationError("effect enabled must be a boolean.")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or not 0 <= self.seed <= 2147483647:
+            raise TimelineValidationError("effect seed must be an integer between 0 and 2147483647.")
+
+
+@dataclass(slots=True)
 class Timeline:
     """A complete, versioned description of a visual music-video timeline."""
 
@@ -306,6 +330,7 @@ class Timeline:
     items: list[TimelineItem] = field(default_factory=list)
     audio_tracks: list[AudioTrack] = field(default_factory=list)
     text_overlays: list[TextOverlay] = field(default_factory=list)
+    visual_effect_layers: list[VisualEffectLayer] = field(default_factory=list)
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     schema_version: int = TIMELINE_SCHEMA_VERSION
     lyrics: LyricDocument | None = None
@@ -385,6 +410,13 @@ class Timeline:
             isinstance(overlay, TextOverlay) for overlay in self.text_overlays
         ):
             raise TimelineValidationError("text_overlays must be a list of TextOverlay instances.")
+        if not isinstance(self.visual_effect_layers, list) or not all(
+            isinstance(layer, VisualEffectLayer) for layer in self.visual_effect_layers
+        ):
+            raise TimelineValidationError("visual_effect_layers must be a list of VisualEffectLayer instances.")
+        effect_ids = [layer.layer_id for layer in self.visual_effect_layers]
+        if len(effect_ids) != len(set(effect_ids)):
+            raise TimelineValidationError("Visual effect layer IDs must be unique.")
         if self.lyrics is not None and not isinstance(self.lyrics, LyricDocument):
             raise TimelineValidationError("lyrics must be a LyricDocument instance or None.")
         identifiers = [item.item_id for item in self.items]
@@ -429,6 +461,7 @@ class Timeline:
             "items": [asdict(item) | {"kind": item.kind.value} for item in self.items],
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
+            "visual_effect_layers": [asdict(layer) for layer in self.visual_effect_layers],
             "lyrics": self.lyrics.to_dict() if self.lyrics is not None else None,
         }
 
@@ -495,6 +528,10 @@ class Timeline:
             text_overlays = [
                 TextOverlay(**dict(overlay)) for overlay in data.get("text_overlays", [])
             ]
+            visual_effect_layers = [
+                VisualEffectLayer(**dict(layer))
+                for layer in data.get("visual_effect_layers", [])
+            ]
             return cls(
                 project_id=data["project_id"],
                 name=data.get("name", "Untitled project"),
@@ -519,6 +556,7 @@ class Timeline:
                 items=items,
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,
+                visual_effect_layers=visual_effect_layers,
                 lyrics=(
                     LyricDocument.from_dict(data["lyrics"])
                     if data.get("lyrics") is not None

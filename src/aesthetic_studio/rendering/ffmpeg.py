@@ -589,6 +589,42 @@ def _visual_filter(
     return ",".join(filters) + ",settb=AVTB" + f"[v{index}]"
 
 
+def _visual_effect_filter(layer) -> str:
+    """Compile one validated effect layer into a lightweight FFmpeg filter."""
+    strength = layer.intensity
+    if layer.effect == "grain":
+        amount = 40.0 * strength
+        return (
+            f"noise=alls={_number(amount)}:allf=t+u:all_seed={layer.seed}"
+        )
+    if layer.effect == "vignette":
+        angle = 0.25 + (math.pi / 4.0) * strength
+        return f"vignette=angle={_number(angle)}"
+    if layer.effect == "scanlines":
+        opacity = 0.24 * strength
+        return f"drawgrid=w=iw:h=4:t=1:c=black@{_number(opacity)}"
+    if layer.effect == "chromatic-aberration":
+        offset = max(1, round(8 * strength))
+        return f"rgbashift=rh={offset}:bh=-{offset}"
+    raise FFmpegRenderError(f"Unsupported visual effect layer: {layer.effect!r}.")
+
+
+def _apply_visual_effect_scope(
+    filters: list[str], timeline: Timeline, video_label: str, scope: str
+) -> tuple[list[str], str]:
+    """Append enabled effects for one composition scope in their saved order."""
+    layers = [
+        layer for layer in timeline.visual_effect_layers
+        if layer.enabled and layer.scope == scope and layer.intensity > 0
+    ]
+    if not layers:
+        return filters, video_label
+    output_label = "veffects_footage" if scope == "footage" else "veffects_composition"
+    chain = ",".join(_visual_effect_filter(layer) for layer in layers)
+    filters.append(f"[{video_label}]{chain}[{output_label}]")
+    return filters, output_label
+
+
 def build_ffmpeg_command(
     timeline: Timeline,
     output_path: str | Path,
@@ -798,6 +834,9 @@ def build_ffmpeg_command(
             f"[{video_label}]{','.join(global_filters)}[{global_label}]"
         )
         video_label = global_label
+    filters, video_label = _apply_visual_effect_scope(
+        filters, timeline, video_label, "footage"
+    )
 
     for index, overlay in enumerate(timeline.text_overlays):
         if not overlay.text:
@@ -855,6 +894,10 @@ def build_ffmpeg_command(
                 f"overlay=eof_action=pass:shortest=1[{next_label}]"
             )
             video_label = next_label
+
+    filters, video_label = _apply_visual_effect_scope(
+        filters, timeline, video_label, "composition"
+    )
 
     if soundtrack is not None:
         audio_filters = [

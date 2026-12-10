@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -44,7 +45,7 @@ from aesthetic_studio.generation import (
     plan_visual_emphasis,
 )
 from aesthetic_studio.media.library import MediaLibrary
-from aesthetic_studio.project.models import Timeline, TimelineItemKind
+from aesthetic_studio.project.models import Timeline, TimelineItemKind, VisualEffectLayer
 from aesthetic_studio.rendering import (
     FFmpegRenderCancelled,
     FFmpegRenderResult,
@@ -447,6 +448,47 @@ class RenderSettingsPanel(QWidget):
             self._sync_audio_reactive_settings
         )
 
+        effects_heading = QLabel("Visual effect layers", self)
+        effects_heading.setStyleSheet("font-weight: 600;")
+        root.addWidget(effects_heading)
+        effects_note = QLabel(
+            "Layers are applied in list order. Footage effects run before lyrics; "
+            "composition effects run after text so the treatment also reaches the typography.",
+            self,
+        )
+        effects_note.setWordWrap(True)
+        root.addWidget(effects_note)
+        effect_form = QFormLayout()
+        self.effect_type = QComboBox(self)
+        self.effect_type.addItem("Film grain", "grain")
+        self.effect_type.addItem("Soft vignette", "vignette")
+        self.effect_type.addItem("Scanlines", "scanlines")
+        self.effect_type.addItem("Chromatic aberration", "chromatic-aberration")
+        effect_form.addRow("Effect", self.effect_type)
+        self.effect_scope = QComboBox(self)
+        self.effect_scope.addItem("Footage only (before text)", "footage")
+        self.effect_scope.addItem("Full composition (including text)", "composition")
+        self.effect_scope.setCurrentIndex(1)
+        effect_form.addRow("Apply to", self.effect_scope)
+        self.effect_intensity = QDoubleSpinBox(self)
+        self.effect_intensity.setRange(0.0, 1.0)
+        self.effect_intensity.setSingleStep(0.05)
+        self.effect_intensity.setDecimals(2)
+        self.effect_intensity.setValue(0.25)
+        effect_form.addRow("Intensity", self.effect_intensity)
+        root.addLayout(effect_form)
+        effect_actions = QHBoxLayout()
+        self.add_effect_button = QPushButton("Add effect layer", self)
+        self.add_effect_button.clicked.connect(self._add_visual_effect_layer)
+        effect_actions.addWidget(self.add_effect_button)
+        self.remove_effect_button = QPushButton("Remove selected", self)
+        self.remove_effect_button.clicked.connect(self._remove_visual_effect_layer)
+        effect_actions.addWidget(self.remove_effect_button)
+        root.addLayout(effect_actions)
+        self.effect_layers_list = QListWidget(self)
+        self.effect_layers_list.setMaximumHeight(120)
+        root.addWidget(self.effect_layers_list)
+
         self.timeout = QSpinBox(self)
         self.timeout.setRange(0, 86400)
         self.timeout.setValue(0)
@@ -569,6 +611,14 @@ class RenderSettingsPanel(QWidget):
         self.motion_sync_mode.setCurrentIndex(sync_index if sync_index >= 0 else 0)
         self.motion_sync_mode.blockSignals(False)
         self._update_audio_reactive_controls(False)
+        self.effect_layers_list.clear()
+        for layer in timeline.visual_effect_layers:
+            state = "On" if layer.enabled else "Off"
+            self.effect_layers_list.addItem(
+                f"{state} · {layer.effect.replace('-', ' ').title()} · "
+                f"{layer.scope} · {layer.intensity:.2f}"
+            )
+        self.remove_effect_button.setEnabled(self.effect_layers_list.count() > 0)
         self.preview_button.setEnabled(bool(timeline.items) and self._thread is None)
         has_single_soundtrack = len(timeline.audio_tracks) == 1
         self.audio_reactive.setEnabled(has_single_soundtrack)
@@ -599,6 +649,37 @@ class RenderSettingsPanel(QWidget):
                 stem = re.sub(r"[^A-Za-z0-9._-]+", "-", timeline.name).strip("-")
                 stem = stem or "untitled-project"
             self.output_path.setText(f".local/renders/{stem}.mp4")
+
+    def _add_visual_effect_layer(self) -> None:
+        """Append a persistent effect layer to the active timeline."""
+        if self.timeline is None:
+            return
+        layer = VisualEffectLayer(
+            effect=str(self.effect_type.currentData()),
+            scope=str(self.effect_scope.currentData()),
+            intensity=self.effect_intensity.value(),
+            seed=len(self.timeline.visual_effect_layers) * 101,
+        )
+        self.timeline.visual_effect_layers.append(layer)
+        self.effect_layers_list.addItem(
+            f"On · {layer.effect.replace('-', ' ').title()} · "
+            f"{layer.scope} · {layer.intensity:.2f}"
+        )
+        self.effect_layers_list.setCurrentRow(self.effect_layers_list.count() - 1)
+        self.remove_effect_button.setEnabled(True)
+        self.project_settings_changed.emit(self.timeline)
+
+    def _remove_visual_effect_layer(self) -> None:
+        """Remove the selected effect layer without changing the others."""
+        if self.timeline is None:
+            return
+        index = self.effect_layers_list.currentRow()
+        if not 0 <= index < len(self.timeline.visual_effect_layers):
+            return
+        self.timeline.visual_effect_layers.pop(index)
+        self.effect_layers_list.takeItem(index)
+        self.remove_effect_button.setEnabled(self.effect_layers_list.count() > 0)
+        self.project_settings_changed.emit(self.timeline)
 
     def _update_audio_reactive_controls(self, _enabled: bool) -> None:
         has_single_soundtrack = self.timeline is not None and len(self.timeline.audio_tracks) == 1
