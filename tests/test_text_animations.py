@@ -52,7 +52,7 @@ def test_text_animation_round_trip() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "mode_field", "mode"),
     [
-        ("animation_in", "bounce", "animation_in", "bounce"),
+        ("animation_in", "elastic", "animation_in", "elastic"),
         ("animation_out", "fade", "animation_out", "fade"),
         ("animation_in_seconds", 0, "animation_in", "slide-left"),
         ("animation_out_seconds", -0.1, "animation_out", "scale"),
@@ -168,3 +168,25 @@ def test_typewriter_builds_sequential_prefix_layers(tmp_path) -> None:
     assert "text='He'" in command.filter_complex
     assert "text='Hey'" in command.filter_complex
     assert command.filter_complex.count("overlay=eof_action=pass:shortest=1") == 3
+
+
+def test_kinetic_animation_modes_compile_with_adjustable_strength():
+    for mode in ("pop", "slam", "bounce", "focus"):
+        overlay = TextOverlay(
+            text="Word", start_seconds=1, duration_seconds=3,
+            animation_in=mode, animation_in_seconds=0.5, animation_strength=1.2,
+        )
+        result = _text_overlay_filter(overlay, 0, Timeline(text_overlays=[overlay]), "v0")
+        assert "fontsize=" in result
+        assert "round(48*" in result
+
+
+def test_drift_animation_moves_text_position():
+    overlay = TextOverlay(
+        text="Drifting lyric", start_seconds=1, duration_seconds=3,
+        animation_in="drift-up", animation_in_seconds=1.0,
+        animation_distance=80, animation_strength=0.7,
+    )
+    result = _text_overlay_filter(overlay, 0, Timeline(text_overlays=[overlay]), "v0")
+    assert "y=" in result
+    assert "80*0.7" in result
