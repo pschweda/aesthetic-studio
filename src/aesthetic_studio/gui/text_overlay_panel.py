@@ -653,7 +653,7 @@ class TextOverlayEditorPanel(QWidget):
             duration_seconds=self.duration.value(),
             x=self.x.value(),
             y=self.y.value(),
-            font_family=self.font_family.text().strip() or None,
+            font_family=self.font_family.currentData(),
             font_size=self.font_size.value(),
             color=self.color.text().strip(),
             opacity=self.opacity.value(),
