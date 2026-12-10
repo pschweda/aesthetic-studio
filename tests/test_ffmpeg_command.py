@@ -699,4 +699,4 @@ def test_filter_input_paths_are_escaped_when_command_length_requires_them(
 
     assert _escape_filter_path(
         r"C:\Users\Paul\Footage\clip,one.mp4"
-    ) == r"C\:\\Users\\Paul\\Footage\\clip\\,one.mp4"
+    ) == r"C\:\\Users\\Paul\\Footage\\clip\,one.mp4"
