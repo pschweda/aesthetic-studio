@@ -315,8 +315,14 @@ class VisualEffectLayer:
         _validate_number(self.intensity, "effect intensity", minimum=0.0, maximum=1.0)
         if not isinstance(self.enabled, bool):
             raise TimelineValidationError("effect enabled must be a boolean.")
-        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or not 0 <= self.seed <= 2147483647:
-            raise TimelineValidationError("effect seed must be an integer between 0 and 2147483647.")
+        if (
+            isinstance(self.seed, bool)
+            or not isinstance(self.seed, int)
+            or not 0 <= self.seed <= 2147483647
+        ):
+            raise TimelineValidationError(
+                "effect seed must be an integer between 0 and 2147483647."
+            )
 
 
 @dataclass(slots=True)
@@ -413,7 +419,9 @@ class Timeline:
         if not isinstance(self.visual_effect_layers, list) or not all(
             isinstance(layer, VisualEffectLayer) for layer in self.visual_effect_layers
         ):
-            raise TimelineValidationError("visual_effect_layers must be a list of VisualEffectLayer instances.")
+            raise TimelineValidationError(
+                "visual_effect_layers must be a list of VisualEffectLayer instances."
+            )
         effect_ids = [layer.layer_id for layer in self.visual_effect_layers]
         if len(effect_ids) != len(set(effect_ids)):
             raise TimelineValidationError("Visual effect layer IDs must be unique.")
