@@ -321,8 +321,12 @@ def _text_overlay_filter(
                 f"max(0,({end}-t)/{_number(fade_out)}),1)"
             )
         options.append(f"alpha='{alpha}'")
-    if overlay.font_family:
-        options.append(f"font='{_escape_drawtext(overlay.font_family)}'")
+    font_file = resolve_font_file(overlay.font_family)
+    if font_file:
+        options.append(f"fontfile='{_escape_drawtext(font_file)}'")
+    else:
+        fallback_family = overlay.font_family or "Sans"
+        options.append(f"font='{_escape_drawtext(fallback_family)}'")
     if overlay.outline_width:
         options.extend(
             [
