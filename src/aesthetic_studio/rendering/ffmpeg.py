@@ -46,6 +46,15 @@ def _escape_filter_path(value: str) -> str:
     return "".join(replacements.get(character, character) for character in value)
 
 
+
+
+def _is_unsupported_filter_file_option(stderr: str) -> bool:
+    """Return whether FFmpeg rejected the modern option-file syntax itself."""
+    diagnostic = stderr.lower()
+    return "/filter_complex" in diagnostic and (
+        "unrecognized option" in diagnostic or "option not found" in diagnostic
+    )
+
 def _number(value: float) -> str:
     """Format numeric filter arguments without unnecessary trailing zeroes."""
     return f"{value:.12g}"
@@ -867,52 +876,60 @@ def render_timeline(
         command_arguments = list(base_command.arguments)
         filter_index = command_arguments.index("-filter_complex")
         command_arguments[filter_index : filter_index + 2] = [
-            "-filter_complex_script",
+            "-/filter_complex",
             str(filter_script_path),
         ]
         command_arguments[-1] = str(temporary_path)
         arguments = tuple(command_arguments)
-        if cancel_check is None:
-            try:
-                completed = subprocess.run(
-                    arguments,
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_seconds,
-                )
-            except subprocess.TimeoutExpired as exc:
-                detail = (
-                    f" after {timeout_seconds} seconds"
-                    if timeout_seconds is not None
-                    else ""
-                )
-                raise FFmpegRenderError(f"FFmpeg render timed out{detail}.") from exc
-            except OSError as exc:
-                raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
-        else:
+
+        def execute(command: tuple[str, ...]) -> subprocess.CompletedProcess:
+            if cancel_check is None:
+                try:
+                    return subprocess.run(
+                        command,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_seconds,
+                    )
+                except subprocess.TimeoutExpired as exc:
+                    detail = (
+                        f" after {timeout_seconds} seconds"
+                        if timeout_seconds is not None
+                        else ""
+                    )
+                    raise FFmpegRenderError(
+                        f"FFmpeg render timed out{detail}."
+                    ) from exc
+                except OSError as exc:
+                    raise FFmpegRenderError(
+                        f"Could not start FFmpeg: {exc}"
+                    ) from exc
+
             import time
 
             if cancel_check():
                 raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
             try:
                 process = subprocess.Popen(
-                    arguments,
+                    command,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
                 )
             except OSError as exc:
-                raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
+                raise FFmpegRenderError(
+                    f"Could not start FFmpeg: {exc}"
+                ) from exc
             started_at = time.monotonic()
             while True:
                 if cancel_check():
                     process.terminate()
                     try:
-                        stdout, stderr = process.communicate(timeout=5)
+                        process.communicate(timeout=5)
                     except subprocess.TimeoutExpired:
                         process.kill()
-                        stdout, stderr = process.communicate()
+                        process.communicate()
                     raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
                 elapsed = time.monotonic() - started_at
                 if timeout_seconds is not None and elapsed >= timeout_seconds:
@@ -926,9 +943,23 @@ def render_timeline(
                     break
                 except subprocess.TimeoutExpired:
                     continue
-            completed = subprocess.CompletedProcess(
-                arguments, process.returncode, stdout=stdout, stderr=stderr
+            return subprocess.CompletedProcess(
+                command, process.returncode, stdout=stdout, stderr=stderr
             )
+
+        completed = execute(arguments)
+        if completed.returncode != 0 and _is_unsupported_filter_file_option(
+            completed.stderr or ""
+        ):
+            # FFmpeg 7.0 and older predate the generic option-file syntax.
+            # Retry only when FFmpeg explicitly rejects that option; do not
+            # mask real filter-graph, codec, or media errors.
+            legacy_arguments = list(arguments)
+            legacy_arguments[legacy_arguments.index("-/filter_complex")] = (
+                "-filter_complex_script"
+            )
+            arguments = tuple(legacy_arguments)
+            completed = execute(arguments)
 
         if completed.returncode != 0:
             detail = (completed.stderr or "").strip()

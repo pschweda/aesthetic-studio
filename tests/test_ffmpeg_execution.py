@@ -261,7 +261,7 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
 
     def fake_run(arguments, **kwargs):
         captured["arguments"] = tuple(arguments)
-        filter_index = arguments.index("-filter_complex_script")
+        filter_index = arguments.index("-/filter_complex")
         script_path = Path(arguments[filter_index + 1])
         assert script_path.is_file()
         captured["filter_graph"] = script_path.read_text(encoding="utf-8")
@@ -282,12 +282,73 @@ def test_large_timeline_uses_filter_script_instead_of_command_line_graph(
 
     arguments = captured["arguments"]
     assert "-filter_complex" not in arguments
-    assert "-filter_complex_script" in arguments
+    assert "-/filter_complex" in arguments
     assert "concat=n=200:v=1:a=0[vout]" in captured["filter_graph"]
     assert "[src199]" in captured["filter_graph"]
     assert captured["filter_graph"].count("movie=filename=") == item_count
     assert "-i" not in arguments
     assert len(subprocess.list2cmdline(list(arguments))) < 1000
-    script_path = Path(arguments[arguments.index("-filter_complex_script") + 1])
+    script_path = Path(arguments[arguments.index("-/filter_complex") + 1])
     assert not script_path.exists()
     assert result.file_size_bytes == len(b"large rendered mp4")
+
+
+def test_retries_legacy_filter_script_only_when_modern_option_is_unsupported(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    captured = []
+
+    def fake_run(arguments, **kwargs):
+        captured.append(tuple(arguments))
+        if len(captured) == 1:
+            return subprocess.CompletedProcess(
+                arguments,
+                1,
+                stdout="",
+                stderr=(
+                    "Unrecognized option '/filter_complex'. "
+                    "Error splitting the argument list: Option not found"
+                ),
+            )
+        Path(arguments[-1]).write_bytes(b"legacy rendered mp4")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    result = render_timeline(
+        timeline, tmp_path / "legacy-fallback.mp4", ffmpeg_path="ffmpeg.exe"
+    )
+
+    assert len(captured) == 2
+    assert "-/filter_complex" in captured[0]
+    assert "-filter_complex_script" in captured[1]
+    assert "-filter_complex_script" not in captured[0]
+    assert result.file_size_bytes == len(b"legacy rendered mp4")
+
+
+def test_does_not_retry_legacy_option_for_real_filter_graph_errors(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = make_timeline(tmp_path)
+    captured = []
+
+    def fake_run(arguments, **kwargs):
+        captured.append(tuple(arguments))
+        return subprocess.CompletedProcess(
+            arguments, 1, stdout="", stderr="No such filter: 'missing_filter'"
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    with pytest.raises(FFmpegRenderError, match="missing_filter"):
+        render_timeline(
+            timeline, tmp_path / "invalid-filter.mp4", ffmpeg_path="ffmpeg.exe"
+        )
+
+    assert len(captured) == 1
+    assert "-/filter_complex" in captured[0]
