@@ -634,14 +634,52 @@ def test_video_source_audio_is_not_mapped_when_project_has_a_soundtrack(
 
 
 
-def test_source_filter_paths_are_escaped_and_not_process_arguments(
+def test_many_short_source_paths_use_direct_ffmpeg_inputs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source_path = tmp_path / "still.jpg"
+    items = []
+    for index in range(40):
+        item = make_image(source_path)
+        item.start_seconds = index * 2
+        items.append(item)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=items), tmp_path / "render.mp4"
+    )
+
+    assert command.arguments.count("-i") == 40
+    assert "movie=filename=" not in command.filter_complex
+
+
+def test_very_long_aggregate_source_arguments_use_filter_inputs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    source_path = tmp_path / "still.jpg"
+    items = []
+    for index in range(200):
+        item = make_image(source_path)
+        item.start_seconds = index * 2
+        items.append(item)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    command = build_ffmpeg_command(
+        Timeline(items=items), tmp_path / "render.mp4"
+    )
+
+    assert "-i" not in command.arguments
+    assert "movie=filename=" in command.filter_complex
+    assert str(source_path.resolve()) in command.filter_complex
+
+
+def test_filter_input_paths_are_escaped_when_command_length_requires_them(
     tmp_path: Path, monkeypatch
 ) -> None:
     source_path = tmp_path / "folder with spaces" / "still,one.jpg"
     source_path.parent.mkdir(parents=True, exist_ok=True)
-    source = make_image(source_path)
-    items = [source]
-    for index in range(1, 33):
+    items = []
+    for index in range(200):
         item = make_image(source_path)
         item.start_seconds = index * 2
         items.append(item)
@@ -661,6 +699,4 @@ def test_source_filter_paths_are_escaped_and_not_process_arguments(
 
     assert _escape_filter_path(
         r"C:\Users\Paul\Footage\clip,one.mp4"
-    ) == r"C\:\\Users\\Paul\\Footage\\clip\,one.mp4"
-
-
+    ) == r"C\:\\Users\\Paul\\Footage\\clip\\,one.mp4"
