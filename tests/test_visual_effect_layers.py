@@ -139,4 +139,4 @@ def test_effect_layers_are_applied_in_saved_order(tmp_path: Path, monkeypatch) -
 
     graph = build_ffmpeg_command(timeline, tmp_path / "ordered.mp4").filter_complex
 
-    assert graph.index("drawgrid=width=iw") < graph.index("vignette=angle=")
+    assert graph.index("drawgrid=w=iw") < graph.index("vignette=angle=")
