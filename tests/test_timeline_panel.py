@@ -54,6 +54,37 @@ def _timeline(tmp_path: Path) -> Timeline:
     )
 
 
+def test_timeline_workspace_uses_resizable_canvas_and_clip_inspector(
+    application, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    panel = TimelineEditorPanel()
+    panel.resize(1100, 760)
+    panel.set_timeline(_timeline(tmp_path))
+    panel.show()
+    application.processEvents()
+
+    assert panel.workspace_splitter.orientation() == Qt.Orientation.Vertical
+    assert panel.detail_splitter.orientation() == Qt.Orientation.Horizontal
+    assert panel.workspace_splitter.count() == 2
+    assert panel.detail_splitter.count() == 2
+    assert panel.detail_splitter.widget(0) is panel.table
+    assert panel.detail_splitter.widget(1) is panel.inspector_panel
+    assert panel.timeline_scroll.parentWidget().objectName() == "timelineCanvasRegion"
+    assert panel.table.rowCount() == 3
+    assert not panel.apply_button.isEnabled()
+    assert panel.inspector_heading.text() == "Clip inspector"
+
+    panel.table.selectRow(1)
+    assert panel.apply_button.isEnabled()
+    assert panel.selected_label.text() != "Select a clip to inspect it."
+
+    panel.close()
+
+
 def test_dense_text_overlay_lanes_are_vertically_scrollable_and_focusable(
     application, tmp_path: Path
 ) -> None:
