@@ -79,6 +79,53 @@ def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
         "v0",
     )
 
-    assert r"fontfile=C\:/WINDOWS/Fonts/arial.ttf" in graph
+    assert r"fontfile=C\\:/WINDOWS/Fonts/arial.ttf" in graph
     assert r"C:\WINDOWS" not in graph
     assert r"text=Summer\'s coming\: soon:expansion=none" in graph
+
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
+def test_ffmpeg_parses_font_path_with_literal_colon_in_filter_script(tmp_path) -> None:
+    from pathlib import Path
+    import shutil as file_shutil
+
+    from aesthetic_studio.rendering.ffmpeg import _escape_drawtext_font_file
+
+    source_font = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    if not source_font.is_file():
+        pytest.skip("DejaVu Sans test font is not installed")
+
+    font_path = tmp_path / "C:" / "WINDOWS" / "Fonts" / "arial.ttf"
+    font_path.parent.mkdir(parents=True)
+    file_shutil.copyfile(source_font, font_path)
+
+    filter_graph = (
+        "color=c=blue:s=320x240:d=0.1:r=30,"
+        "drawtext=text=test:expansion=none:fontsize=24:"
+        f"fontfile={_escape_drawtext_font_file(str(font_path))}[v]"
+    )
+    filter_script = tmp_path / "font-path.ffgraph"
+    filter_script.write_text(filter_graph, encoding="utf-8")
+    result = subprocess.run(
+        [
+            shutil.which("ffmpeg") or "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-filter_complex_script",
+            str(filter_script),
+            "-map",
+            "[v]",
+            "-frames:v",
+            "1",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
