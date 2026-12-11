@@ -49,3 +49,36 @@ def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp(tmp_path) -> 
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def test_drawtext_escapes_colons_in_lyric_text() -> None:
+    escaped = _escape_drawtext("Summer's coming: soon")
+
+    assert escaped == r"Summer\\'s coming\\: soon"
+
+
+def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
+    from aesthetic_studio.project.models import TextOverlay, Timeline
+    from aesthetic_studio.rendering import ffmpeg
+
+    monkeypatch.setattr(
+        ffmpeg,
+        "resolve_font_file",
+        lambda _family: r"C:\\WINDOWS\\Fonts\\arial.ttf",
+    )
+    overlay = TextOverlay(
+        text="Summer's coming: soon",
+        start_seconds=0,
+        duration_seconds=1,
+        font_family="Arial",
+    )
+    graph = ffmpeg._text_overlay_filter(
+        overlay,
+        0,
+        Timeline(width=1080, height=1920),
+        "v0",
+    )
+
+    assert r"fontfile=C\\:/WINDOWS/Fonts/arial.ttf" in graph
+    assert r"C:\\WINDOWS" not in graph
+    assert r"text=Summer\\'s coming\\: soon:expansion=none" in graph
