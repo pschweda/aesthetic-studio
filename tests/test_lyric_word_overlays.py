@@ -246,7 +246,7 @@ def test_line_mode_reveals_cumulative_words_at_their_individual_timestamps(
 
     assert [overlay.text for overlay in updated.text_overlays] == [
         "Hello",
-        "Hello\\nworld",
+        "Hello\nworld",
     ]
     assert [overlay.start_seconds for overlay in updated.text_overlays] == [
         pytest.approx(1.0),
@@ -284,4 +284,4 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
 
     assert updated.text_overlays[-1].alignment == "justify"
     assert updated.text_overlays[-1].x == 0.0
-    assert "\\n" in updated.text_overlays[-1].text
+    assert "\n" in updated.text_overlays[-1].text
