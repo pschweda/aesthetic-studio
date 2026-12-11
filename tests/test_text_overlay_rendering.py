@@ -88,8 +88,8 @@ def test_dynamic_font_size_fits_text_to_safe_margins_and_static_size_is_preserve
         _timeline(tmp_path, [dynamic]), tmp_path / "dynamic.mp4"
     )
     assert f"fontsize={dynamic.resolved_font_size(1280, 720)}" in command.filter_complex
-    assert "x=128-text_w/2" in command.filter_complex
-    assert "y=36" in command.filter_complex
+    assert "x=640-text_w/2" in command.filter_complex
+    assert "y=360" in command.filter_complex
 
 
 def test_drawtext_escapes_filter_special_characters(
