@@ -148,6 +148,31 @@ def test_renderer_supports_luma_inversion_and_topmost_video_effects(
     assert graph.index("drawbox=x=iw*0.08") < graph.index("rgbashift=rh=5")
 
 
+def test_multiple_text_inversion_layers_get_independent_mask_inputs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[
+            TextOverlay(text="LYRICS", start_seconds=0, duration_seconds=2)
+        ],
+        text_effect_layers=[
+            TextEffectLayer("invert-colors", 0.25),
+            TextEffectLayer("invert-brightness", 0.75),
+        ],
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "multiple-inverts.mp4").filter_complex
+
+    assert "[tmasktext0]split=2[tmask0_0][tmask0_1]" in graph
+    assert graph.count("maskedmerge=shortest=1") == 2
+    assert "lut=y='val*0.25'" in graph
+    assert "lut=y='val*0.75'" in graph
+
+
 def test_legacy_project_without_effect_layers_remains_compatible(tmp_path: Path) -> None:
     payload = _timeline(tmp_path).to_dict()
     payload.pop("visual_effect_layers")
