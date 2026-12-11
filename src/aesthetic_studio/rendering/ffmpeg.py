@@ -208,6 +208,16 @@ def _escape_drawtext(value: str) -> str:
     return "".join(replacements.get(character, character) for character in value)
 
 
+def _escape_drawtext_font_file(value: str) -> str:
+    """Normalize Windows font paths before escaping them for drawtext.
+
+    FFmpeg's filtergraph parser treats backslashes as escape characters. A
+    Windows drive path is more reliable in filtergraphs when represented with
+    forward slashes and an escaped drive-letter colon.
+    """
+    return _escape_drawtext(value.replace("\\\\", "/"))
+
+
 def _text_overlay_filter(
     overlay,
     index: int,
@@ -356,7 +366,7 @@ def _text_overlay_filter(
         options.append(f"alpha='{alpha}'")
     font_file = resolve_font_file(overlay.font_family)
     if font_file:
-        options.append(f"fontfile={_escape_drawtext(font_file)}")
+        options.append(f"fontfile={_escape_drawtext_font_file(font_file)}")
     else:
         fallback_family = overlay.font_family or "Sans"
         options.append(f"font={_escape_drawtext(fallback_family)}")
