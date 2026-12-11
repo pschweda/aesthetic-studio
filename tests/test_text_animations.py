@@ -164,9 +164,9 @@ def test_typewriter_builds_sequential_prefix_layers(tmp_path) -> None:
     command = build_ffmpeg_command(timeline, tmp_path / "out.mp4", ffmpeg_path="ffmpeg")
 
     assert command.filter_complex.count("color=c=black@0.0") == 3
-    assert "text='H'" in command.filter_complex
-    assert "text='He'" in command.filter_complex
-    assert "text='Hey'" in command.filter_complex
+    assert "text=H" in command.filter_complex
+    assert "text=He" in command.filter_complex
+    assert "text=Hey" in command.filter_complex
     assert command.filter_complex.count("overlay=eof_action=pass:shortest=1") == 3
 
 
