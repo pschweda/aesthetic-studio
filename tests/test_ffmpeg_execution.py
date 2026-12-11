@@ -124,7 +124,7 @@ def test_render_uses_utf8_textfiles_for_overlay_content_and_cleans_them(
 
     assert "textfile=" in captured["graph"]
     assert "text=don't" not in captured["graph"]
-    assert captured["text"] == "don't stop\nfallin'".encode("utf-8")
+    assert captured["text"] == b"don't stop\nfallin'"
     assert not captured["text_directory"].exists()
 
 
