@@ -969,6 +969,16 @@ def build_ffmpeg_command(
                         text_file_path=text_path, output_label=mask_text,
                     )
                 )
+                mask_inputs = [mask_text]
+                if len(invert_effects) > 1:
+                    mask_inputs = [
+                        f"tmask{index}_{effect_index}"
+                        for effect_index in range(len(invert_effects))
+                    ]
+                    split_outputs = "".join(f"[{label}]" for label in mask_inputs)
+                    filters.append(
+                        f"[{mask_text}]split={len(mask_inputs)}{split_outputs}"
+                    )
                 for effect_index, effect in enumerate(invert_effects):
                     base_label = f"tinvertbase{index}_{effect_index}"
                     inverted_label = f"tinverted{index}_{effect_index}"
@@ -985,7 +995,7 @@ def build_ffmpeg_command(
                         f"[{inverted_label}]{negate_options}[{inverted_label}n]"
                     )
                     filters.append(
-                        f"[{mask_text}]format=yuv420p,"
+                        f"[{mask_inputs[effect_index]}]format=yuv420p,"
                         f"lut=y='val*{_number(effect.intensity)}'[{mask_label}]"
                     )
                     filters.append(
