@@ -27,6 +27,7 @@ from aesthetic_studio.audio.detection import analyze_audio_file
 from aesthetic_studio.project.models import Timeline
 from aesthetic_studio.text.alignment import align_lyrics_to_audio
 from aesthetic_studio.text.lyric_overlays import (
+    GENERATED_LYRIC_LINE_PREFIX,
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,
     create_lyric_word_overlays,
@@ -235,9 +236,17 @@ class LyricsEditorPanel(QWidget):
         timing_actions.addStretch(1)
         root.addLayout(timing_actions)
 
-        self.generate_overlays_button = QPushButton(
-            "Create word-synchronized text overlays", self
+        display_form = QFormLayout()
+        self.lyric_display_mode = QComboBox(self)
+        self.lyric_display_mode.addItem(
+            "Line text boxes (group words by lyric line)", "line"
         )
+        self.lyric_display_mode.addItem(
+            "Word-for-word (one timed word at a time)", "word"
+        )
+        display_form.addRow("Lyric display mode", self.lyric_display_mode)
+        root.addLayout(display_form)
+        self.generate_overlays_button = QPushButton("Create lyric text overlays", self)
         self.generate_overlays_button.clicked.connect(self.generate_word_overlays)
         self.generate_overlays_button.setEnabled(False)
         root.addWidget(self.generate_overlays_button)
@@ -405,9 +414,15 @@ class LyricsEditorPanel(QWidget):
         self._selected_word = self._word_rows[current_row]
         line_index, word_index = self._selected_word
         word = self.timeline.lyrics.lines[line_index].words[word_index]
-        self.overlay_focus_requested.emit(
-            f"{GENERATED_LYRIC_OVERLAY_PREFIX}{word.word_id}"
-        )
+        line_overlay_id = f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}"
+        word_overlay_id = f"{GENERATED_LYRIC_OVERLAY_PREFIX}{word.word_id}"
+        available_overlay_ids = {
+            overlay.overlay_id for overlay in self.timeline.text_overlays
+        }
+        if line_overlay_id in available_overlay_ids:
+            self.overlay_focus_requested.emit(line_overlay_id)
+        elif word_overlay_id in available_overlay_ids:
+            self.overlay_focus_requested.emit(word_overlay_id)
         self.word_start.setText(
             f"{word.start_seconds:.3f}" if word.start_seconds is not None else ""
         )
@@ -627,20 +642,32 @@ class LyricsEditorPanel(QWidget):
         ):
             return False
         try:
-            updated = create_lyric_word_overlays(self.timeline)
+            updated = create_lyric_word_overlays(
+                self.timeline,
+                display_mode=self.lyric_display_mode.currentData(),
+            )
         except LyricOverlayError as exc:
             self.status.setText(f"Could not create lyric overlays: {exc}")
             return False
         self.timeline = updated
         self._populate()
         self.timeline_changed.emit(updated)
+        generated_prefix = (
+            GENERATED_LYRIC_LINE_PREFIX
+            if self.lyric_display_mode.currentData() == "line"
+            else GENERATED_LYRIC_OVERLAY_PREFIX
+        )
         count = sum(
-            overlay.overlay_id.startswith("lyric-word-")
+            overlay.overlay_id.startswith(generated_prefix)
             for overlay in updated.text_overlays
         )
+        description = (
+            "lyric-line text box(es)" if generated_prefix == GENERATED_LYRIC_LINE_PREFIX
+            else "word-synchronized text overlay(s)"
+        )
         self.status.setText(
-            f"Created {count} word-synchronized text overlay(s). "
-            "Review their appearance in the Text tab and save the project."
+            f"Created {count} {description}. Review the appearance in the Text tab "
+            "and save the project."
         )
         return True
 
