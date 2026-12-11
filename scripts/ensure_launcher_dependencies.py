@@ -7,8 +7,8 @@ import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Mapping, Sequence
 
 
 def project_fingerprint(project_root: Path) -> str:
