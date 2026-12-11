@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
+    QDialog,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -535,12 +536,20 @@ class TimelineEditorPanel(QWidget):
             ("Lens flare", "lens-flare"),
             ("Glitch", "glitch"),
         )
+        footage_layers = [
+            layer for layer in self.timeline.visual_effect_layers
+            if layer.scope == "footage"
+        ]
+        composition_layers = [
+            layer for layer in self.timeline.visual_effect_layers
+            if layer.scope == "composition"
+        ]
         dialog = EffectStackDialog(
             "Video effects", VisualEffectLayer, choices,
-            self.timeline.visual_effect_layers, self,
+            composition_layers, self,
         )
-        if dialog.exec() == dialog.DialogCode.Accepted:
-            normalized = [
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            normalized = footage_layers + [
                 replace(layer, scope="composition") for layer in dialog.layers
             ]
             self.timeline = replace(self.timeline, visual_effect_layers=normalized)
