@@ -182,6 +182,34 @@ def test_media_asset_rejects_invalid_selection_weight(tmp_path: Path, weight) ->
         )
 
 
+def test_add_new_assets_leaves_existing_records_completely_untouched(
+    tmp_path: Path,
+) -> None:
+    from dataclasses import replace
+
+    existing = _make_asset(tmp_path, "existing.png")
+    existing.category = "Night"
+    existing.tags = ["ambient"]
+    existing.enabled = False
+    existing.selection_weight = 3.5
+    library = MediaLibrary()
+    library.add_assets([existing])
+    original_record = library.assets[existing.asset_id].to_dict()
+
+    refreshed = replace(
+        existing,
+        category="Changed by rescan",
+        tags=["new tag"],
+        enabled=True,
+        selection_weight=1.0,
+    )
+    new_asset = _make_asset(tmp_path, "new.png")
+
+    assert library.add_new_assets([refreshed, new_asset]) == 1
+    assert library.assets[existing.asset_id].to_dict() == original_record
+    assert new_asset.asset_id in library.assets
+
+
 def test_rescan_preserves_user_tags_and_enabled_state(tmp_path: Path) -> None:
     scanned = _make_asset(tmp_path)
     library = MediaLibrary()

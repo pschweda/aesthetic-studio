@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -25,6 +25,28 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
 from aesthetic_studio.media.models import MediaAsset, MediaKind
+from aesthetic_studio.media.scanner import ScanResult, scan_media
+
+
+class MediaScanThread(QThread):
+    """Scan a media folder without blocking the browser."""
+
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, source: str | Path, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.source = Path(source)
+
+    def run(self) -> None:
+        try:
+            result = scan_media(self.source)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+        else:
+            self.completed.emit(result)
+
+
 
 
 class MediaLibraryBrowser(QWidget):
@@ -43,6 +65,7 @@ class MediaLibraryBrowser(QWidget):
         self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._assets: list[MediaAsset] = []
         self._collections: dict[str, str] = {}
+        self._scan_thread: MediaScanThread | None = None
         self._build_layout()
         self.reload_library()
 
@@ -76,6 +99,13 @@ class MediaLibraryBrowser(QWidget):
         self.library_button = QPushButton("Choose library…", self)
         self.library_button.clicked.connect(self._choose_library)
         toolbar.addWidget(self.library_button)
+
+        self.import_button = QPushButton("Import folder…", self)
+        self.import_button.setToolTip(
+            "Scan a folder recursively and add only media files not already in this library."
+        )
+        self.import_button.clicked.connect(self._choose_import_folder)
+        toolbar.addWidget(self.import_button)
 
         self.refresh_button = QPushButton("Refresh", self)
         self.refresh_button.clicked.connect(self.reload_library)
@@ -218,6 +248,69 @@ class MediaLibraryBrowser(QWidget):
         self.status_label.setStyleSheet("color: palette(mid);")
         layout.addWidget(self.status_label)
         self._update_collection_controls()
+
+    def _choose_import_folder(self) -> None:
+        """Choose a media root and start a non-destructive background scan."""
+        if self._scan_thread is not None:
+            return
+        source = QFileDialog.getExistingDirectory(
+            self,
+            "Import media folder",
+            str(Path.home()),
+        )
+        if not source:
+            return
+        self.import_button.setEnabled(False)
+        self.status_label.setText(f"Scanning {source}… Existing library entries will be preserved.")
+        thread = MediaScanThread(source, self)
+        self._scan_thread = thread
+        thread.completed.connect(self._on_scan_completed)
+        thread.failed.connect(self._on_scan_failed)
+        thread.finished.connect(self._on_scan_finished)
+        thread.start()
+
+    @Slot(object)
+    def _on_scan_completed(self, result: ScanResult) -> None:
+        """Append newly discovered assets while leaving every existing record intact."""
+        try:
+            library = MediaLibrary.load(self.library_path)
+            added = library.add_new_assets(result.assets)
+            library.save(self.library_path)
+        except (MediaLibraryError, OSError) as exc:
+            self.status_label.setText(f"Could not update media library: {exc}")
+            return
+        self.reload_library()
+        message = (
+            f"Imported {added} new asset(s); {len(result.assets) - added} already existed. "
+            f"Library now contains {len(library.assets)} asset(s)."
+        )
+        if result.errors:
+            message += f" {len(result.errors)} file(s) could not be scanned; first: "
+            message += f"{result.errors[0].path}: {result.errors[0].message}"
+        self.status_label.setText(message)
+
+    @Slot(str)
+    def _on_scan_failed(self, message: str) -> None:
+        self.status_label.setText(f"Media scan failed: {message}")
+
+    @Slot()
+    def _on_scan_finished(self) -> None:
+        thread = self._scan_thread
+        self._scan_thread = None
+        self.import_button.setEnabled(True)
+        if thread is not None:
+            thread.deleteLater()
+
+    def wait_for_scan(self) -> None:
+        """Wait for an active scan before the widget is destroyed."""
+        thread = self._scan_thread
+        if thread is not None and thread.isRunning():
+            thread.wait()
+        self._scan_thread = None
+
+    def closeEvent(self, event) -> None:
+        self.wait_for_scan()
+        super().closeEvent(event)
 
     def reload_library(self) -> None:
         """Reload assets and collections from the selected JSON library."""

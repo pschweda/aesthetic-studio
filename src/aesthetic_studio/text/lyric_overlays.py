@@ -50,28 +50,31 @@ def create_lyric_word_overlays(
         for word in line.words:
             if word.start_seconds is None or word.end_seconds is None:
                 continue
-            if (
-                word.start_seconds < soundtrack.source_in_seconds
-                or word.end_seconds
-                > soundtrack.source_in_seconds + soundtrack.duration_seconds
-            ):
-                raise LyricOverlayError(
-                    f"Word timing for {word.text!r} falls outside the soundtrack segment."
-                )
+            # Lyrics are normally aligned against the complete source song, while a
+            # project may use only a trimmed soundtrack segment. Keep the overlap
+            # rather than failing the entire overlay-generation operation.
+            source_start = max(word.start_seconds, soundtrack.source_in_seconds)
+            source_end = min(
+                word.end_seconds,
+                soundtrack.source_in_seconds + soundtrack.duration_seconds,
+            )
+            if source_end <= source_start:
+                continue
+
             start = (
                 soundtrack.start_seconds
-                + word.start_seconds
+                + source_start
                 - soundtrack.source_in_seconds
             )
             end = (
                 soundtrack.start_seconds
-                + word.end_seconds
+                + source_end
                 - soundtrack.source_in_seconds
             )
-            if start < 0 or end > visual_duration + 1e-6:
-                raise LyricOverlayError(
-                    f"Word timing for {word.text!r} falls outside the visual timeline."
-                )
+            start = max(0.0, start)
+            end = min(visual_duration, end)
+            if end <= start:
+                continue
             generated.append(
                 TextOverlay(
                     text=word.text,
@@ -88,7 +91,8 @@ def create_lyric_word_overlays(
 
     if not generated:
         raise LyricOverlayError(
-            "No words have both a start and end timestamp. Align or correct word timings first."
+            "No fully timed words overlap the selected soundtrack segment and visual timeline. "
+            "Align or correct word timings, or check the soundtrack trim."
         )
 
     retained = [

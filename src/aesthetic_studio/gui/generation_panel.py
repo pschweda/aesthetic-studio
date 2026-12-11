@@ -78,6 +78,7 @@ class GenerationSettingsPanel(QWidget):
     """Collect generation options and create a saved timeline project."""
 
     timeline_generated = Signal(object, str)
+    soundtrack_changed = Signal(str)
 
     def __init__(
         self,
@@ -100,7 +101,10 @@ class GenerationSettingsPanel(QWidget):
         self._analysis_thread: AudioAnalysisThread | None = None
         self._build_layout()
         self._refresh_source_filters()
+        self.music_path.textChanged.connect(self.soundtrack_changed)
         self._refresh_profiles()
+        if self._profile_store.default_profile_id is not None:
+            self.apply_selected_profile()
         if self._profile_load_error:
             self._report_profile_error(self._profile_load_error)
 
@@ -129,6 +133,15 @@ class GenerationSettingsPanel(QWidget):
         self.delete_profile_button.clicked.connect(self._confirm_delete_profile)
         profile_row.addWidget(self.delete_profile_button)
         form.addRow("Generation profile", profile_row)
+        self.profile_default_checkbox = QCheckBox(
+            "Load this profile automatically on startup", self
+        )
+        self.profile_default_checkbox.setObjectName("generationProfileDefault")
+        self.profile_default_checkbox.toggled.connect(self._set_default_profile)
+        self.profile_combo.currentIndexChanged.connect(
+            self._sync_profile_default_checkbox
+        )
+        form.addRow("", self.profile_default_checkbox)
 
         music_row = QHBoxLayout()
         self.music_path = QLineEdit(self)
@@ -140,8 +153,12 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Music", music_row)
 
         self.duration = self._double_spin(0, 0, 86400, 1)
-        self.duration.setSpecialValueText("Use full music duration")
-        form.addRow("Target duration (s)", self.duration)
+        self.duration.setSpecialValueText("Full song (default)")
+        self.duration.setToolTip(
+            "Leave at zero to use the complete selected soundtrack. Enter a value only "
+            "when you want a shorter timeline."
+        )
+        form.addRow("Target length (s)", self.duration)
 
         self.source_collection = QComboBox(self)
         self.source_collection.setObjectName("generationSourceCollection")
@@ -382,7 +399,10 @@ class GenerationSettingsPanel(QWidget):
     def _refresh_profiles(self, selected_id: str | None = None) -> None:
         """Refresh the profile selector while retaining its current selection."""
         if selected_id is None:
-            selected_id = self.profile_combo.currentData()
+            selected_id = (
+                self.profile_combo.currentData()
+                or self._profile_store.default_profile_id
+            )
         self.profile_combo.blockSignals(True)
         self.profile_combo.clear()
         self.profile_combo.addItem("No profile selected", None)
@@ -396,6 +416,44 @@ class GenerationSettingsPanel(QWidget):
         has_profiles = self.profile_combo.count() > 1
         self.apply_profile_button.setEnabled(has_profiles)
         self.delete_profile_button.setEnabled(has_profiles)
+        self._sync_profile_default_checkbox()
+
+    def _sync_profile_default_checkbox(self, *_args: object) -> None:
+        """Reflect whether the currently selected profile is the startup default."""
+        selected_id = self.profile_combo.currentData()
+        self.profile_default_checkbox.blockSignals(True)
+        self.profile_default_checkbox.setChecked(
+            selected_id is not None and selected_id == self._profile_store.default_profile_id
+        )
+        self.profile_default_checkbox.setEnabled(selected_id is not None)
+        self.profile_default_checkbox.blockSignals(False)
+
+    def _set_default_profile(self, checked: bool) -> None:
+        """Persist the selected profile as the optional startup default."""
+        selected_id = self.profile_combo.currentData()
+        if checked and selected_id is None:
+            self._sync_profile_default_checkbox()
+            return
+        previous = self._profile_store.default_profile_id
+        try:
+            self._profile_store.set_default(selected_id if checked else None)
+            self._profile_store.save()
+        except GenerationProfileError as exc:
+            self._profile_store.default_profile_id = previous
+            self._sync_profile_default_checkbox()
+            self._report_profile_error(str(exc))
+            return
+        if checked:
+            profile = self._profile_store.profiles[selected_id]
+            self.status_label.setText(
+                f"'{profile.name}' will load automatically when Aesthetic Studio starts."
+            )
+        else:
+            self.status_label.setText("Automatic generation-profile loading disabled.")
+
+    def set_analysis_path(self, path: str) -> None:
+        """Use an analysis document saved from the Audio Sync workspace."""
+        self.analysis_path.setText(path)
 
     def _selected_category_weights(self) -> tuple[tuple[str, float], ...]:
         """Parse category target percentages from the editable mix field."""
@@ -639,11 +697,13 @@ class GenerationSettingsPanel(QWidget):
         profile = self._profile_store.profiles.get(profile_id)
         if profile is None:
             return False
+        previous_default = self._profile_store.default_profile_id
         self._profile_store.delete(profile_id)
         try:
             self._profile_store.save()
         except GenerationProfileError as exc:
             self._profile_store.profiles[profile_id] = profile
+            self._profile_store.default_profile_id = previous_default
             self._report_profile_error(str(exc))
             return False
         self._refresh_profiles()

@@ -81,6 +81,16 @@ class MediaLibrary:
             self.assets[asset.asset_id] = asset
         return added
 
+    def add_new_assets(self, assets: list[MediaAsset]) -> int:
+        """Append unseen assets without modifying any existing library record."""
+        added = 0
+        for asset in assets:
+            if asset.asset_id in self.assets:
+                continue
+            self.assets[asset.asset_id] = asset
+            added += 1
+        return added
+
     def remove_asset(self, asset_id: str) -> bool:
         """Remove an asset and its references from every collection."""
         removed = self.assets.pop(asset_id, None) is not None

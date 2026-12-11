@@ -151,6 +151,40 @@ def test_media_browser_loads_assets_and_applies_type_filter(
     browser.close()
 
 
+def test_media_browser_import_adds_only_new_assets_and_preserves_existing(
+    application, tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    from aesthetic_studio.media.scanner import ScanResult
+
+    existing_path = tmp_path / "existing.png"
+    new_path = tmp_path / "new.png"
+    Image.new("RGB", (32, 18), "navy").save(existing_path)
+    Image.new("RGB", (32, 18), "teal").save(new_path)
+    existing = _asset("existing", existing_path, MediaKind.IMAGE)
+    existing.category = "Night"
+    existing.tags = ["ambient"]
+    existing.enabled = False
+    existing.selection_weight = 3.0
+    library_path = tmp_path / "media-library.json"
+    library = MediaLibrary()
+    library.add_assets([existing])
+    library.save(library_path)
+    original = library.assets[existing.asset_id].to_dict()
+    refreshed = replace(existing, category="Changed", tags=["new"], enabled=True)
+    discovered = _asset("new", new_path, MediaKind.IMAGE)
+
+    browser = MediaLibraryBrowser(library_path, tmp_path / "thumbnails")
+    assert browser.import_button.text() == "Import folder…"
+    browser._on_scan_completed(ScanResult(assets=[refreshed, discovered]))
+
+    restored = MediaLibrary.load(library_path)
+    assert restored.assets[existing.asset_id].to_dict() == original
+    assert discovered.asset_id in restored.assets
+    browser.close()
+
+
 def test_media_browser_uses_cached_thumbnail_when_available(
     application, tmp_path: Path
 ) -> None:

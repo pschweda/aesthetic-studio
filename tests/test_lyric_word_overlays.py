@@ -198,5 +198,5 @@ def test_requires_at_least_one_fully_timed_word(tmp_path: Path) -> None:
         lines=[LyricLine(text="Untimed words", words=[LyricWord("Untimed")])]
     )
 
-    with pytest.raises(LyricOverlayError, match="No words have both"):
+    with pytest.raises(LyricOverlayError, match="No fully timed words overlap"):
         create_lyric_word_overlays(_timeline(tmp_path, lyrics=lyrics))

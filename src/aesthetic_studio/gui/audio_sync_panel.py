@@ -71,9 +71,9 @@ class AudioSyncEventEditorPanel(QWidget):
         outer.addWidget(scroll)
         scroll.setWidget(content)
         root.addWidget(QLabel(
-            "Analyze a soundtrack or open an existing analysis document. "
-            "Correct event timestamps, add manual markers, then save the analysis "
-            "for reuse during sequence generation.",
+            "The soundtrack is selected once in Generate and is reused here. "
+            "Analyze it or open an existing analysis document, correct event timestamps, "
+            "then save the analysis for automatic reuse during sequence generation.",
             self,
         ))
 

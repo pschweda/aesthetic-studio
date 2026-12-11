@@ -16,6 +16,7 @@ The application supports creating, opening and saving the existing versioned tim
 
 - By default it reads `.local/media-library.json` relative to the application's working directory.
 - Use **Choose library…** to select another media-library JSON file.
+- Use **Import folder…** to create or grow the selected library by recursively scanning a media folder. Imports are append-only: files already in the library are not rewritten, files absent from a later scan are not removed, and original media files are never moved or modified. Scanning runs in the background.
 - Use **Refresh** after scanning or updating the library.
 - Filter the view to all visual assets, images or videos, and narrow it by category or enabled/disabled status.
 - The category choices are derived from the loaded library and refreshed when the library is reloaded; the selected category is retained when it remains available.
@@ -38,19 +39,20 @@ PySide6 is an optional dependency; installing or using the CLI does not require 
 
 The **Generate** tab exposes the existing deterministic sequence generator:
 
-- Select an optional soundtrack. The file picker starts in `E:\\Aesthetic\\music`; when a track is selected, its full duration is used unless a target duration is entered.
+- Select the soundtrack once in **Generate**. The target length defaults to the full song; enter a shorter duration only when you want to trim the project.
 - Choose a standard or custom output frame size: landscape 16:9 (1920×1080), portrait 9:16 (1080×1920), square 1:1 (1080×1080), classic 4:3 (1440×1080), classic portrait 3:4 (1080×1440), or custom dimensions. The selected width and height are stored in the generated timeline and generation profile and used for preview and export.\n- Set the target video share, separate video/image duration ranges, image motion and default asset fit mode (`cover`, `contain` or `stretch`).
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
 - Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
 - Configure music volume and audio fades, plus visual fades applied to generated items.
 - Set an optional crossfade duration between adjacent visuals. Crossfades are disabled by default; short segments automatically receive a shorter transition so the total project duration and soundtrack timing remain unchanged. The setting is stored in the timeline and generation profiles.
 - Apply optional project-wide color brightness, contrast, saturation and gamma adjustments, Gaussian blur and temporal film grain. Neutral values disable each treatment. These settings are saved with the timeline and generation profile.
-- Optionally enable **Align visual cuts to selected audio events**. This requires a soundtrack and the optional `audio-analysis` dependency (`python -m pip install -e ".[audio-analysis]"`). Configure the requested cut interval, event snap tolerance and minimum cut spacing.
+- Optionally enable **Align visual cuts to selected audio events**. No separate pre-generation sync run is required: Generate analyzes the selected soundtrack in the background and uses detected beats/onsets (or the chosen event types) to place cut boundaries near the requested intervals. This requires the optional `audio-analysis` dependency (`python -m pip install -e ".[audio-analysis]"`). Configure the requested cut interval, event snap tolerance and minimum cut spacing.
 - Select the event source: beats and onsets (default), downbeats, lyric phrases, lyric words, beat-plus-lyric combinations or all event types. Cuts still follow the requested regular interval and snap only to nearby selected events within the configured tolerance; the application does not create a cut for every detected word.
 - For lyric-aware generation, choose an optional UTF-8 `.lrc` or `.txt` file. Lyric phrase synchronization requires LRC line timestamps. Lyric word synchronization requires word-level timestamps, which can be created in the Lyrics tab using alignment and manual correction before generation; plain text and ordinary LRC imports do not invent word timings.
 - When lyrics are supplied, the generated project stores the imported lyric document as well as using its known timestamps for synchronization. This lets you continue reviewing and correcting the lyrics in the Lyrics tab after generation.
 - When audio synchronization is enabled, soundtrack analysis runs on a dedicated background thread. The Generate button is disabled and generation settings are temporarily locked while analysis runs; the interface remains responsive. The panel reports analysis failures and restores the controls when the task finishes. Closing the application waits for an active analysis to finish. The panel reports the estimated tempo and total event count after generation.
 - Set the project name and output timeline JSON path.
+- Mark a saved generation profile as the startup default to have it selected and applied automatically when the application opens. Soundtrack, lyric-file, target-length and output-path choices remain separate from the profile.
 
 Generation reads the media library selected in the **Media library** tab and writes a normal versioned timeline project. The generated timeline becomes the active project in the main window. This step creates a timeline project; use the **Render** tab to export it to MP4.
 
