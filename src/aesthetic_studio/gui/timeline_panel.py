@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -101,18 +102,26 @@ class TimelineEditorPanel(QWidget):
 
     def _build_layout(self) -> None:
         outer = QVBoxLayout(self)
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        content = QWidget(self)
-        root = QVBoxLayout(content)
-        outer.addWidget(scroll)
-        scroll.setWidget(content)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(10)
+        root = outer
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
 
-        self.timeline_heading = QLabel("Graphical timeline", self)
-        root.addWidget(self.timeline_heading)
+        self.workspace_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.workspace_splitter.setObjectName("timelineWorkspaceSplitter")
+        self.workspace_splitter.setChildrenCollapsible(False)
+        root.addWidget(self.workspace_splitter, 1)
+
+        timeline_region = QWidget(self.workspace_splitter)
+        timeline_region.setObjectName("timelineCanvasRegion")
+        timeline_layout = QVBoxLayout(timeline_region)
+        timeline_layout.setContentsMargins(0, 0, 0, 0)
+        timeline_layout.setSpacing(8)
+        self.timeline_heading = QLabel("Graphical timeline", timeline_region)
+        self.timeline_heading.setObjectName("timelineSectionHeading")
+        timeline_layout.addWidget(self.timeline_heading)
         zoom_controls = QHBoxLayout()
         self.zoom_out_button = QPushButton("−", self)
         self.zoom_out_button.setToolTip("Zoom out")
@@ -140,8 +149,8 @@ class TimelineEditorPanel(QWidget):
         )
         zoom_controls.addWidget(self.follow_playhead)
         zoom_controls.addStretch(1)
-        root.addLayout(zoom_controls)
-        self.timeline_scroll = QScrollArea(self)
+        timeline_layout.addLayout(zoom_controls)
+        self.timeline_scroll = QScrollArea(timeline_region)
         self.timeline_scroll.setWidgetResizable(False)
         self.timeline_scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
@@ -169,12 +178,19 @@ class TimelineEditorPanel(QWidget):
             self._scroll_timeline_horizontally
         )
         self.timeline_scroll.setWidget(self.timeline_canvas)
-        root.addWidget(self.timeline_scroll)
-        self.waveform_status = QLabel("No soundtrack is assigned to this project.", self)
+        timeline_layout.addWidget(self.timeline_scroll, 1)
+        self.waveform_status = QLabel("No soundtrack is assigned to this project.", timeline_region)
         self.waveform_status.setWordWrap(True)
-        root.addWidget(self.waveform_status)
+        timeline_layout.addWidget(self.waveform_status)
+        self.workspace_splitter.addWidget(timeline_region)
 
-        self.table = _ReorderableTimelineTable(0, 7, self)
+        self.detail_splitter = QSplitter(Qt.Orientation.Horizontal, self.workspace_splitter)
+        self.detail_splitter.setObjectName("timelineDetailSplitter")
+        self.detail_splitter.setChildrenCollapsible(False)
+
+        self.table = _ReorderableTimelineTable(0, 7, self.detail_splitter)
+        self.table.setObjectName("timelineClipTable")
+        self.table.setMinimumWidth(280)
         self.table.setHorizontalHeaderLabels(
             ["#", "Type", "Source", "Start (s)", "Duration (s)", "End (s)", "Locked"]
         )
@@ -190,9 +206,19 @@ class TimelineEditorPanel(QWidget):
         self.table.rows_reordered.connect(self._apply_drag_order)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemSelectionChanged.connect(self._selection_changed)
-        root.addWidget(self.table, 1)
+        self.detail_splitter.addWidget(self.table)
 
+        self.inspector_panel = QWidget(self.detail_splitter)
+        self.inspector_panel.setObjectName("timelineInspector")
+        self.inspector_panel.setMinimumWidth(260)
+        inspector_layout = QVBoxLayout(self.inspector_panel)
+        inspector_layout.setContentsMargins(14, 12, 14, 12)
+        inspector_layout.setSpacing(10)
+        self.inspector_heading = QLabel("Clip inspector", self.inspector_panel)
+        self.inspector_heading.setObjectName("timelineSectionHeading")
+        inspector_layout.addWidget(self.inspector_heading)
         inspector = QFormLayout()
+        inspector.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.selected_label = QLabel("Select a clip to inspect it.", self)
         self.selected_label.setWordWrap(True)
         inspector.addRow("Selected clip", self.selected_label)
@@ -248,7 +274,16 @@ class TimelineEditorPanel(QWidget):
         buttons.addWidget(self.lock_button)
         buttons.addStretch(1)
         inspector.addRow(buttons)
-        root.addLayout(inspector)
+        inspector_layout.addLayout(inspector)
+        inspector_layout.addStretch(1)
+        self.detail_splitter.addWidget(self.inspector_panel)
+        self.detail_splitter.setStretchFactor(0, 3)
+        self.detail_splitter.setStretchFactor(1, 2)
+        self.detail_splitter.setSizes([620, 360])
+        self.workspace_splitter.addWidget(self.detail_splitter)
+        self.workspace_splitter.setStretchFactor(0, 3)
+        self.workspace_splitter.setStretchFactor(1, 2)
+        self.workspace_splitter.setSizes([420, 260])
 
         self.status = QLabel(
             "Duration changes ripple subsequent clips. Start-time edits adjust the preceding clip. "
