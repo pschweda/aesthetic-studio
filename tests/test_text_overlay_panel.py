@@ -99,6 +99,38 @@ def test_text_panel_adds_updates_and_removes_overlay_without_losing_project_data
     panel.close()
 
 
+def test_text_panel_defaults_to_centered_200px_and_persists_dynamic_margins(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+
+    assert panel.x.value() == 0.5
+    assert panel.y.value() == 0.5
+    assert panel.font_size.value() == 200
+    assert not panel.dynamic_font_size.isChecked()
+    assert panel.dynamic_font_size.isEnabled()
+
+    panel.text.setText("A lyric line")
+    panel.duration.setValue(2)
+    panel.dynamic_font_size.setChecked(True)
+    panel.margin_left.setValue(8)
+    panel.margin_right.setValue(12)
+    panel.margin_top.setValue(6)
+    panel.margin_bottom.setValue(10)
+    panel.add_overlay()
+
+    saved = panel.timeline.text_overlays[0]
+    assert saved.dynamic_font_size is True
+    assert saved.font_size == 200
+    assert (saved.margin_left, saved.margin_right, saved.margin_top, saved.margin_bottom) == (
+        0.08, 0.12, 0.06, 0.10
+    )
+    panel.table.selectRow(0)
+    assert panel.dynamic_font_size.isChecked()
+    assert panel.margin_left.value() == 8
+    assert panel.margin_right.value() == 12
+    panel.close()
+
+
 def test_text_panel_rejects_overlay_outside_visual_duration(application) -> None:
     panel = TextOverlayEditorPanel()
     panel.set_timeline(_timeline())
