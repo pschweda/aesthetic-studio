@@ -57,7 +57,7 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     )
 
     assert "[vout]drawtext=" in command.filter_complex
-    assert "text=Snowy\ Days:expansion=none" in command.filter_complex
+    assert "text=Snowy Days:expansion=none" in command.filter_complex
     assert "fontsize=64" in command.filter_complex
     assert "fontcolor=#F4F4F4@0.75" in command.filter_complex
     assert "x=640-text_w/2" in command.filter_complex
