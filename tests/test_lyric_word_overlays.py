@@ -82,6 +82,7 @@ def test_generates_one_overlay_per_fully_timed_word_and_skips_untimed_words(
     assert first.x == second.x == 0.5
     assert first.y == second.y == 0.8
     assert first.alignment == second.alignment == "center"
+    assert first.font_family == second.font_family == "Arial"
     assert timeline.text_overlays == []
 
 
