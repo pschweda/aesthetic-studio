@@ -15,8 +15,6 @@ def _windows_font_file(family: str | None) -> Path | None:
     except ImportError:
         return None
 
-    import os
-
     font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
     requested = (family or "Arial").casefold().strip()
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
