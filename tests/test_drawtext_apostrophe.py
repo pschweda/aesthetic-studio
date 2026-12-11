@@ -20,7 +20,7 @@ def test_drawtext_text_is_safe_for_apostrophes_and_timed_expressions() -> None:
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
-def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp() -> None:
+def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp(tmp_path) -> None:
     text = _escape_drawtext("fallin'")
     filter_graph = (
         f"drawtext=text={text}:expansion=none:fontsize=24:"
@@ -41,7 +41,7 @@ def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp() -> None:
             "-frames:v",
             "1",
             "-y",
-            "test-drawtext-apostrophe.png",
+            str(tmp_path / "test-drawtext-apostrophe.png"),
         ],
         capture_output=True,
         text=True,
