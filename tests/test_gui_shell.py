@@ -10,7 +10,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 widgets = pytest.importorskip("PySide6.QtWidgets")
 QApplication = widgets.QApplication
 
-from aesthetic_studio.gui.main_window import MainWindow
 
 
 @pytest.fixture
@@ -19,6 +18,8 @@ def application():
 
 
 def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
+
     window = MainWindow()
 
     assert window.navigation_list.count() == 7
@@ -37,6 +38,7 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
 
 
 def test_shell_uses_responsive_layout_and_centralized_theme(application) -> None:
+    from aesthetic_studio.gui.main_window import MainWindow
     from aesthetic_studio.gui.theme import APP_STYLESHEET
 
     window = MainWindow()
