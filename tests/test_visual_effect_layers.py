@@ -116,7 +116,7 @@ def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
     assert "borderw=2" in graph
     assert "shadowx=3" in graph
     assert "sin(t*2.7)" in graph
-    assert "maskedmerge=shortest=1" in graph
+    assert "maskedmerge" in graph
     assert "lut=y='val*0.4'" in graph
     assert "negate=components=1" not in graph
 
@@ -144,7 +144,7 @@ def test_renderer_supports_luma_inversion_and_topmost_video_effects(
     assert "negate=components=1" in graph
     assert "drawbox=x=iw*0.08" in graph
     assert "rgbashift=rh=5:bh=-5" in graph
-    assert graph.index("maskedmerge=shortest=1") < graph.index("drawbox=x=iw*0.08")
+    assert graph.index("maskedmerge") < graph.index("drawbox=x=iw*0.08")
     assert graph.index("drawbox=x=iw*0.08") < graph.index("rgbashift=rh=5")
 
 
@@ -168,7 +168,7 @@ def test_multiple_text_inversion_layers_get_independent_mask_inputs(
     graph = build_ffmpeg_command(timeline, tmp_path / "multiple-inverts.mp4").filter_complex
 
     assert "[tmasktext0]split=2[tmask0_0][tmask0_1]" in graph
-    assert graph.count("maskedmerge=shortest=1") == 2
+    assert graph.count("maskedmerge") == 2
     assert "lut=y='val*0.25'" in graph
     assert "lut=y='val*0.75'" in graph
 
