@@ -24,9 +24,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.effects_dialog import EffectStackDialog
 from aesthetic_studio.gui.timeline_canvas import TimelineCanvas
 from aesthetic_studio.gui.waveform import WaveformAnalysisThread, WaveformData
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineValidationError
+from aesthetic_studio.project.models import (
+    Timeline,
+    TimelineItem,
+    TimelineValidationError,
+    VisualEffectLayer,
+)
 
 
 class _ReorderableTimelineTable(QTableWidget):
@@ -108,6 +114,12 @@ class TimelineEditorPanel(QWidget):
         self.summary = QLabel("No active timeline", self)
         self.summary.setWordWrap(True)
         root.addWidget(self.summary)
+        effect_toolbar = QHBoxLayout()
+        self.video_effects_button = QPushButton("Video effects…", self)
+        self.video_effects_button.clicked.connect(self.edit_video_effects)
+        effect_toolbar.addWidget(self.video_effects_button)
+        effect_toolbar.addStretch(1)
+        root.addLayout(effect_toolbar)
 
         self.workspace_splitter = QSplitter(Qt.Orientation.Vertical, self)
         self.workspace_splitter.setObjectName("timelineWorkspaceSplitter")
@@ -510,6 +522,33 @@ class TimelineEditorPanel(QWidget):
 
     def _update_zoom_label(self) -> None:
         self.zoom_label.setText(f"{round(self.timeline_canvas.zoom * 100)}%")
+
+    def edit_video_effects(self) -> None:
+        """Open the separate top-of-composition video-effect stack editor."""
+        if self.timeline is None:
+            return
+        choices = (
+            ("Film grain", "grain"),
+            ("Vignette", "vignette"),
+            ("Scanlines", "scanlines"),
+            ("Chromatic aberration", "chromatic-aberration"),
+            ("Lens flare", "lens-flare"),
+            ("Glitch", "glitch"),
+        )
+        dialog = EffectStackDialog(
+            "Video effects", VisualEffectLayer, choices,
+            self.timeline.visual_effect_layers, self,
+        )
+        if dialog.exec() == dialog.DialogCode.Accepted:
+            normalized = [
+                replace(layer, scope="composition") for layer in dialog.layers
+            ]
+            self.timeline = replace(self.timeline, visual_effect_layers=normalized)
+            self.timeline_changed.emit(self.timeline)
+            self.summary.setText(
+                f"{self.timeline.name} · {len(normalized)} video effect layer(s) · "
+                f"{self.timeline.duration_seconds:.2f} s total"
+            )
 
     def set_timeline(self, timeline: Timeline) -> None:
         """Display a new active timeline."""
