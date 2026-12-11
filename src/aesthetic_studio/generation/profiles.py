@@ -160,6 +160,7 @@ class GenerationProfileStore:
 
     path: Path
     profiles: dict[str, GenerationProfile] = field(default_factory=dict)
+    default_profile_id: str | None = None
 
     def __post_init__(self) -> None:
         self.path = Path(self.path).expanduser()
@@ -170,6 +171,10 @@ class GenerationProfileStore:
         if any(key != profile.profile_id for key, profile in self.profiles.items()):
             raise GenerationProfileError("Profile store keys must match profile IDs.")
         self._validate_unique_names()
+        if self.default_profile_id is not None and self.default_profile_id not in self.profiles:
+            raise GenerationProfileError(
+                "default_profile_id must reference a profile in the store."
+            )
 
     def _validate_unique_names(self) -> None:
         names = [profile.name.strip().casefold() for profile in self.profiles.values()]
@@ -199,9 +204,18 @@ class GenerationProfileStore:
             raise GenerationProfileError(f"A profile named '{profile.name}' already exists.")
         self.profiles[profile.profile_id] = profile
 
+    def set_default(self, profile_id: str | None) -> None:
+        """Choose the profile that should be applied when the GUI starts."""
+        if profile_id is not None and profile_id not in self.profiles:
+            raise GenerationProfileError(f"Unknown default generation profile: {profile_id}")
+        self.default_profile_id = profile_id
+
     def delete(self, profile_id: str) -> bool:
         """Delete a profile without affecting projects or media-library assets."""
-        return self.profiles.pop(profile_id, None) is not None
+        removed = self.profiles.pop(profile_id, None) is not None
+        if self.default_profile_id == profile_id:
+            self.default_profile_id = None
+        return removed
 
     def save(self) -> None:
         """Atomically save all profiles as UTF-8 JSON."""
@@ -210,6 +224,7 @@ class GenerationProfileStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "schema_version": GENERATION_PROFILE_SCHEMA_VERSION,
+                "default_profile_id": self.default_profile_id,
                 "profiles": [
                     profile.to_dict()
                     for profile in sorted(
@@ -267,4 +282,11 @@ class GenerationProfileStore:
         profiles = [GenerationProfile.from_dict(record) for record in records]
         if len({profile.profile_id for profile in profiles}) != len(profiles):
             raise GenerationProfileError("Generation profile file contains duplicate IDs.")
-        return cls(source, {profile.profile_id: profile for profile in profiles})
+        default_profile_id = payload.get("default_profile_id")
+        if default_profile_id is not None and not isinstance(default_profile_id, str):
+            raise GenerationProfileError("default_profile_id must be a profile ID or null.")
+        return cls(
+            source,
+            {profile.profile_id: profile for profile in profiles},
+            default_profile_id,
+        )

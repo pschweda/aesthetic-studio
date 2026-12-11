@@ -163,25 +163,42 @@ def test_rejects_missing_lyrics_or_missing_soundtrack(tmp_path: Path) -> None:
         create_lyric_word_overlays(timeline)
 
 
-def test_rejects_words_outside_soundtrack_segment(tmp_path: Path) -> None:
+def test_skips_words_outside_soundtrack_segment(tmp_path: Path) -> None:
     timeline = _timeline(
         tmp_path,
         lyrics=_lyrics(),
         soundtrack=AudioTrack("song.wav", 0, 1.5),
     )
 
-    with pytest.raises(LyricOverlayError, match="outside the soundtrack segment"):
-        create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline)
+
+    assert [overlay.text for overlay in updated.text_overlays] == ["Hello"]
 
 
-def test_rejects_words_outside_visual_timeline(tmp_path: Path) -> None:
+def test_clips_words_to_the_selected_soundtrack_segment(tmp_path: Path) -> None:
+    timeline = _timeline(
+        tmp_path,
+        lyrics=_lyrics(),
+        soundtrack=AudioTrack(
+            "song.wav", start_seconds=0.25, duration_seconds=0.5, source_in_seconds=1.2
+        ),
+    )
+
+    updated = create_lyric_word_overlays(timeline)
+
+    actual = [
+        (item.text, item.start_seconds, item.duration_seconds)
+        for item in updated.text_overlays
+    ]
+    assert actual == [
+        ("Hello", pytest.approx(0.25), pytest.approx(0.15)),
+        ("world", pytest.approx(0.65), pytest.approx(0.1)),
+    ]
+
+
+def test_clips_words_to_the_visual_timeline_end(tmp_path: Path) -> None:
     lyrics = LyricDocument(
-        lines=[
-            LyricLine(
-                text="Late",
-                words=[LyricWord("Late", 9.5, 10.5)],
-            )
-        ]
+        lines=[LyricLine(text="Late", words=[LyricWord("Late", 9.5, 10.5)])]
     )
     timeline = _timeline(
         tmp_path,
@@ -189,7 +206,24 @@ def test_rejects_words_outside_visual_timeline(tmp_path: Path) -> None:
         soundtrack=AudioTrack("song.wav", 0, 12),
     )
 
-    with pytest.raises(LyricOverlayError, match="outside the visual timeline"):
+    updated = create_lyric_word_overlays(timeline)
+
+    assert len(updated.text_overlays) == 1
+    assert updated.text_overlays[0].start_seconds == pytest.approx(9.5)
+    assert updated.text_overlays[0].duration_seconds == pytest.approx(0.5)
+
+
+def test_skips_words_entirely_outside_the_visual_timeline(tmp_path: Path) -> None:
+    lyrics = LyricDocument(
+        lines=[LyricLine(text="Too late", words=[LyricWord("Too", 11, 11.2)])]
+    )
+    timeline = _timeline(
+        tmp_path,
+        lyrics=lyrics,
+        soundtrack=AudioTrack("song.wav", 0, 12),
+    )
+
+    with pytest.raises(LyricOverlayError, match="No words have both"):
         create_lyric_word_overlays(timeline)
 
 

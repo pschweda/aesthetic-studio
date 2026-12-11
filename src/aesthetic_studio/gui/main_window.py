@@ -211,6 +211,13 @@ class MainWindow(QMainWindow):
             self._update_render_library_path
         )
         self.generation_panel.timeline_generated.connect(self._on_timeline_generated)
+        self.generation_panel.soundtrack_changed.connect(
+            self.audio_sync_panel.set_source_audio
+        )
+        self.audio_sync_panel.analysis_saved.connect(
+            self.generation_panel.set_analysis_path
+        )
+        self.audio_sync_panel.set_source_audio(self.generation_panel.music_path.text())
         self.timeline_panel.timeline_changed.connect(self._on_timeline_changed)
         self.timeline_panel.text_overlay_selected.connect(
             self._select_text_overlay_from_timeline

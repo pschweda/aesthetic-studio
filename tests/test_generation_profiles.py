@@ -147,6 +147,22 @@ def test_profile_store_updates_and_deletes_by_stable_id() -> None:
     assert not store.delete(profile.profile_id)
 
 
+def test_profile_store_persists_and_clears_startup_default(tmp_path: Path) -> None:
+    path = tmp_path / "profiles.json"
+    store = GenerationProfileStore.load(path)
+    profile = make_profile()
+    store.add(profile)
+    store.set_default(profile.profile_id)
+    store.save()
+
+    restored = GenerationProfileStore.load(path)
+    assert restored.default_profile_id == profile.profile_id
+    assert restored.delete(profile.profile_id)
+    assert restored.default_profile_id is None
+    restored.save()
+    assert GenerationProfileStore.load(path).default_profile_id is None
+
+
 def test_profile_store_rejects_unsupported_schema(tmp_path: Path) -> None:
     path = tmp_path / "profiles.json"
     path.write_text('{"schema_version": 99, "profiles": []}', encoding="utf-8")

@@ -55,6 +55,8 @@ class AudioSyncAnalysisThread(QThread):
 class AudioSyncEventEditorPanel(QWidget):
     """Analyze, inspect, correct and save a standalone audio-analysis document."""
 
+    analysis_saved = Signal(str)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.analysis: AudioAnalysis | None = None
@@ -71,19 +73,17 @@ class AudioSyncEventEditorPanel(QWidget):
         outer.addWidget(scroll)
         scroll.setWidget(content)
         root.addWidget(QLabel(
-            "Analyze a soundtrack or open an existing analysis document. "
-            "Correct event timestamps, add manual markers, then save the analysis "
-            "for reuse during sequence generation.",
+            "The soundtrack is selected once in Generate and is reused here. "
+            "Analyze it or open an existing analysis document, correct event timestamps, "
+            "then save the analysis for automatic reuse during sequence generation.",
             self,
         ))
 
         audio_row = QHBoxLayout()
         self.audio_path = QLineEdit(self)
-        self.audio_path.setPlaceholderText("Soundtrack file")
+        self.audio_path.setPlaceholderText("Select the soundtrack in Generate")
+        self.audio_path.setReadOnly(True)
         audio_row.addWidget(self.audio_path, 1)
-        browse_audio = QPushButton("Browse…", self)
-        browse_audio.clicked.connect(self._choose_audio)
-        audio_row.addWidget(browse_audio)
         root.addLayout(audio_row)
 
         actions = QHBoxLayout()
@@ -163,15 +163,20 @@ class AudioSyncEventEditorPanel(QWidget):
         widget.setValue(value)
         return widget
 
-    def _choose_audio(self) -> None:
-        selected, _ = QFileDialog.getOpenFileName(
-            self,
-            "Choose soundtrack",
-            self.audio_path.text().strip(),
-            "Audio files (*.mp3 *.wav *.m4a *.aac *.flac *.ogg);;All files (*)",
+    def set_source_audio(self, path: str) -> None:
+        """Receive the single soundtrack selection from the Generate workspace."""
+        self.audio_path.setText(path.strip())
+        self.analyze_button.setEnabled(
+            bool(path.strip()) and self._analysis_thread is None
         )
-        if selected:
-            self.audio_path.setText(selected)
+        if self.analysis is not None and path.strip():
+            loaded = Path(self.analysis.source_path).expanduser().resolve()
+            selected = Path(path).expanduser().resolve()
+            if loaded != selected:
+                self.status.setText(
+                    "The open analysis belongs to a different soundtrack. "
+                    "Analyze the soundtrack currently selected in Generate before editing it."
+                )
 
     def analyze(self) -> None:
         if self._analysis_thread is not None:
@@ -192,7 +197,6 @@ class AudioSyncEventEditorPanel(QWidget):
     def _on_analysis_succeeded(self, analysis: AudioAnalysis) -> None:
         self.analysis = analysis
         self.analysis_path = None
-        self.audio_path.setText(analysis.source_path)
         self._populate()
         self.status.setText("Analysis complete. Review or correct events, then save the document.")
 
@@ -210,7 +214,9 @@ class AudioSyncEventEditorPanel(QWidget):
             thread.deleteLater()
 
     def _set_busy(self, busy: bool) -> None:
-        self.analyze_button.setEnabled(not busy)
+        self.analyze_button.setEnabled(
+            not busy and bool(self.audio_path.text().strip())
+        )
         self.open_button.setEnabled(not busy)
         self.save_button.setEnabled(not busy and self.analysis is not None)
         self.add_button.setEnabled(not busy and self.analysis is not None)
@@ -385,9 +391,17 @@ class AudioSyncEventEditorPanel(QWidget):
             QMessageBox.critical(self, "Could not open analysis", str(exc))
             return
         self.analysis_path = Path(selected).expanduser().resolve()
-        self.audio_path.setText(self.analysis.source_path)
         self._populate()
-        self.status.setText(f"Loaded analysis from {self.analysis_path}")
+        selected_audio = self.audio_path.text().strip()
+        if selected_audio and Path(selected_audio).expanduser().resolve() != Path(
+            self.analysis.source_path
+        ).expanduser().resolve():
+            self.status.setText(
+                f"Loaded analysis from {self.analysis_path}, but it belongs to a different "
+                "soundtrack than the one selected in Generate."
+            )
+        else:
+            self.status.setText(f"Loaded analysis from {self.analysis_path}")
 
     def save_analysis(self) -> None:
         if self.analysis is None:
@@ -411,6 +425,7 @@ class AudioSyncEventEditorPanel(QWidget):
             QMessageBox.critical(self, "Could not save analysis", str(exc))
             return
         self.analysis_path = destination.resolve()
+        self.analysis_saved.emit(str(self.analysis_path))
         self.status.setText(f"Saved {len(self.analysis.events)} event(s) to {destination}")
 
     def wait_for_analysis(self) -> None:
