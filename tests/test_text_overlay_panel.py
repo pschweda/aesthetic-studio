@@ -13,11 +13,13 @@ pytest.importorskip("aesthetic_studio.gui.main_window")
 
 from PySide6.QtTest import QSignalSpy  # noqa: E402
 
+from aesthetic_studio.gui.effects_dialog import EffectStackDialog  # noqa: E402
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel  # noqa: E402
 from aesthetic_studio.project.models import (  # noqa: E402
     Timeline,
     TimelineItem,
     TimelineItemKind,
+    TextEffectLayer,
 )
 
 
@@ -96,6 +98,33 @@ def test_text_panel_adds_updates_and_removes_overlay_without_losing_project_data
     assert removed.text_overlays == []
     assert removed.items == timeline.items
     assert removed.project_id == timeline.project_id
+    panel.close()
+
+
+def test_text_effect_editor_saves_ordered_stack_for_all_text(application, monkeypatch) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    panel = TextOverlayEditorPanel()
+    timeline = _timeline()
+    panel.set_timeline(timeline)
+
+    def accept_effects(dialog):
+        dialog.layers = [
+            TextEffectLayer("soft-blur", 0.25),
+            TextEffectLayer("drop-shadow", 0.7),
+            TextEffectLayer("invert-colors", 0.4),
+        ]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(EffectStackDialog, "exec", accept_effects)
+    changed = QSignalSpy(panel.timeline_changed)
+    panel.edit_text_effects()
+
+    assert changed.count() == 1
+    assert [layer.effect for layer in panel.timeline.text_effect_layers] == [
+        "soft-blur", "drop-shadow", "invert-colors"
+    ]
+    assert panel.timeline.items == timeline.items
     panel.close()
 
 
