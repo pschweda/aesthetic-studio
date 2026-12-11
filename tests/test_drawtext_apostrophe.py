@@ -87,8 +87,8 @@ def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
 def test_ffmpeg_parses_font_path_with_literal_colon_in_filter_script(tmp_path) -> None:
-    from pathlib import Path
     import shutil as file_shutil
+    from pathlib import Path
 
     from aesthetic_studio.rendering.ffmpeg import _escape_drawtext_font_file
 
