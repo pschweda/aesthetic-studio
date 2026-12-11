@@ -21,10 +21,10 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QMessageBox,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -380,7 +380,6 @@ class RenderSettingsPanel(QWidget):
         self.timeline: Timeline | None = None
         self.project_path: Path | None = None
         self._output_name_customized = False
-        self._output_directory_customized = False
         self._thread: RenderThread | None = None
         self._thread_mode: str | None = None
         self._project_revision = 0
@@ -787,7 +786,6 @@ class RenderSettingsPanel(QWidget):
         self._output_name_customized = True
 
     def _mark_output_directory_customized(self, _text: str) -> None:
-        self._output_directory_customized = True
 
     def _choose_output_directory(self) -> None:
         selected = QFileDialog.getExistingDirectory(
@@ -804,14 +802,22 @@ class RenderSettingsPanel(QWidget):
         message = QMessageBox(self)
         message.setWindowTitle("File already exists")
         message.setIcon(QMessageBox.Icon.Warning)
-        detail = existing[0].name if len(existing) == 1 else f"{len(existing)} output files already exist"
+        detail = (
+            existing[0].name
+            if len(existing) == 1
+            else f"{len(existing)} output files already exist"
+        )
         message.setText(f"The render destination already contains {detail}.")
         message.setInformativeText(
             "Replace the existing file(s), or keep them and save this render "
             "using the next available number, such as (1) or (2)?"
         )
-        replace_button = message.addButton("Replace", QMessageBox.ButtonRole.DestructiveRole)
-        keep_button = message.addButton("Keep both (add number)", QMessageBox.ButtonRole.AcceptRole)
+        replace_button = message.addButton(
+            "Replace", QMessageBox.ButtonRole.DestructiveRole
+        )
+        keep_button = message.addButton(
+            "Keep both (add number)", QMessageBox.ButtonRole.AcceptRole
+        )
         message.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
         message.setDefaultButton(keep_button)
         message.exec()
