@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from aesthetic_studio.project.models import (
-    TextEffectLayer,
     TextOverlay,
     Timeline,
     TimelineItem,
