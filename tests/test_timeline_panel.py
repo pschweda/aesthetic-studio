@@ -58,6 +58,7 @@ def test_timeline_workspace_uses_resizable_canvas_and_clip_inspector(
     application, tmp_path: Path
 ) -> None:
     from PySide6.QtCore import Qt
+
     from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 
     panel = TimelineEditorPanel()
