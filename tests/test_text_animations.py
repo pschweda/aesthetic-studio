@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from aesthetic_studio.gui.text_preview import visible_text_at_time
@@ -168,6 +170,54 @@ def test_typewriter_builds_sequential_prefix_layers(tmp_path) -> None:
     assert "text=He" in command.filter_complex
     assert "text=Hey" in command.filter_complex
     assert command.filter_complex.count("overlay=eof_action=pass:shortest=1") == 3
+
+
+def test_typewriter_uses_distinct_text_files_for_each_revealed_prefix(tmp_path) -> None:
+    from aesthetic_studio.rendering.ffmpeg import _create_text_overlay_files
+
+    overlay = TextOverlay(
+        text="don't",
+        start_seconds=0.5,
+        duration_seconds=2,
+        animation_in="typewriter",
+        animation_in_seconds=0.6,
+    )
+    source_path = tmp_path / "source.png"
+    source_path.touch()
+    timeline = Timeline(
+        width=320,
+        height=180,
+        frame_rate=10,
+        items=[
+            TimelineItem(
+                source_path=str(source_path),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=3,
+            )
+        ],
+        text_overlays=[overlay],
+    )
+    text_directory = tmp_path / "overlay-text"
+    text_directory.mkdir()
+    text_paths = _create_text_overlay_files(timeline, text_directory)
+
+    command = build_ffmpeg_command(
+        timeline,
+        tmp_path / "out.mp4",
+        ffmpeg_path="ffmpeg",
+        text_file_paths=text_paths,
+    )
+
+    assert len(text_paths) == len("don't")
+    assert "textfile=" in command.filter_complex
+    assert "drawtext=text=" not in command.filter_complex
+    prefixes = [
+        Path(text_paths[(0, index)]).read_text(encoding="utf-8")
+        for index in range(len("don't"))
+    ]
+    assert prefixes == ["d", "do", "don", "don'", "don't"]
+    assert command.filter_complex.count("textfile=") == len("don't")
 
 
 def test_kinetic_animation_modes_compile_with_adjustable_strength():

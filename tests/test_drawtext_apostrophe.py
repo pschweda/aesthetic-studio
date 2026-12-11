@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from aesthetic_studio.rendering.ffmpeg import _escape_drawtext
+from aesthetic_studio.rendering.ffmpeg import _escape_drawtext, _escape_drawtext_path
 
 
 def test_drawtext_text_is_safe_for_apostrophes_and_timed_expressions() -> None:
@@ -20,12 +20,15 @@ def test_drawtext_text_is_safe_for_apostrophes_and_timed_expressions() -> None:
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
-def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp(tmp_path) -> None:
-    text = _escape_drawtext("fallin'")
+def test_ffmpeg_renders_apostrophes_from_utf8_textfile(tmp_path) -> None:
+    lyric_file = tmp_path / "lyric.txt"
+    lyric_file.write_text("don't stop\nfallin'", encoding="utf-8")
     filter_graph = (
-        f"drawtext=text={text}:expansion=none:fontsize=24:"
-        "x=10:y=10:enable='between(t,5.083,6.0)'"
+        f"drawtext=textfile={_escape_drawtext_path(str(lyric_file))}:expansion=none:fontsize=24:"
+        "x=10:y=10:enable='between(t,0.0,1.0)'[v]"
     )
+    filter_script = tmp_path / "apostrophe.ffgraph"
+    filter_script.write_text(filter_graph, encoding="utf-8")
     result = subprocess.run(
         [
             shutil.which("ffmpeg") or "ffmpeg",
@@ -36,8 +39,10 @@ def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp(tmp_path) -> 
             "lavfi",
             "-i",
             "color=c=blue:s=320x240:d=1:r=30",
-            "-vf",
-            filter_graph,
+            "-filter_complex_script",
+            str(filter_script),
+            "-map",
+            "[v]",
             "-frames:v",
             "1",
             "-y",

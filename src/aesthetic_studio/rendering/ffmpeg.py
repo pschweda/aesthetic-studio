@@ -212,19 +212,18 @@ def _escape_drawtext(value: str) -> str:
     return "".join(replacements.get(character, character) for character in value)
 
 
-def _escape_drawtext_font_file(value: str) -> str:
-    """Normalize Windows font paths before escaping them for drawtext.
-
-    FFmpeg's filtergraph parser treats backslashes as escape characters. A
-    Windows drive path is normalized to forward slashes. Its drive-letter
-    colon must be escaped for both the outer filtergraph parser and drawtext's
-    colon-delimited option parser.
-    """
+def _escape_drawtext_path(value: str) -> str:
+    """Escape a path for drawtext's colon-delimited file options."""
     escaped = _escape_drawtext(value.replace("\\", "/"))
     # The filter-complex script parser consumes one escaping layer before
     # drawtext parses its own colon-delimited options. Preserve a second
     # backslash so the drive-letter colon reaches drawtext as a literal.
     return escaped.replace(r"\:", r"\\:")
+
+
+def _escape_drawtext_font_file(value: str) -> str:
+    """Normalize and escape a font path for drawtext."""
+    return _escape_drawtext_path(value)
 
 
 def _text_overlay_filter(
@@ -234,6 +233,7 @@ def _text_overlay_filter(
     input_label: str,
     *,
     text: str | None = None,
+    text_file_path: str | None = None,
     enable_expression: str | None = None,
     output_label: str | None = None,
 ) -> str:
@@ -333,8 +333,13 @@ def _text_overlay_filter(
     x_option = f"'{x_animation}'" if x_animation != x_expression else x_animation
     y_option = f"'{y_animation}'" if y_animation != y_expression else y_animation
 
+    text_option = (
+        f"textfile={_escape_drawtext_path(text_file_path)}"
+        if text_file_path is not None
+        else f"text={_escape_drawtext(overlay.text if text is None else text)}"
+    )
     options = [
-        f"text={_escape_drawtext(overlay.text if text is None else text)}",
+        text_option,
         "expansion=none",
         f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
@@ -643,6 +648,27 @@ def _apply_visual_effect_scope(
     return filters, output_label
 
 
+def _create_text_overlay_files(
+    timeline: Timeline, directory: Path
+) -> dict[tuple[int, int | None], str]:
+    """Write overlay text as UTF-8 files so lyric characters never enter filter syntax."""
+    paths: dict[tuple[int, int | None], str] = {}
+    for index, overlay in enumerate(timeline.text_overlays):
+        if not overlay.text:
+            continue
+        if overlay.animation_in == "typewriter":
+            for character_index in range(len(overlay.text)):
+                value = overlay.text[: character_index + 1]
+                path = directory / f"overlay-{index:04d}-prefix-{character_index:04d}.txt"
+                path.write_bytes(value.encode("utf-8"))
+                paths[(index, character_index)] = str(path)
+        else:
+            path = directory / f"overlay-{index:04d}.txt"
+            path.write_bytes(overlay.text.encode("utf-8"))
+            paths[(index, None)] = str(path)
+    return paths
+
+
 def build_ffmpeg_command(
     timeline: Timeline,
     output_path: str | Path,
@@ -652,6 +678,7 @@ def build_ffmpeg_command(
     visual_effect_curves: Mapping[str, VisualEffectCurve] | None = None,
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
+    text_file_paths: Mapping[tuple[int, int | None], str] | None = None,
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
@@ -861,7 +888,13 @@ def build_ffmpeg_command(
             continue
         if overlay.animation_in != "typewriter":
             filters.append(
-                _text_overlay_filter(overlay, index, timeline, video_label)
+                _text_overlay_filter(
+                    overlay,
+                    index,
+                    timeline,
+                    video_label,
+                    text_file_path=(text_file_paths or {}).get((index, None)),
+                )
             )
             video_label = f"vtext{index}"
             continue
@@ -902,6 +935,7 @@ def build_ffmpeg_command(
                     timeline,
                     base_label,
                     text=overlay.text[: character_index + 1],
+                    text_file_path=(text_file_paths or {}).get((index, character_index)),
                     enable_expression=enable,
                     output_label=text_label,
                 )
@@ -1020,21 +1054,31 @@ def render_timeline(
             "Choose another path or enable overwrite."
         )
 
-    base_command = build_ffmpeg_command(
-        timeline,
-        destination,
-        ffmpeg_path=ffmpeg_path,
-        image_motion_curves=image_motion_curves,
-        visual_effect_curves=visual_effect_curves,
-        brightness_amount=brightness_amount,
-        saturation_amount=saturation_amount,
-    )
+    base_command: FFmpegCommand
     temporary_path: Path | None = None
     filter_script_path: Path | None = None
     fontconfig_directory: Path | None = None
+    text_file_directory: str | None = None
+    preserve_text_file_directory = False
     process_environment: dict[str, str] | None = None
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
+        text_file_paths: dict[tuple[int, int | None], str] = {}
+        if any(overlay.text for overlay in timeline.text_overlays):
+            text_file_directory = tempfile.mkdtemp(prefix="as_text_")
+            text_file_paths = _create_text_overlay_files(
+                timeline, Path(text_file_directory)
+            )
+        base_command = build_ffmpeg_command(
+            timeline,
+            destination,
+            ffmpeg_path=ffmpeg_path,
+            image_motion_curves=image_motion_curves,
+            visual_effect_curves=visual_effect_curves,
+            brightness_amount=brightness_amount,
+            saturation_amount=saturation_amount,
+            text_file_paths=text_file_paths,
+        )
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{destination.stem}.",
             suffix=".mp4",
@@ -1174,6 +1218,11 @@ def render_timeline(
                 if diagnostic_path is not None
                 else " Could not save the exact filtergraph diagnostic."
             )
+            if text_file_directory is not None:
+                preserve_text_file_directory = True
+                diagnostic_note += (
+                    f" Text overlay files retained at: {text_file_directory}"
+                )
             raise FFmpegRenderError(
                 f"FFmpeg exited with code {completed.returncode}: "
                 f"{message}{diagnostic_note}"
@@ -1244,3 +1293,5 @@ def render_timeline(
                 pass
         if fontconfig_directory is not None:
             shutil.rmtree(fontconfig_directory, ignore_errors=True)
+        if text_file_directory is not None and not preserve_text_file_directory:
+            shutil.rmtree(text_file_directory, ignore_errors=True)

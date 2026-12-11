@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from aesthetic_studio.media.models import MediaAsset, MediaKind
-from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+from aesthetic_studio.project.models import TextOverlay, Timeline, TimelineItem, TimelineItemKind
 from aesthetic_studio.rendering import (
     FFmpegRenderError,
     build_ffmpeg_command,
@@ -78,6 +78,56 @@ def test_executes_ffmpeg_and_returns_verified_result(tmp_path: Path, monkeypatch
     assert captured["kwargs"]["timeout"] is None
 
 
+def test_render_uses_utf8_textfiles_for_overlay_content_and_cleans_them(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import tempfile
+
+    timeline = make_timeline(tmp_path)
+    timeline.text_overlays.append(
+        TextOverlay(
+            text="don't stop\nfallin'",
+            start_seconds=0,
+            duration_seconds=2,
+        )
+    )
+    output = tmp_path / "with-lyrics.mp4"
+    captured = {}
+    original_mkdtemp = tempfile.mkdtemp
+
+    def track_mkdtemp(*args, **kwargs):
+        path = original_mkdtemp(*args, **kwargs)
+        if kwargs.get("prefix") == "as_text_":
+            captured["text_directory"] = Path(path)
+        return path
+
+    monkeypatch.setattr(tempfile, "mkdtemp", track_mkdtemp)
+
+    def fake_run(arguments, **kwargs):
+        filter_index = arguments.index("-/filter_complex")
+        graph_path = Path(arguments[filter_index + 1])
+        captured["graph"] = graph_path.read_text(encoding="utf-8")
+        text_directory = captured["text_directory"]
+        text_files = list(text_directory.glob("*.txt"))
+        assert len(text_files) == 1
+        captured["text"] = text_files[0].read_bytes()
+        Path(arguments[-1]).write_bytes(b"rendered with lyrics")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe")
+
+    assert "textfile=" in captured["graph"]
+    assert "text=don't" not in captured["graph"]
+    assert captured["text"] == b"don't stop\nfallin'"
+    assert not captured["text_directory"].exists()
+
+
 def test_includes_soundtrack_and_validates_audio_stream(tmp_path: Path, monkeypatch) -> None:
     timeline = make_timeline(tmp_path)
     audio = tmp_path / "song.mp3"
@@ -126,6 +176,46 @@ def test_reports_ffmpeg_failure_and_removes_partial_output(
     expected_graph = build_ffmpeg_command(timeline, output).filter_complex
     assert diagnostic_paths[0].read_text(encoding="utf-8") == expected_graph
     assert str(diagnostic_paths[0]) in str(error.value)
+
+
+def test_failed_lyric_render_retains_textfiles_for_filtergraph_diagnostics(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import tempfile
+
+    timeline = make_timeline(tmp_path)
+    timeline.text_overlays.append(
+        TextOverlay(text="don't", start_seconds=0, duration_seconds=2)
+    )
+    captured = {}
+    original_mkdtemp = tempfile.mkdtemp
+
+    def track_mkdtemp(*args, **kwargs):
+        path = original_mkdtemp(*args, **kwargs)
+        if kwargs.get("prefix") == "as_text_":
+            captured["directory"] = Path(path)
+        return path
+
+    monkeypatch.setattr(tempfile, "mkdtemp", track_mkdtemp)
+
+    def fake_run(arguments, **kwargs):
+        graph_path = Path(arguments[arguments.index("-/filter_complex") + 1])
+        captured["graph"] = graph_path.read_text(encoding="utf-8")
+        return subprocess.CompletedProcess(
+            arguments, 1, stdout="", stderr="synthetic drawtext failure"
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    output = tmp_path / "failed-lyrics.mp4"
+
+    with pytest.raises(FFmpegRenderError, match="Text overlay files retained") as error:
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe")
+
+    text_directory = captured["directory"]
+    assert text_directory.is_dir()
+    assert (text_directory / "overlay-0000.txt").read_text(encoding="utf-8") == "don't"
+    assert str(text_directory / "overlay-0000.txt") in captured["graph"]
+    assert str(text_directory) in str(error.value)
 
 
 def test_reports_process_start_failure(tmp_path: Path, monkeypatch) -> None:
