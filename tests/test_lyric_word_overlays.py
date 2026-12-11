@@ -186,7 +186,11 @@ def test_clips_words_to_the_selected_soundtrack_segment(tmp_path: Path) -> None:
 
     updated = create_lyric_word_overlays(timeline)
 
-    assert [(item.text, item.start_seconds, item.duration_seconds) for item in updated.text_overlays] == [
+    actual = [
+        (item.text, item.start_seconds, item.duration_seconds)
+        for item in updated.text_overlays
+    ]
+    assert actual == [
         ("Hello", pytest.approx(0.25), pytest.approx(0.15)),
         ("world", pytest.approx(0.65), pytest.approx(0.1)),
     ]
