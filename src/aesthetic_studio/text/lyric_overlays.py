@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 
 
 GENERATED_LYRIC_OVERLAY_PREFIX = "lyric-word-"
+GENERATED_LYRIC_LINE_PREFIX = "lyric-line-"
 
 
 class LyricOverlayError(ValueError):
@@ -19,20 +20,23 @@ class LyricOverlayError(ValueError):
 def create_lyric_word_overlays(
     timeline: Timeline,
     *,
-    font_size: int = 48,
+    font_size: int = 200,
     color: str = "#FFFFFF",
     x: float = 0.5,
-    y: float = 0.8,
+    y: float = 0.5,
     alignment: str = "center",
+    display_mode: str = "line",
 ) -> Timeline:
-    """Replace generated lyric-word overlays using available source-audio timings.
+    """Replace generated lyric overlays using available source-audio timings.
 
-    Lyric timestamps are relative to the original soundtrack file. They are
-    translated to project time using the soundtrack's timeline start and source
-    in-point. Words without both timestamps are ignored.
+    ``line`` groups timed words into one overlay per lyric line; ``word`` creates
+    one independently timed overlay per word. Source timestamps are translated
+    to project time using the soundtrack's timeline start and source in-point.
     """
     from aesthetic_studio.project.models import TextOverlay
 
+    if display_mode not in {"line", "word"}:
+        raise LyricOverlayError("Lyric display mode must be 'line' or 'word'.")
     if timeline.lyrics is None:
         raise LyricOverlayError("Import lyrics before generating lyric overlays.")
     if len(timeline.audio_tracks) != 1:
@@ -49,13 +53,54 @@ def create_lyric_word_overlays(
         (
             overlay.font_family
             for overlay in timeline.text_overlays
-            if not overlay.overlay_id.startswith(GENERATED_LYRIC_OVERLAY_PREFIX)
+            if not overlay.overlay_id.startswith(
+                (GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX)
+            )
             and overlay.font_family
         ),
         "Arial",
     )
     generated: list[TextOverlay] = []
-    for line in timeline.lyrics.lines:
+    for line_index, line in enumerate(timeline.lyrics.lines):
+        timed_words = [
+            word for word in line.words
+            if word.start_seconds is not None and word.end_seconds is not None
+        ]
+        if display_mode == "line":
+            if not timed_words:
+                continue
+            source_start = max(
+                min(word.start_seconds for word in timed_words),
+                soundtrack.source_in_seconds,
+            )
+            source_end = min(
+                max(word.end_seconds for word in timed_words),
+                soundtrack.source_in_seconds + soundtrack.duration_seconds,
+            )
+            if source_end <= source_start:
+                continue
+            start = soundtrack.start_seconds + source_start - soundtrack.source_in_seconds
+            end = soundtrack.start_seconds + source_end - soundtrack.source_in_seconds
+            start = max(0.0, start)
+            end = min(visual_duration, end)
+            if end <= start:
+                continue
+            generated.append(
+                TextOverlay(
+                    text=line.text,
+                    start_seconds=start,
+                    duration_seconds=end - start,
+                    x=x,
+                    y=y,
+                    font_family=inherited_font,
+                    font_size=font_size,
+                    dynamic_font_size=True,
+                    color=color,
+                    alignment=alignment,
+                    overlay_id=f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}",
+                )
+            )
+            continue
         for word in line.words:
             if word.start_seconds is None or word.end_seconds is None:
                 continue
@@ -108,6 +153,8 @@ def create_lyric_word_overlays(
     retained = [
         overlay
         for overlay in timeline.text_overlays
-        if not overlay.overlay_id.startswith(GENERATED_LYRIC_OVERLAY_PREFIX)
+        if not overlay.overlay_id.startswith(
+            (GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX)
+        )
     ]
     return replace(timeline, text_overlays=[*retained, *generated])

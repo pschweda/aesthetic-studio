@@ -150,17 +150,39 @@ def test_generate_word_overlays_updates_project_and_emits_change(
 
     assert panel.generate_word_overlays()
 
-    assert [overlay.text for overlay in panel.timeline.text_overlays] == [
-        "Hello",
-        "world",
-    ]
-    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [
-        1.0,
-        1.5,
-    ]
+    assert [overlay.text for overlay in panel.timeline.text_overlays] == ["Hello world"]
+    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [1.0]
+    assert [overlay.end_seconds for overlay in panel.timeline.text_overlays] == [2.0]
+    assert panel.timeline.text_overlays[0].dynamic_font_size is True
     assert changed == [panel.timeline]
-    assert "2 word-synchronized" in panel.status.text()
+    assert "1 lyric-line text box" in panel.status.text()
 
+    panel.close()
+    application.processEvents()
+
+
+def test_lyrics_panel_can_generate_word_for_word_overlays(gui, tmp_path: Path) -> None:
+    application, panel_class = gui
+    image = tmp_path / "background.jpg"
+    image.touch()
+    lyrics = LyricDocument(
+        lines=[LyricLine(text="Hello world", words=[
+            LyricWord("Hello", 1.0, 1.4), LyricWord("world", 1.5, 2.0)
+        ])]
+    )
+    timeline = Timeline(
+        items=[TimelineItem(source_path=str(image), kind=TimelineItemKind.IMAGE,
+                            start_seconds=0, duration_seconds=10)],
+        audio_tracks=[AudioTrack("song.wav", 0, 10)], lyrics=lyrics,
+    )
+    panel = panel_class()
+    panel.set_timeline(timeline)
+    panel.lyric_display_mode.setCurrentIndex(panel.lyric_display_mode.findData("word"))
+
+    assert panel.generate_word_overlays()
+    assert [overlay.text for overlay in panel.timeline.text_overlays] == ["Hello", "world"]
+    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [1.0, 1.5]
+    assert "2 word-synchronized" in panel.status.text()
     panel.close()
     application.processEvents()
 

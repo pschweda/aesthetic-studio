@@ -61,11 +61,35 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     assert "fontsize=64" in command.filter_complex
     assert "fontcolor=#F4F4F4@0.75" in command.filter_complex
     assert "x=640-text_w/2" in command.filter_complex
-    assert "y=576" in command.filter_complex
+    assert "y=554.4" in command.filter_complex
     assert f"fontfile={font_file}" in command.filter_complex
     assert "enable='between(t,1.5,4.5)'" in command.filter_complex
     assert "-map" in command.arguments
     assert "[vtext0]" in command.arguments
+
+
+def test_dynamic_font_size_fits_text_to_safe_margins_and_static_size_is_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    static = TextOverlay(
+        text="A fairly long lyric line", start_seconds=0, duration_seconds=2,
+        font_size=200, dynamic_font_size=False,
+    )
+    dynamic = TextOverlay(
+        text="A fairly long lyric line", start_seconds=0, duration_seconds=2,
+        font_size=200, dynamic_font_size=True,
+        margin_left=0.1, margin_right=0.1, margin_top=0.05, margin_bottom=0.05,
+    )
+
+    assert static.resolved_font_size(1280, 720) == 200
+    assert 1 < dynamic.resolved_font_size(1280, 720) < 200
+    command = build_ffmpeg_command(
+        _timeline(tmp_path, [dynamic]), tmp_path / "dynamic.mp4"
+    )
+    assert f"fontsize={dynamic.resolved_font_size(1280, 720)}" in command.filter_complex
+    assert "x=640-text_w/2" in command.filter_complex
+    assert "y=360" in command.filter_complex
 
 
 def test_drawtext_escapes_filter_special_characters(

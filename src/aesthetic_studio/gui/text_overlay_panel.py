@@ -131,9 +131,11 @@ class TextOverlayEditorPanel(QWidget):
         form.addRow("Duration", self.duration)
 
         self.x = self._normalized_spin()
+        self.x.setValue(0.5)
         form.addRow("Horizontal position (0–1)", self.x)
 
         self.y = self._normalized_spin()
+        self.y.setValue(0.5)
         form.addRow("Vertical position (0–1)", self.y)
 
         self.font_family = QComboBox(self)
@@ -143,10 +145,12 @@ class TextOverlayEditorPanel(QWidget):
         self.font_family.setCurrentIndex(0)
         form.addRow("Installed font", self.font_family)
 
+        self.dynamic_font_size = QCheckBox("Fit text to the available area", self)
+        form.addRow("Font sizing", self.dynamic_font_size)
         self.font_size = QSpinBox(self)
-        self.font_size.setRange(1, 500)
-        self.font_size.setValue(48)
-        form.addRow("Font size", self.font_size)
+        self.font_size.setRange(1, 1000)
+        self.font_size.setValue(200)
+        form.addRow("Font size / maximum size", self.font_size)
 
         color_row = QHBoxLayout()
         self.color = QLineEdit("#FFFFFF", self)
@@ -206,6 +210,19 @@ class TextOverlayEditorPanel(QWidget):
         self.alignment.setCurrentText("center")
         form.addRow("Alignment", self.alignment)
 
+        margins_group = QGroupBox("Text box margins", self)
+        margins_form = QFormLayout(margins_group)
+        self.margin_left = self._margin_spin()
+        self.margin_right = self._margin_spin()
+        self.margin_top = self._margin_spin()
+        self.margin_bottom = self._margin_spin()
+        for margin in (self.margin_left, self.margin_right, self.margin_top, self.margin_bottom):
+            margin.setValue(5.0)
+        margins_form.addRow("Left", self.margin_left)
+        margins_form.addRow("Right", self.margin_right)
+        margins_form.addRow("Top", self.margin_top)
+        margins_form.addRow("Bottom", self.margin_bottom)
+
         advanced_group = QGroupBox("Advanced styling", self)
         advanced_group.setCheckable(True)
         advanced_group.setChecked(False)
@@ -260,6 +277,7 @@ class TextOverlayEditorPanel(QWidget):
         advanced_form.addRow("Frame background opacity", self.background_opacity)
         advanced_group.toggled.connect(self._refresh_preview)
         root.addLayout(form)
+        root.addWidget(margins_group)
         root.addWidget(advanced_group)
 
         buttons = QHBoxLayout()
@@ -307,6 +325,15 @@ class TextOverlayEditorPanel(QWidget):
         return spin
 
     @staticmethod
+    def _margin_spin() -> QDoubleSpinBox:
+        spin = QDoubleSpinBox()
+        spin.setRange(0, 45)
+        spin.setDecimals(1)
+        spin.setSingleStep(1)
+        spin.setSuffix(" %")
+        return spin
+
+    @staticmethod
     def _normalized_spin() -> QDoubleSpinBox:
         spin = QDoubleSpinBox()
         spin.setRange(0, 1)
@@ -325,6 +352,11 @@ class TextOverlayEditorPanel(QWidget):
             (self.x, "valueChanged"),
             (self.y, "valueChanged"),
             (self.font_size, "valueChanged"),
+            (self.dynamic_font_size, "toggled"),
+            (self.margin_left, "valueChanged"),
+            (self.margin_right, "valueChanged"),
+            (self.margin_top, "valueChanged"),
+            (self.margin_bottom, "valueChanged"),
             (self.opacity, "valueChanged"),
             (self.fade_in, "valueChanged"),
             (self.fade_out, "valueChanged"),
@@ -643,7 +675,9 @@ class TextOverlayEditorPanel(QWidget):
             return False
 
         style_fields = (
-            "x", "y", "font_family", "font_size", "color", "opacity",
+            "x", "y", "font_family", "font_size", "dynamic_font_size",
+            "margin_left", "margin_right", "margin_top", "margin_bottom",
+            "color", "opacity",
             "fade_in_seconds", "fade_out_seconds", "animation_in",
             "animation_out", "animation_in_seconds", "animation_out_seconds",
             "animation_distance", "animation_strength", "alignment",
@@ -743,6 +777,11 @@ class TextOverlayEditorPanel(QWidget):
             font_index = self.font_family.findText(overlay.font_family)
         self.font_family.setCurrentIndex(max(0, font_index))
         self.font_size.setValue(overlay.font_size)
+        self.dynamic_font_size.setChecked(overlay.dynamic_font_size)
+        self.margin_left.setValue(overlay.margin_left * 100)
+        self.margin_right.setValue(overlay.margin_right * 100)
+        self.margin_top.setValue(overlay.margin_top * 100)
+        self.margin_bottom.setValue(overlay.margin_bottom * 100)
         self.color.setText(overlay.color)
         self.opacity.setValue(overlay.opacity)
         self.fade_in.setValue(overlay.fade_in_seconds)
@@ -811,6 +850,11 @@ class TextOverlayEditorPanel(QWidget):
                 y=self.y.value(),
                 font_family=self.font_family.currentData(),
                 font_size=self.font_size.value(),
+                dynamic_font_size=self.dynamic_font_size.isChecked(),
+                margin_left=self.margin_left.value() / 100,
+                margin_right=self.margin_right.value() / 100,
+                margin_top=self.margin_top.value() / 100,
+                margin_bottom=self.margin_bottom.value() / 100,
                 color=self.color.text().strip() or "#FFFFFF",
                 opacity=self.opacity.value(),
                 fade_in_seconds=self.fade_in.value(),
@@ -888,6 +932,11 @@ class TextOverlayEditorPanel(QWidget):
             y=self.y.value(),
             font_family=self.font_family.currentData(),
             font_size=self.font_size.value(),
+            dynamic_font_size=self.dynamic_font_size.isChecked(),
+            margin_left=self.margin_left.value() / 100,
+            margin_right=self.margin_right.value() / 100,
+            margin_top=self.margin_top.value() / 100,
+            margin_bottom=self.margin_bottom.value() / 100,
             color=self.color.text().strip(),
             opacity=self.opacity.value(),
             fade_in_seconds=self.fade_in.value(),

@@ -206,7 +206,8 @@ class TextOverlayPreview(QWidget):
                 else:
                     scale *= 1.0 - 0.35 * progress
             font = QFont(overlay.font_family or "")
-            font.setPixelSize(max(1, round(overlay.font_size * scale)))
+            base_font_size = overlay.resolved_font_size(self._width, self._height)
+            font.setPixelSize(max(1, round(base_font_size * scale)))
             painter.setFont(font)
             metrics = QFontMetricsF(font)
             display_text = visible_text_at_time(overlay, timestamp)
@@ -215,14 +216,23 @@ class TextOverlayPreview(QWidget):
                 (metrics.horizontalAdvance(line) for line in lines), default=0.0
             )
             text_height = metrics.lineSpacing() * len(lines)
-            anchor_x = overlay.x * self._width
+            content_left = overlay.margin_left * self._width
+            content_top = overlay.margin_top * self._height
+            content_width = self._width * (1 - overlay.margin_left - overlay.margin_right)
+            content_height = self._height * (1 - overlay.margin_top - overlay.margin_bottom)
+            box_padding = overlay.box_padding if overlay.box_enabled else 0
+            anchor_x = content_left + overlay.x * content_width
+            if overlay.alignment == "left":
+                anchor_x += box_padding
+            elif overlay.alignment == "right":
+                anchor_x -= box_padding
             if overlay.alignment == "center":
                 text_x = anchor_x - text_width / 2
             elif overlay.alignment == "right":
                 text_x = anchor_x - text_width
             else:
                 text_x = anchor_x
-            text_y = overlay.y * self._height
+            text_y = content_top + overlay.y * content_height + box_padding
             if overlay.animation_in in {"drift-up", "drift-down"}:
                 progress = max(0.0, min(1.0, elapsed / max(overlay.animation_in_seconds, 0.001)))
                 direction = -1 if overlay.animation_in == "drift-up" else 1

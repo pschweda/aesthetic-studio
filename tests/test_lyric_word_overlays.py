@@ -67,7 +67,7 @@ def test_generates_one_overlay_per_fully_timed_word_and_skips_untimed_words(
 ) -> None:
     timeline = _timeline(tmp_path, lyrics=_lyrics())
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     assert len(updated.text_overlays) == 2
     first, second = updated.text_overlays
@@ -80,7 +80,7 @@ def test_generates_one_overlay_per_fully_timed_word_and_skips_untimed_words(
     assert first.overlay_id == f"{GENERATED_LYRIC_OVERLAY_PREFIX}word-hello"
     assert second.overlay_id == f"{GENERATED_LYRIC_OVERLAY_PREFIX}word-world"
     assert first.x == second.x == 0.5
-    assert first.y == second.y == 0.8
+    assert first.y == second.y == 0.5
     assert first.alignment == second.alignment == "center"
     assert first.font_family == second.font_family == "Arial"
     assert timeline.text_overlays == []
@@ -98,7 +98,7 @@ def test_translates_source_audio_times_to_project_timeline_time(tmp_path: Path) 
         ),
     )
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     assert updated.text_overlays[0].start_seconds == 2.0
     assert updated.text_overlays[1].start_seconds == pytest.approx(2.6)
@@ -121,7 +121,7 @@ def test_refresh_replaces_generated_overlays_but_preserves_manual_text(
     )
     timeline = _timeline(tmp_path, lyrics=_lyrics(), overlays=[manual, stale])
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     assert updated.text_overlays[0] is manual
     assert len(updated.text_overlays) == 3
@@ -161,7 +161,7 @@ def test_rejects_missing_lyrics_or_missing_soundtrack(tmp_path: Path) -> None:
     timeline = _timeline(tmp_path, lyrics=_lyrics())
     timeline.audio_tracks.clear()
     with pytest.raises(LyricOverlayError, match="exactly one soundtrack"):
-        create_lyric_word_overlays(timeline)
+        create_lyric_word_overlays(timeline, display_mode="word")
 
 
 def test_skips_words_outside_soundtrack_segment(tmp_path: Path) -> None:
@@ -171,7 +171,7 @@ def test_skips_words_outside_soundtrack_segment(tmp_path: Path) -> None:
         soundtrack=AudioTrack("song.wav", 0, 1.5),
     )
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     assert [overlay.text for overlay in updated.text_overlays] == ["Hello"]
 
@@ -185,7 +185,7 @@ def test_clips_words_to_the_selected_soundtrack_segment(tmp_path: Path) -> None:
         ),
     )
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     actual = [
         (item.text, item.start_seconds, item.duration_seconds)
@@ -207,7 +207,7 @@ def test_clips_words_to_the_visual_timeline_end(tmp_path: Path) -> None:
         soundtrack=AudioTrack("song.wav", 0, 12),
     )
 
-    updated = create_lyric_word_overlays(timeline)
+    updated = create_lyric_word_overlays(timeline, display_mode="word")
 
     assert len(updated.text_overlays) == 1
     assert updated.text_overlays[0].start_seconds == pytest.approx(9.5)
@@ -225,7 +225,7 @@ def test_skips_words_entirely_outside_the_visual_timeline(tmp_path: Path) -> Non
     )
 
     with pytest.raises(LyricOverlayError, match="No words have both"):
-        create_lyric_word_overlays(timeline)
+        create_lyric_word_overlays(timeline, display_mode="word")
 
 
 def test_requires_at_least_one_fully_timed_word(tmp_path: Path) -> None:
