@@ -45,6 +45,15 @@ def create_lyric_word_overlays(
     if visual_duration <= 0:
         raise LyricOverlayError("The project must contain visual timeline items.")
 
+    inherited_font = next(
+        (
+            overlay.font_family
+            for overlay in timeline.text_overlays
+            if not overlay.overlay_id.startswith(GENERATED_LYRIC_OVERLAY_PREFIX)
+            and overlay.font_family
+        ),
+        "Arial",
+    )
     generated: list[TextOverlay] = []
     for line in timeline.lyrics.lines:
         for word in line.words:
@@ -82,6 +91,7 @@ def create_lyric_word_overlays(
                     duration_seconds=end - start,
                     x=x,
                     y=y,
+                    font_family=inherited_font,
                     font_size=font_size,
                     color=color,
                     alignment=alignment,
