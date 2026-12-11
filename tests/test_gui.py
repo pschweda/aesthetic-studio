@@ -56,7 +56,7 @@ def test_main_window_starts_with_an_empty_project(application) -> None:
     assert "Visual items: 0" in window.project_summary.text()
     assert window.media_browser.asset_list.count() == 0
     assert window.render_panel.variant_count.value() == 1
-    assert window.render_panel.variant_seed_start.value() == 100
+    assert "random seed" in window.render_panel.variant_seed_note.text().lower()
 
     window.close()
 
