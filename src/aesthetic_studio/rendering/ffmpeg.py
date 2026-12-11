@@ -242,14 +242,19 @@ def _text_overlay_filter(
     content_top = overlay.margin_top * timeline.height
     content_width = timeline.width * (1 - overlay.margin_left - overlay.margin_right)
     content_height = timeline.height * (1 - overlay.margin_top - overlay.margin_bottom)
+    box_padding = overlay.box_padding if overlay.box_enabled else 0
     x = content_left + overlay.x * content_width
+    if overlay.alignment == "left":
+        x += box_padding
+    elif overlay.alignment == "right":
+        x -= box_padding
     if overlay.alignment == "center":
         x_expression = f"{_number(x)}-text_w/2"
     elif overlay.alignment == "right":
         x_expression = f"{_number(x)}-text_w"
     else:
         x_expression = _number(x)
-    y_expression = _number(content_top + overlay.y * content_height)
+    y_expression = _number(content_top + overlay.y * content_height + box_padding)
     start = _number(overlay.start_seconds)
     end = _number(overlay.end_seconds)
     distance = overlay.animation_distance
