@@ -215,7 +215,7 @@ def _escape_drawtext_font_file(value: str) -> str:
     Windows drive path is more reliable in filtergraphs when represented with
     forward slashes and an escaped drive-letter colon.
     """
-    return _escape_drawtext(value.replace("\\\\", "/"))
+    return _escape_drawtext(value.replace("\\", "/"))
 
 
 def _text_overlay_filter(
