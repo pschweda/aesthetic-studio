@@ -1026,13 +1026,7 @@ def build_ffmpeg_command(
                 if character_index < character_count - 1
                 else overlay.end_seconds
             )
-            base_label = f"twbase{index}_{character_index}"
             text_label = f"twtext{index}_{character_index}"
-            filters.append(
-                f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
-                f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
-                f"format=rgba[{base_label}]"
-            )
             enable = (
                 f"gte(t,{_number(step_start)})*"
                 f"lt(t,{_number(step_end)})"
@@ -1042,24 +1036,92 @@ def build_ffmpeg_command(
                     f"lte(t,{_number(overlay.end_seconds)})"
                 )
             )
-            filters.append(
-                _text_overlay_filter(
-                    overlay,
-                    index,
-                    timeline,
-                    base_label,
-                    text=overlay.text[: character_index + 1],
-                    text_file_path=(text_file_paths or {}).get((index, character_index)),
-                    enable_expression=enable,
-                    output_label=text_label,
+            text_path = (text_file_paths or {}).get((index, character_index))
+            invert_effects = [
+                effect for effect in timeline.text_effect_layers
+                if effect.enabled and effect.intensity > 0
+                and effect.effect in {"invert-colors", "invert-brightness"}
+            ]
+            if invert_effects:
+                mask_base = f"twmaskbase{index}_{character_index}"
+                filters.append(
+                    f"color=c=black:s={timeline.width}x{timeline.height}:"
+                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                    f"format=yuv420p[{mask_base}]"
                 )
-            )
-            next_label = f"vtype{index}_{character_index}"
-            filters.append(
-                f"[{video_label}][{text_label}]"
-                f"overlay=eof_action=pass:shortest=1[{next_label}]"
-            )
-            video_label = next_label
+                mask_overlay = replace(
+                    overlay, color="#FFFFFF", opacity=1.0, outline_width=0,
+                    shadow_x=0, shadow_y=0, box_enabled=False,
+                    background_enabled=False,
+                )
+                filters.append(
+                    _text_overlay_filter(
+                        mask_overlay, index, timeline, mask_base,
+                        text=overlay.text[: character_index + 1],
+                        text_file_path=text_path,
+                        enable_expression=enable,
+                        output_label=text_label,
+                    )
+                )
+                mask_inputs = [text_label]
+                if len(invert_effects) > 1:
+                    mask_inputs = [
+                        f"twmask{index}_{character_index}_{effect_index}"
+                        for effect_index in range(len(invert_effects))
+                    ]
+                    split_outputs = "".join(f"[{label}]" for label in mask_inputs)
+                    filters.append(
+                        f"[{text_label}]split={len(mask_inputs)}{split_outputs}"
+                    )
+                for effect_index, effect in enumerate(invert_effects):
+                    base_label = f"twbase{index}_{character_index}_{effect_index}"
+                    inverted_label = f"twinverted{index}_{character_index}_{effect_index}"
+                    mask_label = f"twmasklut{index}_{character_index}_{effect_index}"
+                    output_label = f"vtype{index}_{character_index}_{effect_index}"
+                    filters.append(
+                        f"[{video_label}]split=2[{base_label}][{inverted_label}]"
+                    )
+                    negate_options = (
+                        "negate=components=1"
+                        if effect.effect == "invert-brightness" else "negate"
+                    )
+                    filters.append(
+                        f"[{inverted_label}]{negate_options}[{inverted_label}n]"
+                    )
+                    filters.append(
+                        f"[{mask_inputs[effect_index]}]format=yuv420p,"
+                        f"lut=y='val*{_number(effect.intensity)}'[{mask_label}]"
+                    )
+                    filters.append(
+                        f"[{base_label}][{inverted_label}n][{mask_label}]"
+                        f"maskedmerge=shortest=1[{output_label}]"
+                    )
+                    video_label = output_label
+            else:
+                base_label = f"twbase{index}_{character_index}"
+                filters.append(
+                    f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
+                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                    f"format=rgba[{base_label}]"
+                )
+                filters.append(
+                    _text_overlay_filter(
+                        overlay,
+                        index,
+                        timeline,
+                        base_label,
+                        text=overlay.text[: character_index + 1],
+                        text_file_path=text_path,
+                        enable_expression=enable,
+                        output_label=text_label,
+                    )
+                )
+                next_label = f"vtype{index}_{character_index}"
+                filters.append(
+                    f"[{video_label}][{text_label}]"
+                    f"overlay=eof_action=pass:shortest=1[{next_label}]"
+                )
+                video_label = next_label
 
     filters, video_label = _apply_visual_effect_scope(
         filters, timeline, video_label, "composition"
