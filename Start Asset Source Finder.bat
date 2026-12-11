@@ -29,10 +29,10 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 set "PYTHON=%CD%\.venv\Scripts\python.exe"
-echo [SETUP] Checking GUI dependencies...
-"%PYTHON%" -m pip install --disable-pip-version-check -e ".[gui]"
+echo [SETUP] Verifying the local application environment...
+"%PYTHON%" scripts\ensure_launcher_dependencies.py gui
 if errorlevel 1 (
-    echo [ERROR] Dependency installation failed.
+    echo [ERROR] Dependency setup failed.
     pause
     exit /b 1
 )

@@ -69,7 +69,7 @@ ruff check .
 
 ## Launch the desktop application
 
-On Windows, double-click **Start Aesthetic Studio.bat** in the repository folder. The launcher creates the local Python 3.11 virtual environment if needed, synchronizes the GUI and audio-analysis dependencies, and starts the desktop application. It uses paths relative to the launcher, so it continues to work when the repository folder is moved. Because the project is installed in editable mode, application code updates are picked up automatically; the launcher also checks dependencies each time it starts.
+On Windows, double-click **Start Aesthetic Studio.bat** in the repository folder. The launcher creates the local Python 3.11 virtual environment if needed, verifies the GUI and audio-analysis dependencies, and starts the desktop application. Dependency installation runs only when the virtual environment is new, a required package is missing, the project has moved, or `pyproject.toml` has changed. Ordinary startups reuse the existing editable installation; application code updates are picked up automatically without reinstalling the package. The Asset Source Finder launcher uses the same check for its GUI dependency.
 
 FFmpeg and FFprobe must be installed separately and available on PATH for media probing and rendering. The launcher warns if either executable is missing.
 
