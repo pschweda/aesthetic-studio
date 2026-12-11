@@ -9,7 +9,11 @@ import pytest
 
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
-from aesthetic_studio.rendering import FFmpegRenderError, render_timeline
+from aesthetic_studio.rendering import (
+    FFmpegRenderError,
+    build_ffmpeg_command,
+    render_timeline,
+)
 
 
 def make_timeline(tmp_path: Path) -> Timeline:
@@ -113,10 +117,15 @@ def test_reports_ffmpeg_failure_and_removes_partial_output(
 
     monkeypatch.setattr("subprocess.run", fake_run)
 
-    with pytest.raises(FFmpegRenderError, match="synthetic encoder failure"):
+    with pytest.raises(FFmpegRenderError, match="synthetic encoder failure") as error:
         render_timeline(timeline, output, ffmpeg_path="ffmpeg")
 
     assert not output.exists()
+    diagnostic_paths = list(tmp_path.glob("failed.ffmpeg-filtergraph-*.txt"))
+    assert len(diagnostic_paths) == 1
+    expected_graph = build_ffmpeg_command(timeline, output).filter_complex
+    assert diagnostic_paths[0].read_text(encoding="utf-8") == expected_graph
+    assert str(diagnostic_paths[0]) in str(error.value)
 
 
 def test_reports_process_start_failure(tmp_path: Path, monkeypatch) -> None:

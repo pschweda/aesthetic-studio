@@ -598,7 +598,6 @@ def _visual_filter(
         )
     return ",".join(filters) + ",settb=AVTB" + f"[v{index}]"
 
-
 def _visual_effect_filter(layer) -> str:
     """Compile one validated effect layer into a lightweight FFmpeg filter."""
     strength = layer.intensity
@@ -1140,8 +1139,28 @@ def render_timeline(
             if len(detail) > 4000:
                 detail = detail[-4000:]
             message = detail or "FFmpeg returned no diagnostic output."
+            diagnostic_path: Path | None = None
+            try:
+                diagnostic_descriptor, diagnostic_name = tempfile.mkstemp(
+                    prefix=f"{destination.stem}.ffmpeg-filtergraph-",
+                    suffix=".txt",
+                    dir=destination.parent,
+                )
+                os.close(diagnostic_descriptor)
+                diagnostic_path = Path(diagnostic_name)
+                diagnostic_path.write_text(
+                    base_command.filter_complex, encoding="utf-8"
+                )
+            except OSError:
+                diagnostic_path = None
+            diagnostic_note = (
+                f" Exact filtergraph saved to: {diagnostic_path}"
+                if diagnostic_path is not None
+                else " Could not save the exact filtergraph diagnostic."
+            )
             raise FFmpegRenderError(
-                f"FFmpeg exited with code {completed.returncode}: {message}"
+                f"FFmpeg exited with code {completed.returncode}: "
+                f"{message}{diagnostic_note}"
             )
 
         if not temporary_path.is_file():
