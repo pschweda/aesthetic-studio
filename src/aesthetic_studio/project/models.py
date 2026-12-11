@@ -164,7 +164,12 @@ class TextOverlay:
     x: float = 0.5
     y: float = 0.5
     font_family: str | None = None
-    font_size: int = 48
+    font_size: int = 200
+    dynamic_font_size: bool = False
+    margin_left: float = 0.05
+    margin_right: float = 0.05
+    margin_top: float = 0.05
+    margin_bottom: float = 0.05
     color: str = "#FFFFFF"
     opacity: float = 1.0
     alignment: str = "center"
@@ -204,6 +209,14 @@ class TextOverlay:
             or self.font_size <= 0
         ):
             raise TimelineValidationError("font_size must be a positive integer.")
+        if not isinstance(self.dynamic_font_size, bool):
+            raise TimelineValidationError("dynamic_font_size must be a boolean.")
+        for field_name in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
+            _validate_number(getattr(self, field_name), field_name, minimum=0, maximum=0.45)
+        if self.margin_left + self.margin_right >= 0.95:
+            raise TimelineValidationError("Left and right text margins must leave usable width.")
+        if self.margin_top + self.margin_bottom >= 0.95:
+            raise TimelineValidationError("Top and bottom text margins must leave usable height.")
         _validate_non_empty_string(self.color, "color")
         _validate_number(self.opacity, "opacity", minimum=0, maximum=1)
         if self.font_family is not None:
@@ -288,6 +301,18 @@ class TextOverlay:
             raise TimelineValidationError(
                 "Typewriter animation is limited to 200 characters per text layer."
             )
+
+    def resolved_font_size(self, frame_width: int, frame_height: int) -> int:
+        """Return the configured size or a conservative fit within safe margins."""
+        if not self.dynamic_font_size:
+            return self.font_size
+        content_width = max(1.0, frame_width * (1 - self.margin_left - self.margin_right))
+        content_height = max(1.0, frame_height * (1 - self.margin_top - self.margin_bottom))
+        lines = self.text.splitlines() or [""]
+        longest_line = max((len(line) for line in lines), default=1)
+        width_fit = content_width / max(1.0, longest_line * 0.62)
+        height_fit = content_height / max(1.0, len(lines) * 1.2)
+        return max(1, min(self.font_size, math.floor(min(width_fit, height_fit))))
 
     @property
     def end_seconds(self) -> float:
