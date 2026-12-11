@@ -367,7 +367,7 @@ def test_builds_text_overlay_filter_after_visual_concatenation(
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
 
     assert "[vout]drawtext=" in command.filter_complex
-    assert "text='Title':expansion=none" in command.filter_complex
+    assert "text=Title:expansion=none" in command.filter_complex
     assert "enable='between(t,0.5,1.5)'" in command.filter_complex
     assert "[vtext0]" in command.arguments
 
@@ -389,7 +389,7 @@ def test_drawtext_resolves_a_concrete_font_file_even_for_system_default(
 
     command = build_ffmpeg_command(timeline, tmp_path / "render.mp4")
 
-    assert f"fontfile='{font_file}'" in command.filter_complex
+    assert f"fontfile={font_file}" in command.filter_complex
     assert "font='Sans'" not in command.filter_complex
 
 

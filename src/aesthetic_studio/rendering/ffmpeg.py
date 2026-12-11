@@ -315,7 +315,7 @@ def _text_overlay_filter(
     y_option = f"'{y_animation}'" if y_animation != y_expression else y_animation
 
     options = [
-        f"text='{_escape_drawtext(overlay.text if text is None else text)}'",
+        f"text={_escape_drawtext(overlay.text if text is None else text)}",
         "expansion=none",
         f"fontsize={font_size_option}",
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
@@ -356,10 +356,10 @@ def _text_overlay_filter(
         options.append(f"alpha='{alpha}'")
     font_file = resolve_font_file(overlay.font_family)
     if font_file:
-        options.append(f"fontfile='{_escape_drawtext(font_file)}'")
+        options.append(f"fontfile={_escape_drawtext(font_file)}")
     else:
         fallback_family = overlay.font_family or "Sans"
-        options.append(f"font='{_escape_drawtext(fallback_family)}'")
+        options.append(f"font={_escape_drawtext(fallback_family)}")
     if overlay.outline_width:
         options.extend(
             [
