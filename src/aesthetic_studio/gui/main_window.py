@@ -22,13 +22,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.gui.theme import APP_STYLESHEET
 from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
+from aesthetic_studio.gui.theme import APP_STYLESHEET
 from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
 from aesthetic_studio.project.models import Timeline, TimelineFileError, TimelineValidationError
 from aesthetic_studio.text.lyric_overlays import GENERATED_LYRIC_OVERLAY_PREFIX
