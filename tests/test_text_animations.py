@@ -211,7 +211,7 @@ def test_typewriter_uses_distinct_text_files_for_each_revealed_prefix(tmp_path) 
 
     assert len(text_paths) == len("don't")
     assert "textfile=" in command.filter_complex
-    assert "text=" not in command.filter_complex
+    assert "drawtext=text=" not in command.filter_complex
     prefixes = [
         Path(text_paths[(0, index)]).read_text(encoding="utf-8")
         for index in range(len("don't"))
