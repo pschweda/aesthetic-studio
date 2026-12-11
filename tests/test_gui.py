@@ -552,6 +552,50 @@ def test_generation_panel_saves_applies_and_deletes_generation_profiles(
     panel.close()
 
 
+def test_generation_panel_loads_saved_default_profile_on_startup(
+    application, tmp_path: Path
+) -> None:
+    profile_path = tmp_path / "profiles.json"
+    library_path = tmp_path / "library.json"
+    panel = GenerationSettingsPanel(library_path, profile_path=profile_path)
+    panel.seed.setValue(2468)
+    assert panel.save_profile("Default creative")
+    profile_id = panel.profile_combo.currentData()
+    panel.seed.setValue(7)
+    panel.profile_default_checkbox.setChecked(True)
+    assert panel._profile_store.default_profile_id == profile_id
+    panel.close()
+
+    restored = GenerationSettingsPanel(library_path, profile_path=profile_path)
+    assert restored.profile_combo.currentData() == profile_id
+    assert restored.profile_default_checkbox.isChecked()
+    assert restored.seed.value() == 2468
+    restored.close()
+
+
+def test_generation_panel_defaults_to_full_selected_song(
+    application, tmp_path: Path
+) -> None:
+    panel = GenerationSettingsPanel(tmp_path / "library.json")
+    assert panel.duration.value() == 0
+    assert panel.duration.specialValueText() == "Full song (default)"
+    panel.close()
+
+
+def test_audio_sync_uses_generate_soundtrack_selection(application) -> None:
+    window = MainWindow()
+    soundtrack = str(Path("music") / "selected-track.wav")
+    window.generation_panel.music_path.setText(soundtrack)
+
+    assert window.audio_sync_panel.audio_path.text() == soundtrack
+    assert window.audio_sync_panel.audio_path.isReadOnly()
+
+    analysis_path = str(Path("music") / "selected-track.analysis.json")
+    window.audio_sync_panel.analysis_saved.emit(analysis_path)
+    assert window.generation_panel.analysis_path.text() == analysis_path
+    window.close()
+
+
 def test_generation_panel_rejects_duplicate_profile_names(
     application, tmp_path: Path, monkeypatch
 ) -> None:

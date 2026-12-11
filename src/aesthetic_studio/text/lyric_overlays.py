@@ -91,8 +91,8 @@ def create_lyric_word_overlays(
 
     if not generated:
         raise LyricOverlayError(
-            "No fully timed words overlap the selected soundtrack segment and visual timeline. "
-            "Align or correct word timings, or check the soundtrack trim."
+            "No words have both start and end timestamps within the selected soundtrack "
+            "segment and visual timeline. Align or correct word timings, or check the trim."
         )
 
     retained = [
