@@ -361,3 +361,42 @@ def test_does_not_retry_legacy_option_for_real_filter_graph_errors(
 
     assert len(captured) == 1
     assert "-/filter_complex" in captured[0]
+
+
+
+def test_windows_render_supplies_temporary_fontconfig_environment(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.rendering import ffmpeg
+
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "windows-fontconfig.mp4"
+    captured = {}
+
+    monkeypatch.setattr(ffmpeg.sys, "platform", "win32")
+    monkeypatch.setenv("WINDIR", str(tmp_path / "Windows&System"))
+    (tmp_path / "Windows&System" / "Fonts").mkdir(parents=True)
+
+    def fake_run(arguments, **kwargs):
+        environment = kwargs["env"]
+        config_path = Path(environment["FONTCONFIG_FILE"])
+        captured["environment"] = environment
+        captured["config_path"] = config_path
+        captured["config"] = config_path.read_text(encoding="utf-8")
+        assert config_path.is_file()
+        assert Path(environment["FONTCONFIG_PATH"]).is_dir()
+        Path(arguments[-1]).write_bytes(b"rendered")
+        return subprocess.CompletedProcess(arguments, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+
+    render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe")
+
+    assert "<dir>" in captured["config"]
+    assert "&amp;" in captured["config"]
+    assert "<cachedir>" in captured["config"]
+    assert not captured["config_path"].exists()
