@@ -578,7 +578,8 @@ class TextOverlayEditorPanel(QWidget):
             self.timeline = replace(self.timeline, text_effect_layers=dialog.layers)
             self.timeline_changed.emit(self.timeline)
             self.status.setText(
-                f"Saved {len(dialog.layers)} text effect layer(s). Effects apply to all text overlays."
+                f"Saved {len(dialog.layers)} text effect layer(s). "
+                "Effects apply to all text overlays."
             )
             self._refresh_preview()
 
