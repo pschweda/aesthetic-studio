@@ -56,7 +56,7 @@ def test_main_window_starts_with_an_empty_project(application) -> None:
     assert "Visual items: 0" in window.project_summary.text()
     assert window.media_browser.asset_list.count() == 0
     assert window.render_panel.variant_count.value() == 1
-    assert window.render_panel.variant_seed_start.value() == 100
+    assert "random seed" in window.render_panel.variant_seed_note.text().lower()
 
     window.close()
 
@@ -2380,8 +2380,21 @@ def test_render_launcher_exposes_seeded_variant_controls(application) -> None:
     panel = window.render_panel
     assert panel.variant_count.minimum() == 1
     assert panel.variant_count.maximum() == 100
-    assert panel.variant_seed_start.value() == 100
+    assert "random seed" in panel.variant_seed_note.text().lower()
     window.close()
+
+
+def test_bulk_variant_seeds_are_random_unique_signed_32_bit_values() -> None:
+    from aesthetic_studio.gui.render_panel import _random_variant_seeds
+
+    seeds = _random_variant_seeds(100)
+
+    assert len(seeds) == 100
+    assert len(set(seeds)) == 100
+    assert all(-(2**31) <= seed < 2**31 for seed in seeds)
+    assert len(_random_variant_seeds(1)) == 1
+    with pytest.raises(ValueError, match="positive integer"):
+        _random_variant_seeds(0)
 
 
 def test_render_output_filename_is_separate_from_directory_and_mp4_extension(
