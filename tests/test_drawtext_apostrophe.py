@@ -54,7 +54,7 @@ def test_ffmpeg_accepts_apostrophe_before_decimal_enable_timestamp(tmp_path) -> 
 def test_drawtext_escapes_colons_in_lyric_text() -> None:
     escaped = _escape_drawtext("Summer's coming: soon")
 
-    assert escaped == r"Summer\\'s coming\\: soon"
+    assert escaped == r"Summer\'s coming\: soon"
 
 
 def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
@@ -64,7 +64,7 @@ def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
     monkeypatch.setattr(
         ffmpeg,
         "resolve_font_file",
-        lambda _family: r"C:\\WINDOWS\\Fonts\\arial.ttf",
+        lambda _family: r"C:\WINDOWS\Fonts\arial.ttf",
     )
     overlay = TextOverlay(
         text="Summer's coming: soon",
@@ -79,6 +79,6 @@ def test_windows_font_file_path_uses_forward_slashes(monkeypatch) -> None:
         "v0",
     )
 
-    assert r"fontfile=C\\:/WINDOWS/Fonts/arial.ttf" in graph
-    assert r"C:\\WINDOWS" not in graph
-    assert r"text=Summer\\'s coming\\: soon:expansion=none" in graph
+    assert r"fontfile=C\:/WINDOWS/Fonts/arial.ttf" in graph
+    assert r"C:\WINDOWS" not in graph
+    assert r"text=Summer\'s coming\: soon:expansion=none" in graph
