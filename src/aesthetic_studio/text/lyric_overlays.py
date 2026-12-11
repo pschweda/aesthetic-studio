@@ -20,18 +20,18 @@ class LyricOverlayError(ValueError):
 def create_lyric_word_overlays(
     timeline: Timeline,
     *,
-    font_size: int = 48,
+    font_size: int = 200,
     color: str = "#FFFFFF",
     x: float = 0.5,
-    y: float = 0.8,
+    y: float = 0.5,
     alignment: str = "center",
     display_mode: str = "line",
 ) -> Timeline:
-    """Replace generated lyric-word overlays using available source-audio timings.
+    """Replace generated lyric overlays using available source-audio timings.
 
-    Lyric timestamps are relative to the original soundtrack file. They are
-    translated to project time using the soundtrack's timeline start and source
-    in-point. Words without both timestamps are ignored.
+    ``line`` groups timed words into one overlay per lyric line; ``word`` creates
+    one independently timed overlay per word. Source timestamps are translated
+    to project time using the soundtrack's timeline start and source in-point.
     """
     from aesthetic_studio.project.models import TextOverlay
 
