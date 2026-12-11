@@ -115,7 +115,7 @@ def test_ffmpeg_filter_contains_scale_font_animation() -> None:
 
     result = _text_overlay_filter(overlay, 0, timeline, "v0")
 
-    assert "fontsize='round(48*(0.65+0.35*" in result
+    assert "fontsize='round(200*(0.65+0.35*" in result
     assert "1-0.35*" in result
 
 
@@ -228,7 +228,7 @@ def test_kinetic_animation_modes_compile_with_adjustable_strength():
         )
         result = _text_overlay_filter(overlay, 0, Timeline(text_overlays=[overlay]), "v0")
         assert "fontsize=" in result
-        assert "round(48*" in result
+        assert "round(200*" in result
 
 
 def test_drift_animation_moves_text_position():
