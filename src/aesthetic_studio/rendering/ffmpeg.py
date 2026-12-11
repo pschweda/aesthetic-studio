@@ -212,10 +212,15 @@ def _escape_drawtext_font_file(value: str) -> str:
     """Normalize Windows font paths before escaping them for drawtext.
 
     FFmpeg's filtergraph parser treats backslashes as escape characters. A
-    Windows drive path is more reliable in filtergraphs when represented with
-    forward slashes and an escaped drive-letter colon.
+    Windows drive path is normalized to forward slashes. Its drive-letter
+    colon must be escaped for both the outer filtergraph parser and drawtext's
+    colon-delimited option parser.
     """
-    return _escape_drawtext(value.replace("\\", "/"))
+    escaped = _escape_drawtext(value.replace("\\", "/"))
+    # The filter-complex script parser consumes one escaping layer before
+    # drawtext parses its own colon-delimited options. Preserve a second
+    # backslash so the drive-letter colon reaches drawtext as a literal.
+    return escaped.replace(r"\:", r"\\:")
 
 
 def _text_overlay_filter(
