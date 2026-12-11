@@ -25,11 +25,9 @@ exit /b 0
 
 :main
 set "BOOTSTRAP="
-if exist ".venv\Scripts\python.exe" (
-    set "PYTHON=%CD%\.venv\Scripts\python.exe"
-    "%PYTHON%" -c "import sys; raise SystemExit(sys.version_info < (3, 11))" >nul 2>&1
-    if errorlevel 1 set "PYTHON="
-)
+if exist ".venv\Scripts\python.exe" set "PYTHON=%CD%\.venv\Scripts\python.exe"
+if defined PYTHON "%PYTHON%" -c "import sys; raise SystemExit(sys.version_info < (3, 11))" >nul 2>&1
+if errorlevel 1 set "PYTHON="
 if not defined PYTHON (
     where py >nul 2>&1
     if not errorlevel 1 (
