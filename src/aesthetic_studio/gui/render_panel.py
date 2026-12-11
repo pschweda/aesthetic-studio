@@ -287,7 +287,9 @@ class RenderThread(QThread):
                 library = MediaLibrary.load(self.library_path)
                 seeds = self.variant_seeds or _random_variant_seeds(self.variant_count)
                 if len(seeds) != self.variant_count or len(set(seeds)) != len(seeds):
-                    raise ValueError("Bulk variant seeds must be unique and match the variant count.")
+                    raise ValueError(
+                        "Bulk variant seeds must be unique and match the variant count."
+                    )
                 generated = generate_visual_variants(
                     self.timeline,
                     library.assets.values(),
