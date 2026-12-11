@@ -307,8 +307,15 @@ class TextOverlay:
         """Return the configured size or a conservative fit within safe margins."""
         if not self.dynamic_font_size:
             return self.font_size
-        content_width = max(1.0, frame_width * (1 - self.margin_left - self.margin_right))
-        content_height = max(1.0, frame_height * (1 - self.margin_top - self.margin_bottom))
+        box_padding = self.box_padding if self.box_enabled else 0
+        content_width = max(
+            1.0,
+            frame_width * (1 - self.margin_left - self.margin_right) - 2 * box_padding,
+        )
+        content_height = max(
+            1.0,
+            frame_height * (1 - self.margin_top - self.margin_bottom) - 2 * box_padding,
+        )
         lines = self.text.splitlines() or [""]
         longest_line = max((len(line) for line in lines), default=1)
         width_fit = content_width / max(1.0, longest_line * 0.62)
