@@ -482,6 +482,15 @@ class Timeline:
         effect_ids = [layer.layer_id for layer in self.visual_effect_layers]
         if len(effect_ids) != len(set(effect_ids)):
             raise TimelineValidationError("Visual effect layer IDs must be unique.")
+        if not isinstance(self.text_effect_layers, list) or not all(
+            isinstance(layer, TextEffectLayer) for layer in self.text_effect_layers
+        ):
+            raise TimelineValidationError(
+                "text_effect_layers must be a list of TextEffectLayer instances."
+            )
+        text_effect_ids = [layer.layer_id for layer in self.text_effect_layers]
+        if len(text_effect_ids) != len(set(text_effect_ids)):
+            raise TimelineValidationError("Text effect layer IDs must be unique.")
         if self.lyrics is not None and not isinstance(self.lyrics, LyricDocument):
             raise TimelineValidationError("lyrics must be a LyricDocument instance or None.")
         identifiers = [item.item_id for item in self.items]
@@ -527,6 +536,7 @@ class Timeline:
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
             "visual_effect_layers": [asdict(layer) for layer in self.visual_effect_layers],
+            "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
             "lyrics": self.lyrics.to_dict() if self.lyrics is not None else None,
         }
 
