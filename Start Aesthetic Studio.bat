@@ -14,7 +14,7 @@ rem Aesthetic Studio currently targets Python 3.11 or newer. Use the project's
 rem dedicated environment so global Python installations cannot interfere.
 where py >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] The Windows Python Launcher ^(py^) was not found.
+    echo [ERROR] The Windows Python Launcher (py) was not found.
     echo Install Python 3.11 or newer from https://www.python.org/downloads/windows/
     pause
     exit /b 1
@@ -40,10 +40,10 @@ if not exist ".venv\Scripts\python.exe" (
 
 set "PYTHON=%CD%\.venv\Scripts\python.exe"
 
-echo [SETUP] Checking and updating application dependencies...
-"%PYTHON%" -m pip install --disable-pip-version-check -e ".[gui,audio-analysis]"
+echo [SETUP] Verifying the local application environment...
+"%PYTHON%" scripts\ensure_launcher_dependencies.py gui audio-analysis
 if errorlevel 1 (
-    echo [ERROR] Dependency installation failed.
+    echo [ERROR] Dependency setup failed.
     echo Check your internet connection and Python installation, then try again.
     pause
     exit /b 1
