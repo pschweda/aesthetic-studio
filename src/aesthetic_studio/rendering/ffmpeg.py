@@ -297,7 +297,8 @@ def _text_overlay_filter(
         elif overlay.animation_in == "slam":
             scale_factors.append(f"(min(1,0.25+0.75*(1-pow(1-{progress},3))*{strength}))")
         elif overlay.animation_in == "bounce":
-            scale_factors.append(f"(1+0.22*{strength}*sin({progress}*PI*3)*(1-{progress}))")        elif overlay.animation_in == "focus":
+            scale_factors.append(f"(1+0.22*{strength}*sin({progress}*PI*3)*(1-{progress}))")
+        elif overlay.animation_in == "focus":
             scale_factors.append(f"(1+0.35*{strength}*(1-{progress}))")
         else:
             scale_factors.append(f"(0.65+0.35*{progress})")
@@ -895,7 +896,8 @@ def build_ffmpeg_command(
                     enable_expression=enable,
                     output_label=text_label,
                 )
-            )            next_label = f"vtype{index}_{character_index}"
+            )
+            next_label = f"vtype{index}_{character_index}"
             filters.append(
                 f"[{video_label}][{text_label}]"
                 f"overlay=eof_action=pass:shortest=1[{next_label}]"
@@ -1214,7 +1216,8 @@ def render_timeline(
     except Exception:
         if temporary_path is not None:
             try:
-                temporary_path.unlink(missing_ok=True)            except OSError:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
                 pass
         raise
     finally:
