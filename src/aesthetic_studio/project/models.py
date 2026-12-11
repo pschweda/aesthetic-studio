@@ -165,11 +165,6 @@ class TextOverlay:
     y: float = 0.5
     font_family: str | None = None
     font_size: int = 200
-    dynamic_font_size: bool = False
-    margin_left: float = 0.05
-    margin_right: float = 0.05
-    margin_top: float = 0.05
-    margin_bottom: float = 0.05
     color: str = "#FFFFFF"
     opacity: float = 1.0
     alignment: str = "center"
@@ -194,6 +189,12 @@ class TextOverlay:
     animation_out_seconds: float = 0.5
     animation_distance: int = 120
     animation_strength: float = 1.0
+    # New presentation fields are appended to preserve positional constructor compatibility.
+    dynamic_font_size: bool = False
+    margin_left: float = 0.05
+    margin_right: float = 0.05
+    margin_top: float = 0.05
+    margin_bottom: float = 0.05
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
