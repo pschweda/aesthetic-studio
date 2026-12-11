@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -141,7 +143,8 @@ def test_renderer_supports_luma_inversion_and_topmost_video_effects(
 
     graph = build_ffmpeg_command(timeline, tmp_path / "top-effects.mp4").filter_complex
 
-    assert "negate=components=1" in graph
+    assert "lutyuv=y='maxval-val'" in graph
+    assert "negate=components=1" not in graph
     assert "drawbox=x=iw*0.08" in graph
     assert "rgbashift=rh=5:bh=-5" in graph
     assert graph.index("maskedmerge") < graph.index("drawbox=x=iw*0.08")
@@ -172,6 +175,35 @@ def test_multiple_text_inversion_layers_get_independent_mask_inputs(
     assert "lut=y='val*0.25'" in graph
     assert "lut=y='val*0.75'" in graph
 
+
+def test_ffmpeg_supports_luma_only_inversion_filter() -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is not installed")
+
+    result = subprocess.run(
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=64x64:duration=0.1",
+            "-vf",
+            "format=yuv420p,lutyuv=y='maxval-val'",
+            "-frames:v",
+            "1",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 def test_legacy_project_without_effect_layers_remains_compatible(tmp_path: Path) -> None:
     payload = _timeline(tmp_path).to_dict()
