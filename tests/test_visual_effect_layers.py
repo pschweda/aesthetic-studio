@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from aesthetic_studio.project.models import (
+    TextEffectLayer,
     TextOverlay,
     Timeline,
     TimelineItem,
@@ -47,6 +48,104 @@ def test_effect_layers_round_trip_with_order_scope_and_seed(tmp_path: Path) -> N
         ("grain", "footage", 0.4, True, 17),
         ("vignette", "composition", 0.7, False, 29),
     ]
+
+
+def test_text_effect_layers_round_trip_and_preserve_order(tmp_path: Path) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_effect_layers=[
+            TextEffectLayer("soft-blur", 0.2),
+            TextEffectLayer("drop-shadow", 0.65),
+            TextEffectLayer("invert-colors", 0.4),
+            TextEffectLayer("invert-brightness", 1.0, enabled=False),
+            TextEffectLayer("wobble", 0.3),
+        ],
+    )
+
+    restored = Timeline.from_dict(timeline.to_dict())
+
+    assert [
+        (layer.effect, layer.intensity, layer.enabled)
+        for layer in restored.text_effect_layers
+    ] == [
+        ("soft-blur", 0.2, True),
+        ("drop-shadow", 0.65, True),
+        ("invert-colors", 0.4, True),
+        ("invert-brightness", 1.0, False),
+        ("wobble", 0.3, True),
+    ]
+
+
+def test_legacy_project_without_text_effect_layers_remains_compatible(tmp_path: Path) -> None:
+    payload = _timeline(tmp_path).to_dict()
+    payload.pop("text_effect_layers")
+
+    restored = Timeline.from_dict(payload)
+
+    assert restored.text_effect_layers == []
+
+
+def test_text_effect_layer_rejects_unknown_effect_and_invalid_intensity() -> None:
+    with pytest.raises(TimelineValidationError, match="Unsupported text effect"):
+        TextEffectLayer("posterize")
+    with pytest.raises(TimelineValidationError, match="text effect intensity"):
+        TextEffectLayer("wobble", 1.1)
+
+
+def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[
+            TextOverlay(text="LYRICS", start_seconds=0, duration_seconds=2)
+        ],
+        text_effect_layers=[
+            TextEffectLayer("soft-blur", 0.3),
+            TextEffectLayer("drop-shadow", 0.6),
+            TextEffectLayer("invert-colors", 0.4),
+            TextEffectLayer("wobble", 0.5),
+        ],
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "text-effects.mp4").filter_complex
+
+    assert "borderw=2" in graph
+    assert "shadowx=3" in graph
+    assert "sin(t*2.7)" in graph
+    assert "maskedmerge=shortest=1" in graph
+    assert "lut=y='val*0.4'" in graph
+    assert "negate=components=1" not in graph
+
+
+def test_renderer_supports_luma_inversion_and_topmost_video_effects(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[
+            TextOverlay(text="LYRICS", start_seconds=0, duration_seconds=2)
+        ],
+        text_effect_layers=[TextEffectLayer("invert-brightness", 0.75)],
+        visual_effect_layers=[
+            VisualEffectLayer("lens-flare", "composition", 0.45),
+            VisualEffectLayer("glitch", "composition", 0.3, seed=7),
+        ],
+    )
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg"
+    )
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "top-effects.mp4").filter_complex
+
+    assert "negate=components=1" in graph
+    assert "drawbox=x=iw*0.08" in graph
+    assert "rgbashift=rh=5:bh=-5" in graph
+    assert graph.index("maskedmerge=shortest=1") < graph.index("drawbox=x=iw*0.08")
+    assert graph.index("drawbox=x=iw*0.08") < graph.index("rgbashift=rh=5")
 
 
 def test_legacy_project_without_effect_layers_remains_compatible(tmp_path: Path) -> None:
