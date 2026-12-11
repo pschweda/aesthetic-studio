@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QMessageBox,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -51,6 +52,30 @@ from aesthetic_studio.rendering import (
     FFmpegRenderResult,
     render_timeline,
 )
+
+
+def _mp4_output_path(directory: str | Path, filename: str) -> Path:
+    """Build an MP4 destination from a folder and an extension-free filename."""
+    name = Path(filename.strip()).name
+    if name.casefold().endswith(".mp4"):
+        name = name[:-4]
+    if not name or name in {".", ".."}:
+        raise ValueError("Enter a valid output filename.")
+    return Path(directory).expanduser() / f"{name}.mp4"
+
+
+def _next_available_output_path(path: str | Path) -> Path:
+    """Return path if free, otherwise append the first available numbered suffix."""
+    destination = Path(path)
+    if not destination.exists():
+        return destination
+    for number in range(1, 100000):
+        candidate = destination.with_name(
+            f"{destination.stem} ({number}){destination.suffix}"
+        )
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"Could not find an available filename for {destination.name}.")
 
 
 def _build_audio_emphasis_plan(
@@ -201,6 +226,7 @@ class RenderThread(QThread):
         output_path: str,
         *,
         overwrite: bool,
+        auto_rename: bool = False,
         timeout_seconds: float | None,
         audio_reactive: bool = False,
         color_reactive: bool = False,
@@ -218,6 +244,7 @@ class RenderThread(QThread):
         self.timeline = timeline
         self.output_path = output_path
         self.overwrite = overwrite
+        self.auto_rename = auto_rename
         self.timeout_seconds = timeout_seconds
         self.audio_reactive = audio_reactive
         self.color_reactive = color_reactive
@@ -278,6 +305,8 @@ class RenderThread(QThread):
                         f"{base_output.stem}-seed-{seed}{base_output.suffix or '.mp4'}"
                     )
                 )
+                if self.auto_rename:
+                    output = _next_available_output_path(output)
                 motion_curves = None
                 effect_curves = None
                 if self.audio_reactive:
@@ -350,7 +379,8 @@ class RenderSettingsPanel(QWidget):
         self.library_path = Path(library_path)
         self.timeline: Timeline | None = None
         self.project_path: Path | None = None
-        self._output_customized = False
+        self._output_name_customized = False
+        self._output_directory_customized = False
         self._thread: RenderThread | None = None
         self._thread_mode: str | None = None
         self._project_revision = 0
@@ -368,17 +398,19 @@ class RenderSettingsPanel(QWidget):
         scroll.setWidget(content)
         form = QFormLayout()
 
-        output_row = QHBoxLayout()
-        self.output_path = QLineEdit(".local/renders/untitled-project.mp4", self)
-        self.output_path.textEdited.connect(self._mark_output_customized)
-        output_row.addWidget(self.output_path, 1)
-        browse = QPushButton("Browse…", self)
-        browse.clicked.connect(self._choose_output)
-        output_row.addWidget(browse)
-        form.addRow("MP4 output", output_row)
+        location_row = QHBoxLayout()
+        self.output_directory = QLineEdit(".local/renders", self)
+        self.output_directory.textEdited.connect(self._mark_output_directory_customized)
+        location_row.addWidget(self.output_directory, 1)
+        browse_location = QPushButton("Browse…", self)
+        browse_location.clicked.connect(self._choose_output_directory)
+        location_row.addWidget(browse_location)
+        form.addRow("Save location", location_row)
 
-        self.overwrite = QCheckBox("Replace an existing output file", self)
-        form.addRow("Overwrite", self.overwrite)
+        self.output_name = QLineEdit("untitled-project", self)
+        self.output_name.setPlaceholderText("Video name (without .mp4)")
+        self.output_name.textEdited.connect(self._mark_output_name_customized)
+        form.addRow("File name", self.output_name)
 
         self.audio_reactive = QCheckBox(
             "Use soundtrack energy to drive image zoom and pan", self
@@ -651,13 +683,13 @@ class RenderSettingsPanel(QWidget):
             f"{timeline.duration_seconds:.2f} seconds, "
             f"{timeline.width} × {timeline.height} at {timeline.frame_rate:g} fps"
         )
-        if not self._output_customized:
+        if not self._output_name_customized:
             if self.project_path is not None:
                 stem = self.project_path.stem
             else:
                 stem = re.sub(r"[^A-Za-z0-9._-]+", "-", timeline.name).strip("-")
                 stem = stem or "untitled-project"
-            self.output_path.setText(f".local/renders/{stem}.mp4")
+            self.output_name.setText(stem)
 
     def _add_visual_effect_layer(self) -> None:
         """Append a persistent effect layer to the active timeline."""
@@ -751,19 +783,44 @@ class RenderSettingsPanel(QWidget):
                 setattr(self.timeline, name, value)
             self.project_settings_changed.emit(self.timeline)
 
-    def _mark_output_customized(self, _text: str) -> None:
-        self._output_customized = True
+    def _mark_output_name_customized(self, _text: str) -> None:
+        self._output_name_customized = True
 
-    def _choose_output(self) -> None:
-        selected, _ = QFileDialog.getSaveFileName(
+    def _mark_output_directory_customized(self, _text: str) -> None:
+        self._output_directory_customized = True
+
+    def _choose_output_directory(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
             self,
-            "Choose MP4 output",
-            self.output_path.text(),
-            "MP4 video (*.mp4)",
+            "Choose render location",
+            self.output_directory.text() or ".",
         )
         if selected:
-            self.output_path.setText(selected)
-            self._output_customized = True
+            self.output_directory.setText(selected)
+            self._output_directory_customized = True
+
+    def _choose_output_conflict_mode(self, existing: list[Path]) -> str | None:
+        """Ask whether to replace existing exports or preserve them with a suffix."""
+        message = QMessageBox(self)
+        message.setWindowTitle("File already exists")
+        message.setIcon(QMessageBox.Icon.Warning)
+        detail = existing[0].name if len(existing) == 1 else f"{len(existing)} output files already exist"
+        message.setText(f"The render destination already contains {detail}.")
+        message.setInformativeText(
+            "Replace the existing file(s), or keep them and save this render "
+            "using the next available number, such as (1) or (2)?"
+        )
+        replace_button = message.addButton("Replace", QMessageBox.ButtonRole.DestructiveRole)
+        keep_button = message.addButton("Keep both (add number)", QMessageBox.ButtonRole.AcceptRole)
+        message.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        message.setDefaultButton(keep_button)
+        message.exec()
+        clicked = message.clickedButton()
+        if clicked is replace_button:
+            return "replace"
+        if clicked is keep_button:
+            return "number"
+        return None
 
     def start_render(self) -> None:
         """Start a background render for the currently selected project."""
@@ -773,10 +830,39 @@ class RenderSettingsPanel(QWidget):
             self.status_label.setText("There is no active project to render.")
             return
 
-        output = self.output_path.text().strip()
-        if not output:
-            self.status_label.setText("Choose an output path before rendering.")
+        if not self.output_directory.text().strip():
+            self.status_label.setText("Choose a save location before rendering.")
             return
+        try:
+            output_path = _mp4_output_path(
+                self.output_directory.text(), self.output_name.text()
+            )
+        except ValueError as exc:
+            self.status_label.setText(str(exc))
+            return
+
+        variant_count = self.variant_count.value()
+        seed_start = self.variant_seed_start.value()
+        planned_outputs = (
+            [output_path]
+            if variant_count == 1
+            else [
+                output_path.with_name(
+                    f"{output_path.stem}-seed-{seed}{output_path.suffix}"
+                )
+                for seed in range(seed_start, seed_start + variant_count)
+            ]
+        )
+        existing_outputs = [path for path in planned_outputs if path.exists()]
+        conflict_mode = "number"
+        if existing_outputs:
+            conflict_mode = self._choose_output_conflict_mode(existing_outputs)
+            if conflict_mode is None:
+                self.status_label.setText("Render cancelled. Existing files were not changed.")
+                return
+
+        overwrite = conflict_mode == "replace"
+        auto_rename = not overwrite
         timeout = self.timeout.value() or None
 
         self._clear_preview()
@@ -794,8 +880,9 @@ class RenderSettingsPanel(QWidget):
         )
         self._thread = RenderThread(
             self.timeline,
-            output,
-            overwrite=self.overwrite.isChecked(),
+            str(output_path),
+            overwrite=overwrite,
+            auto_rename=auto_rename,
             timeout_seconds=timeout,
             audio_reactive=audio_reactive,
             color_reactive=color_reactive,
