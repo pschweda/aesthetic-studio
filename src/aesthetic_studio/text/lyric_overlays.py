@@ -53,7 +53,9 @@ def create_lyric_word_overlays(
         (
             overlay.font_family
             for overlay in timeline.text_overlays
-            if not overlay.overlay_id.startswith((GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX))
+            if not overlay.overlay_id.startswith(
+                (GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX)
+            )
             and overlay.font_family
         ),
         "Arial",
@@ -151,6 +153,8 @@ def create_lyric_word_overlays(
     retained = [
         overlay
         for overlay in timeline.text_overlays
-        if not overlay.overlay_id.startswith((GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX))
+        if not overlay.overlay_id.startswith(
+            (GENERATED_LYRIC_OVERLAY_PREFIX, GENERATED_LYRIC_LINE_PREFIX)
+        )
     ]
     return replace(timeline, text_overlays=[*retained, *generated])
