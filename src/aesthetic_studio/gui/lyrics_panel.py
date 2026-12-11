@@ -414,12 +414,19 @@ class LyricsEditorPanel(QWidget):
         self._selected_word = self._word_rows[current_row]
         line_index, word_index = self._selected_word
         word = self.timeline.lyrics.lines[line_index].words[word_index]
-        line_overlay_id = f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}"
+        line_overlay_prefix = f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}-"
         word_overlay_id = f"{GENERATED_LYRIC_OVERLAY_PREFIX}{word.word_id}"
         available_overlay_ids = {
             overlay.overlay_id for overlay in self.timeline.text_overlays
         }
-        if line_overlay_id in available_overlay_ids:
+        line_overlay_id = next(
+            (
+                overlay_id for overlay_id in available_overlay_ids
+                if overlay_id.startswith(line_overlay_prefix)
+            ),
+            None,
+        )
+        if line_overlay_id is not None:
             self.overlay_focus_requested.emit(line_overlay_id)
         elif word_overlay_id in available_overlay_ids:
             self.overlay_focus_requested.emit(word_overlay_id)
