@@ -12,7 +12,10 @@ from pathlib import Path
 from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
 from aesthetic_studio.generation.visual_effect_sync import VisualEffectCurve
 from aesthetic_studio.project.models import AudioTrack, Timeline, TimelineItem, TimelineItemKind
-from aesthetic_studio.rendering.fonts import resolve_font_file
+from aesthetic_studio.rendering.fonts import (
+    prepare_fontconfig_environment,
+    resolve_font_file,
+)
 
 
 class FFmpegRenderError(ValueError):
@@ -1027,6 +1030,8 @@ def render_timeline(
     )
     temporary_path: Path | None = None
     filter_script_path: Path | None = None
+    fontconfig_directory: Path | None = None
+    process_environment: dict[str, str] | None = None
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
@@ -1046,6 +1051,9 @@ def render_timeline(
             prefix="as_ff_", suffix=".filter"
         )
         filter_script_path = Path(filter_name)
+        if os.name == "nt":
+            fontconfig_directory = Path(tempfile.mkdtemp(prefix="as_fontconfig_"))
+            process_environment = prepare_fontconfig_environment(fontconfig_directory)
         with os.fdopen(
             filter_descriptor, "w", encoding="utf-8"
         ) as filter_file:
@@ -1069,6 +1077,7 @@ def render_timeline(
                         capture_output=True,
                         text=True,
                         timeout=timeout_seconds,
+                        env=process_environment,
                     )
                 except subprocess.TimeoutExpired as exc:
                     detail = (
@@ -1094,6 +1103,7 @@ def render_timeline(
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
+                    env=process_environment,
                 )
             except OSError as exc:
                 raise FFmpegRenderError(
@@ -1231,3 +1241,5 @@ def render_timeline(
                 filter_script_path.unlink(missing_ok=True)
             except OSError:
                 pass
+        if fontconfig_directory is not None:
+            shutil.rmtree(fontconfig_directory, ignore_errors=True)
