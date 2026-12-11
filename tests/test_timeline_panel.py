@@ -12,6 +12,7 @@ from aesthetic_studio.project.models import (
     Timeline,
     TimelineItem,
     TimelineItemKind,
+    VisualEffectLayer,
 )
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -82,6 +83,40 @@ def test_timeline_workspace_uses_resizable_canvas_and_clip_inspector(
     assert panel.apply_button.isEnabled()
     assert panel.selected_label.text() != "Select a clip to inspect it."
 
+    panel.close()
+
+
+def test_video_effect_editor_keeps_footage_effects_and_saves_composition_stack(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    from aesthetic_studio.gui.effects_dialog import EffectStackDialog
+    from aesthetic_studio.gui.timeline_panel import TimelineEditorPanel
+
+    timeline = _timeline(tmp_path)
+    timeline.visual_effect_layers = [
+        VisualEffectLayer("grain", "footage", 0.3, seed=4),
+        VisualEffectLayer("vignette", "composition", 0.4),
+    ]
+    panel = TimelineEditorPanel()
+    panel.set_timeline(timeline)
+
+    def accept_effects(dialog):
+        dialog.layers = [
+            VisualEffectLayer("lens-flare", "composition", 0.55),
+            VisualEffectLayer("glitch", "composition", 0.2, seed=9),
+        ]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(EffectStackDialog, "exec", accept_effects)
+    panel.edit_video_effects()
+
+    assert [(layer.effect, layer.scope) for layer in panel.timeline.visual_effect_layers] == [
+        ("grain", "footage"),
+        ("lens-flare", "composition"),
+        ("glitch", "composition"),
+    ]
     panel.close()
 
 

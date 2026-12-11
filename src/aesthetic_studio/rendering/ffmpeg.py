@@ -7,7 +7,7 @@ import shutil
 import sys
 from bisect import bisect_right
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from aesthetic_studio.generation.image_motion_sync import ImageMotionCurve
@@ -348,6 +348,20 @@ def _text_overlay_filter(
         if text_file_path is not None
         else f"text={_escape_drawtext(overlay.text if text is None else text)}"
     )
+    active_text_effects = [
+        effect for effect in timeline.text_effect_layers
+        if effect.enabled and effect.intensity > 0
+    ]
+    wobble_strength = sum(
+        effect.intensity for effect in active_text_effects if effect.effect == "wobble"
+    )
+    if wobble_strength:
+        wobble_x = _number(min(36, 24 * wobble_strength))
+        wobble_y = _number(min(14, 9 * wobble_strength))
+        x_animation = f"({x_animation}+sin(t*2.7)*{wobble_x})"
+        y_animation = f"({y_animation}+cos(t*2.1)*{wobble_y})"
+        x_option = f"'{x_animation}'"
+        y_option = f"'{y_animation}'"
     options = [
         text_option,
         "expansion=none",
@@ -394,19 +408,38 @@ def _text_overlay_filter(
     else:
         fallback_family = overlay.font_family or "Sans"
         options.append(f"font={_escape_drawtext(fallback_family)}")
-    if overlay.outline_width:
+    blur_strength = sum(
+        effect.intensity for effect in active_text_effects if effect.effect == "soft-blur"
+    )
+    border_width = max(
+        overlay.outline_width,
+        min(12, round(7 * blur_strength)) if blur_strength else 0,
+    )
+    if border_width:
         options.extend(
             [
-                f"borderw={overlay.outline_width}",
-                f"bordercolor={overlay.outline_color}",
+                f"borderw={border_width}",
+                (
+                    f"bordercolor={overlay.color}@{_number(min(0.45, 0.18 * blur_strength))}"
+                    if blur_strength else f"bordercolor={overlay.outline_color}"
+                ),
             ]
         )
-    if overlay.shadow_x or overlay.shadow_y:
+    shadow_effect = sum(
+        effect.intensity for effect in active_text_effects if effect.effect == "drop-shadow"
+    )
+    shadow_x = max(overlay.shadow_x, round(5 * shadow_effect))
+    shadow_y = max(overlay.shadow_y, round(5 * shadow_effect))
+    if shadow_x or shadow_y:
+        shadow_opacity = max(
+            0.65 if overlay.shadow_x or overlay.shadow_y else 0.0,
+            0.7 * shadow_effect,
+        )
         options.extend(
             [
-                f"shadowx={overlay.shadow_x}",
-                f"shadowy={overlay.shadow_y}",
-                f"shadowcolor={overlay.shadow_color}",
+                f"shadowx={shadow_x}",
+                f"shadowy={shadow_y}",
+                f"shadowcolor={overlay.shadow_color}@{_number(shadow_opacity)}",
             ]
         )
     if overlay.box_enabled:
@@ -639,6 +672,24 @@ def _visual_effect_filter(layer) -> str:
     if layer.effect == "chromatic-aberration":
         offset = max(1, round(8 * strength))
         return f"rgbashift=rh={offset}:bh=-{offset}"
+    if layer.effect == "glitch":
+        offset = max(1, round(18 * strength))
+        noise = _number(28 * strength)
+        return (
+            f"rgbashift=rh={offset}:bh=-{offset},"
+            f"noise=alls={noise}:allf=t+u:all_seed={layer.seed}"
+        )
+    if layer.effect == "lens-flare":
+        opacity = _number(0.55 * strength)
+        beam_opacity = _number(0.22 * strength)
+        return (
+            f"drawbox=x=iw*0.08:y=ih/2-1:w=iw*0.84:h=2:"
+            f"color=white@{beam_opacity}:t=fill,"
+            f"drawbox=x=iw/2-1:y=ih*0.2:w=2:h=ih*0.6:"
+            f"color=white@{beam_opacity}:t=fill,"
+            f"drawbox=x=iw/2-8:y=ih/2-8:w=16:h=16:"
+            f"color=white@{opacity}:t=fill"
+        )
     raise FFmpegRenderError(f"Unsupported visual effect layer: {layer.effect!r}.")
 
 
@@ -897,16 +948,72 @@ def build_ffmpeg_command(
         if not overlay.text:
             continue
         if overlay.animation_in != "typewriter":
-            filters.append(
-                _text_overlay_filter(
-                    overlay,
-                    index,
-                    timeline,
-                    video_label,
-                    text_file_path=(text_file_paths or {}).get((index, None)),
+            text_path = (text_file_paths or {}).get((index, None))
+            invert_effects = [
+                effect for effect in timeline.text_effect_layers
+                if effect.enabled and effect.intensity > 0
+                and effect.effect in {"invert-colors", "invert-brightness"}
+            ]
+            if invert_effects:
+                mask_base = f"tmaskbase{index}"
+                mask_text = f"tmasktext{index}"
+                filters.append(
+                    f"color=c=black:s={timeline.width}x{timeline.height}:"
+                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                    f"format=yuv420p[{mask_base}]"
                 )
-            )
-            video_label = f"vtext{index}"
+                mask_overlay = replace(
+                    overlay, color="#FFFFFF", opacity=1.0, outline_width=0,
+                    shadow_x=0, shadow_y=0, box_enabled=False,
+                    background_enabled=False,
+                )
+                filters.append(
+                    _text_overlay_filter(
+                        mask_overlay, index, timeline, mask_base,
+                        text_file_path=text_path, output_label=mask_text,
+                    )
+                )
+                mask_inputs = [mask_text]
+                if len(invert_effects) > 1:
+                    mask_inputs = [
+                        f"tmask{index}_{effect_index}"
+                        for effect_index in range(len(invert_effects))
+                    ]
+                    split_outputs = "".join(f"[{label}]" for label in mask_inputs)
+                    filters.append(
+                        f"[{mask_text}]split={len(mask_inputs)}{split_outputs}"
+                    )
+                for effect_index, effect in enumerate(invert_effects):
+                    base_label = f"tinvertbase{index}_{effect_index}"
+                    inverted_label = f"tinverted{index}_{effect_index}"
+                    mask_label = f"tinvertmask{index}_{effect_index}"
+                    output_label = f"vtextinvert{index}_{effect_index}"
+                    filters.append(
+                        f"[{video_label}]split=2[{base_label}][{inverted_label}]"
+                    )
+                    negate_options = (
+                        "negate=components=1"
+                        if effect.effect == "invert-brightness" else "negate"
+                    )
+                    filters.append(
+                        f"[{inverted_label}]{negate_options}[{inverted_label}n]"
+                    )
+                    filters.append(
+                        f"[{mask_inputs[effect_index]}]format=yuv420p,"
+                        f"lut=y='val*{_number(effect.intensity)}'[{mask_label}]"
+                    )
+                    filters.append(
+                        f"[{base_label}][{inverted_label}n][{mask_label}]"
+                        f"maskedmerge=shortest=1[{output_label}]"
+                    )
+                    video_label = output_label
+            else:
+                filters.append(
+                    _text_overlay_filter(
+                        overlay, index, timeline, video_label, text_file_path=text_path,
+                    )
+                )
+                video_label = f"vtext{index}"
             continue
 
         character_count = len(overlay.text)
@@ -922,13 +1029,7 @@ def build_ffmpeg_command(
                 if character_index < character_count - 1
                 else overlay.end_seconds
             )
-            base_label = f"twbase{index}_{character_index}"
             text_label = f"twtext{index}_{character_index}"
-            filters.append(
-                f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
-                f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
-                f"format=rgba[{base_label}]"
-            )
             enable = (
                 f"gte(t,{_number(step_start)})*"
                 f"lt(t,{_number(step_end)})"
@@ -938,24 +1039,92 @@ def build_ffmpeg_command(
                     f"lte(t,{_number(overlay.end_seconds)})"
                 )
             )
-            filters.append(
-                _text_overlay_filter(
-                    overlay,
-                    index,
-                    timeline,
-                    base_label,
-                    text=overlay.text[: character_index + 1],
-                    text_file_path=(text_file_paths or {}).get((index, character_index)),
-                    enable_expression=enable,
-                    output_label=text_label,
+            text_path = (text_file_paths or {}).get((index, character_index))
+            invert_effects = [
+                effect for effect in timeline.text_effect_layers
+                if effect.enabled and effect.intensity > 0
+                and effect.effect in {"invert-colors", "invert-brightness"}
+            ]
+            if invert_effects:
+                mask_base = f"twmaskbase{index}_{character_index}"
+                filters.append(
+                    f"color=c=black:s={timeline.width}x{timeline.height}:"
+                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                    f"format=yuv420p[{mask_base}]"
                 )
-            )
-            next_label = f"vtype{index}_{character_index}"
-            filters.append(
-                f"[{video_label}][{text_label}]"
-                f"overlay=eof_action=pass:shortest=1[{next_label}]"
-            )
-            video_label = next_label
+                mask_overlay = replace(
+                    overlay, color="#FFFFFF", opacity=1.0, outline_width=0,
+                    shadow_x=0, shadow_y=0, box_enabled=False,
+                    background_enabled=False,
+                )
+                filters.append(
+                    _text_overlay_filter(
+                        mask_overlay, index, timeline, mask_base,
+                        text=overlay.text[: character_index + 1],
+                        text_file_path=text_path,
+                        enable_expression=enable,
+                        output_label=text_label,
+                    )
+                )
+                mask_inputs = [text_label]
+                if len(invert_effects) > 1:
+                    mask_inputs = [
+                        f"twmask{index}_{character_index}_{effect_index}"
+                        for effect_index in range(len(invert_effects))
+                    ]
+                    split_outputs = "".join(f"[{label}]" for label in mask_inputs)
+                    filters.append(
+                        f"[{text_label}]split={len(mask_inputs)}{split_outputs}"
+                    )
+                for effect_index, effect in enumerate(invert_effects):
+                    base_label = f"twbase{index}_{character_index}_{effect_index}"
+                    inverted_label = f"twinverted{index}_{character_index}_{effect_index}"
+                    mask_label = f"twmasklut{index}_{character_index}_{effect_index}"
+                    output_label = f"vtype{index}_{character_index}_{effect_index}"
+                    filters.append(
+                        f"[{video_label}]split=2[{base_label}][{inverted_label}]"
+                    )
+                    negate_options = (
+                        "negate=components=1"
+                        if effect.effect == "invert-brightness" else "negate"
+                    )
+                    filters.append(
+                        f"[{inverted_label}]{negate_options}[{inverted_label}n]"
+                    )
+                    filters.append(
+                        f"[{mask_inputs[effect_index]}]format=yuv420p,"
+                        f"lut=y='val*{_number(effect.intensity)}'[{mask_label}]"
+                    )
+                    filters.append(
+                        f"[{base_label}][{inverted_label}n][{mask_label}]"
+                        f"maskedmerge=shortest=1[{output_label}]"
+                    )
+                    video_label = output_label
+            else:
+                base_label = f"twbase{index}_{character_index}"
+                filters.append(
+                    f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
+                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                    f"format=rgba[{base_label}]"
+                )
+                filters.append(
+                    _text_overlay_filter(
+                        overlay,
+                        index,
+                        timeline,
+                        base_label,
+                        text=overlay.text[: character_index + 1],
+                        text_file_path=text_path,
+                        enable_expression=enable,
+                        output_label=text_label,
+                    )
+                )
+                next_label = f"vtype{index}_{character_index}"
+                filters.append(
+                    f"[{video_label}][{text_label}]"
+                    f"overlay=eof_action=pass:shortest=1[{next_label}]"
+                )
+                video_label = next_label
 
     filters, video_label = _apply_visual_effect_scope(
         filters, timeline, video_label, "composition"

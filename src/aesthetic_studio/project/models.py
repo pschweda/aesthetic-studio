@@ -329,6 +329,26 @@ class TextOverlay:
 
 
 @dataclass(slots=True)
+class TextEffectLayer:
+    """One ordered effect applied to the glyph shapes of every text overlay."""
+
+    effect: str
+    intensity: float = 0.35
+    enabled: bool = True
+    layer_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+    def __post_init__(self) -> None:
+        _validate_non_empty_string(self.layer_id, "layer_id")
+        if self.effect not in {
+            "soft-blur", "drop-shadow", "invert-colors", "invert-brightness", "wobble"
+        }:
+            raise TimelineValidationError("Unsupported text effect layer type.")
+        _validate_number(self.intensity, "text effect intensity", minimum=0.0, maximum=1.0)
+        if not isinstance(self.enabled, bool):
+            raise TimelineValidationError("text effect enabled must be a boolean.")
+
+
+@dataclass(slots=True)
 class VisualEffectLayer:
     """One ordered, reusable visual treatment targeting footage or the full composition."""
 
@@ -341,7 +361,10 @@ class VisualEffectLayer:
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.layer_id, "layer_id")
-        if self.effect not in {"grain", "vignette", "scanlines", "chromatic-aberration"}:
+        if self.effect not in {
+            "grain", "vignette", "scanlines", "chromatic-aberration",
+            "lens-flare", "glitch",
+        }:
             raise TimelineValidationError("Unsupported visual effect layer type.")
         if self.scope not in {"footage", "composition"}:
             raise TimelineValidationError("Visual effect scope must be footage or composition.")
@@ -387,6 +410,7 @@ class Timeline:
     audio_reactive_brightness: float = 0.08
     audio_reactive_saturation: float = 0.20
     visual_effect_layers: list[VisualEffectLayer] = field(default_factory=list)
+    text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -458,6 +482,15 @@ class Timeline:
         effect_ids = [layer.layer_id for layer in self.visual_effect_layers]
         if len(effect_ids) != len(set(effect_ids)):
             raise TimelineValidationError("Visual effect layer IDs must be unique.")
+        if not isinstance(self.text_effect_layers, list) or not all(
+            isinstance(layer, TextEffectLayer) for layer in self.text_effect_layers
+        ):
+            raise TimelineValidationError(
+                "text_effect_layers must be a list of TextEffectLayer instances."
+            )
+        text_effect_ids = [layer.layer_id for layer in self.text_effect_layers]
+        if len(text_effect_ids) != len(set(text_effect_ids)):
+            raise TimelineValidationError("Text effect layer IDs must be unique.")
         if self.lyrics is not None and not isinstance(self.lyrics, LyricDocument):
             raise TimelineValidationError("lyrics must be a LyricDocument instance or None.")
         identifiers = [item.item_id for item in self.items]
@@ -503,6 +536,7 @@ class Timeline:
             "audio_tracks": [asdict(track) for track in self.audio_tracks],
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
             "visual_effect_layers": [asdict(layer) for layer in self.visual_effect_layers],
+            "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
             "lyrics": self.lyrics.to_dict() if self.lyrics is not None else None,
         }
 
@@ -573,6 +607,10 @@ class Timeline:
                 VisualEffectLayer(**dict(layer))
                 for layer in data.get("visual_effect_layers", [])
             ]
+            text_effect_layers = [
+                TextEffectLayer(**dict(layer))
+                for layer in data.get("text_effect_layers", [])
+            ]
             return cls(
                 project_id=data["project_id"],
                 name=data.get("name", "Untitled project"),
@@ -598,6 +636,7 @@ class Timeline:
                 audio_tracks=audio_tracks,
                 text_overlays=text_overlays,
                 visual_effect_layers=visual_effect_layers,
+                text_effect_layers=text_effect_layers,
                 lyrics=(
                     LyricDocument.from_dict(data["lyrics"])
                     if data.get("lyrics") is not None
