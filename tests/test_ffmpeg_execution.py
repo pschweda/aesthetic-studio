@@ -396,7 +396,7 @@ def test_windows_render_supplies_temporary_fontconfig_environment(
 
     render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe")
 
-    assert "<dir>" in captured["config"]
-    assert "&amp;" in captured["config"]
+    assert "<dir>" not in captured["config"]
+    assert "Windows&System/Fonts" not in captured["config"]
     assert "<cachedir>" in captured["config"]
     assert not captured["config_path"].exists()
