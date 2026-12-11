@@ -380,6 +380,7 @@ class RenderSettingsPanel(QWidget):
         self.timeline: Timeline | None = None
         self.project_path: Path | None = None
         self._output_name_customized = False
+        self._output_directory_customized = False
         self._thread: RenderThread | None = None
         self._thread_mode: str | None = None
         self._project_revision = 0
@@ -786,6 +787,7 @@ class RenderSettingsPanel(QWidget):
         self._output_name_customized = True
 
     def _mark_output_directory_customized(self, _text: str) -> None:
+        self._output_directory_customized = True
 
     def _choose_output_directory(self) -> None:
         selected = QFileDialog.getExistingDirectory(
