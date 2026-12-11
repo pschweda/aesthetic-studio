@@ -86,6 +86,29 @@ QLabel#projectSummary {
     color: #9998a7;
     font-size: 8pt;
 }
+QLabel#workspaceContext {
+    background: #282536;
+    color: #c9bdf2;
+    border: 1px solid #3a354e;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 7pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+QPushButton#navigationToggle {
+    background: #22232e;
+    color: #bdb9ca;
+    border: 1px solid #373744;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 8pt;
+}
+QPushButton#navigationToggle:hover {
+    background: #302b43;
+    color: #eee9ff;
+    border-color: #62568b;
+}
 QPushButton#primaryAction {
     background: #8c78d8;
     color: #111218;

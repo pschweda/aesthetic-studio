@@ -27,12 +27,24 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
     assert window.tabs.tabBar().isHidden()
     assert window.navigation_list.currentRow() == 0
     assert window.tabs.currentWidget() is window.media_browser
+    assert window.active_workspace_label.text() == "MEDIA LIBRARY"
 
     window.navigation_list.setCurrentRow(3)
     assert window.tabs.currentWidget() is window.timeline_panel
+    assert window.active_workspace_label.text() == "TIMELINE"
 
     window.tabs.setCurrentWidget(window.lyrics_panel)
     assert window.navigation_list.currentRow() == 5
+    assert window.active_workspace_label.text() == "LYRICS"
+
+    window.toggle_navigation()
+    assert window.sidebar.isHidden()
+    assert window.navigation_toggle.text() == "Show navigation"
+    assert window.tabs.currentWidget() is window.lyrics_panel
+
+    window.toggle_navigation()
+    assert not window.sidebar.isHidden()
+    assert window.navigation_toggle.text() == "Hide navigation"
 
     window.close()
 
@@ -47,6 +59,8 @@ def test_shell_uses_responsive_layout_and_centralized_theme(application) -> None
     assert window.minimumHeight() < 640
     assert "QFrame#sidebar" in APP_STYLESHEET
     assert "QListWidget#workspaceNavigation" in APP_STYLESHEET
+    assert "QLabel#workspaceContext" in APP_STYLESHEET
+    assert "QPushButton#navigationToggle" in APP_STYLESHEET
     assert window.save_button.isEnabled()
 
     window.close()

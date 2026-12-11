@@ -89,43 +89,43 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        sidebar = QFrame(shell)
-        sidebar.setObjectName("sidebar")
-        sidebar.setMinimumWidth(168)
-        sidebar.setMaximumWidth(224)
-        sidebar_layout = QVBoxLayout(sidebar)
+        self.sidebar = QFrame(shell)
+        self.sidebar.setObjectName("sidebar")
+        self.sidebar.setMinimumWidth(168)
+        self.sidebar.setMaximumWidth(224)
+        sidebar_layout = QVBoxLayout(self.sidebar)
         sidebar_layout.setContentsMargins(16, 22, 12, 18)
         sidebar_layout.setSpacing(16)
 
         brand_row = QHBoxLayout()
         brand_row.setSpacing(10)
-        brand_mark = QLabel("A", sidebar)
+        brand_mark = QLabel("A", self.sidebar)
         brand_mark.setObjectName("brandMark")
         brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand_row.addWidget(brand_mark)
         brand_copy = QVBoxLayout()
         brand_copy.setSpacing(1)
-        brand_name = QLabel("Aesthetic Studio", sidebar)
+        brand_name = QLabel("Aesthetic Studio", self.sidebar)
         brand_name.setObjectName("brandName")
         brand_copy.addWidget(brand_name)
-        brand_subtitle = QLabel("CREATIVE WORKSPACE", sidebar)
+        brand_subtitle = QLabel("CREATIVE WORKSPACE", self.sidebar)
         brand_subtitle.setObjectName("brandSubtitle")
         brand_copy.addWidget(brand_subtitle)
         brand_row.addLayout(brand_copy, 1)
         sidebar_layout.addLayout(brand_row)
 
-        navigation_label = QLabel("WORKSPACES", sidebar)
+        navigation_label = QLabel("WORKSPACES", self.sidebar)
         navigation_label.setObjectName("navigationLabel")
         sidebar_layout.addWidget(navigation_label)
 
-        self.navigation_list = QListWidget(sidebar)
+        self.navigation_list = QListWidget(self.sidebar)
         self.navigation_list.setObjectName("workspaceNavigation")
         self.navigation_list.setSpacing(4)
         self.navigation_list.setUniformItemSizes(True)
         self.navigation_list.setFrameShape(QFrame.Shape.NoFrame)
         sidebar_layout.addWidget(self.navigation_list, 1)
 
-        sidebar_footer = QLabel("DESIGNED FOR THE CREATIVE PROCESS", sidebar)
+        sidebar_footer = QLabel("DESIGNED FOR THE CREATIVE PROCESS", self.sidebar)
         sidebar_footer.setObjectName("sidebarFooter")
         sidebar_footer.setWordWrap(True)
         sidebar_layout.addWidget(sidebar_footer)
@@ -144,6 +144,13 @@ class MainWindow(QMainWindow):
 
         header_top = QHBoxLayout()
         header_top.setSpacing(12)
+        self.navigation_toggle = QPushButton("Hide navigation", project_header)
+        self.navigation_toggle.setObjectName("navigationToggle")
+        self.navigation_toggle.setToolTip(
+            "Collapse or restore the workspace navigation sidebar."
+        )
+        self.navigation_toggle.clicked.connect(self.toggle_navigation)
+        header_top.addWidget(self.navigation_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
         project_copy = QVBoxLayout()
         project_copy.setSpacing(3)
         eyebrow = QLabel("CURRENT PROJECT", project_header)
@@ -153,6 +160,13 @@ class MainWindow(QMainWindow):
         self.project_heading.setObjectName("projectHeading")
         project_copy.addWidget(self.project_heading)
         header_top.addLayout(project_copy, 1)
+
+        self.active_workspace_label = QLabel("MEDIA LIBRARY", project_header)
+        self.active_workspace_label.setObjectName("workspaceContext")
+        self.active_workspace_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        header_top.addWidget(self.active_workspace_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.save_button = QPushButton("Save project", project_header)
         self.save_button.setObjectName("primaryAction")
@@ -235,13 +249,28 @@ class MainWindow(QMainWindow):
         self.navigation_list.setCurrentRow(0)
         workspace_layout.addWidget(self.tabs, 1)
 
-        root.addWidget(sidebar)
+        root.addWidget(self.sidebar)
         root.addWidget(workspace, 1)
         self.setCentralWidget(shell)
         self.statusBar().showMessage("Ready")
 
+    def toggle_navigation(self) -> None:
+        """Collapse or restore workspace navigation without changing the active page."""
+        collapsed = not self.sidebar.isHidden()
+        self.sidebar.setHidden(collapsed)
+        self.navigation_toggle.setText(
+            "Show navigation" if collapsed else "Hide navigation"
+        )
+        self.navigation_toggle.setToolTip(
+            "Restore the workspace navigation sidebar."
+            if collapsed
+            else "Collapse the workspace navigation sidebar."
+        )
+
     def _sync_navigation(self, index: int) -> None:
-        """Keep the sidebar selection aligned when code switches the active panel."""
+        """Keep the sidebar selection and workspace context aligned with the page."""
+        if 0 <= index < self.tabs.count():
+            self.active_workspace_label.setText(self.tabs.tabText(index).upper())
         if self.navigation_list.currentRow() == index:
             return
         self.navigation_list.blockSignals(True)
