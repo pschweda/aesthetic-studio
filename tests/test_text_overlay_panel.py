@@ -505,3 +505,36 @@ def test_bulk_text_edit_rejects_empty_or_wrong_count_without_partial_changes(
     assert [item.text for item in panel.timeline.text_overlays] == ["First", "Second"]
     assert changed.count() == 0
     panel.close()
+
+
+def test_apply_current_style_to_all_preserves_each_overlay_text_and_timing(application) -> None:
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(text="First lyric", start_seconds=0.5, duration_seconds=1.0),
+        TextOverlay(text="Second lyric", start_seconds=2.0, duration_seconds=1.5),
+    ]
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.text.setText("Style source")
+    panel.font_family.setCurrentIndex(1)
+    selected_font = panel.font_family.currentData()
+    panel.font_size.setValue(72)
+    panel.color.setText("#AABBCC")
+    panel.x.setValue(0.42)
+    panel.y.setValue(0.76)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    assert panel.apply_current_style_to_all()
+    assert changed.count() == 1
+    updated = panel.timeline.text_overlays
+    assert [item.text for item in updated] == ["First lyric", "Second lyric"]
+    assert [(item.start_seconds, item.duration_seconds) for item in updated] == [
+        (0.5, 1.0), (2.0, 1.5)
+    ]
+    assert all(item.font_family == selected_font for item in updated)
+    assert all(item.font_size == 72 for item in updated)
+    assert all(item.color == "#AABBCC" for item in updated)
+    assert all(item.x == 0.42 and item.y == 0.76 for item in updated)
+    panel.close()
