@@ -178,6 +178,46 @@ def test_reports_ffmpeg_failure_and_removes_partial_output(
     assert str(diagnostic_paths[0]) in str(error.value)
 
 
+def test_failed_lyric_render_retains_textfiles_for_filtergraph_diagnostics(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import tempfile
+
+    timeline = make_timeline(tmp_path)
+    timeline.text_overlays.append(
+        TextOverlay(text="don't", start_seconds=0, duration_seconds=2)
+    )
+    captured = {}
+    original_mkdtemp = tempfile.mkdtemp
+
+    def track_mkdtemp(*args, **kwargs):
+        path = original_mkdtemp(*args, **kwargs)
+        if kwargs.get("prefix") == "as_text_":
+            captured["directory"] = Path(path)
+        return path
+
+    monkeypatch.setattr(tempfile, "mkdtemp", track_mkdtemp)
+
+    def fake_run(arguments, **kwargs):
+        graph_path = Path(arguments[arguments.index("-/filter_complex") + 1])
+        captured["graph"] = graph_path.read_text(encoding="utf-8")
+        return subprocess.CompletedProcess(
+            arguments, 1, stdout="", stderr="synthetic drawtext failure"
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    output = tmp_path / "failed-lyrics.mp4"
+
+    with pytest.raises(FFmpegRenderError, match="Text overlay files retained") as error:
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe")
+
+    text_directory = captured["directory"]
+    assert text_directory.is_dir()
+    assert (text_directory / "overlay-0000.txt").read_text(encoding="utf-8") == "don't"
+    assert str(text_directory / "overlay-0000.txt") in captured["graph"]
+    assert str(text_directory) in str(error.value)
+
+
 def test_reports_process_start_failure(tmp_path: Path, monkeypatch) -> None:
     timeline = make_timeline(tmp_path)
     monkeypatch.setattr(
