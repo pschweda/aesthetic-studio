@@ -16,10 +16,10 @@ from PySide6.QtTest import QSignalSpy  # noqa: E402
 from aesthetic_studio.gui.effects_dialog import EffectStackDialog  # noqa: E402
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel  # noqa: E402
 from aesthetic_studio.project.models import (  # noqa: E402
+    TextEffectLayer,
     Timeline,
     TimelineItem,
     TimelineItemKind,
-    TextEffectLayer,
 )
 
 
