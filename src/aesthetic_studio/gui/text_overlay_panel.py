@@ -277,6 +277,10 @@ class TextOverlayEditorPanel(QWidget):
         self.edit_all_button.clicked.connect(self.edit_all_texts)
         self.edit_all_button.setEnabled(False)
         buttons.addWidget(self.edit_all_button)
+        self.apply_style_all_button = QPushButton("Apply current style to all", self)
+        self.apply_style_all_button.clicked.connect(self.apply_current_style_to_all)
+        self.apply_style_all_button.setEnabled(False)
+        buttons.addWidget(self.apply_style_all_button)
         buttons.addStretch(1)
         root.addLayout(buttons)
 
@@ -522,6 +526,7 @@ class TextOverlayEditorPanel(QWidget):
         has_visuals = bool(timeline.items)
         self.add_button.setEnabled(has_visuals)
         self.edit_all_button.setEnabled(bool(timeline.text_overlays))
+        self.apply_style_all_button.setEnabled(bool(timeline.text_overlays))
         self.preview_time.setMaximum(self._visual_duration())
         if has_visuals:
             self.duration.setValue(min(3.0, self._visual_duration()))
@@ -565,6 +570,7 @@ class TextOverlayEditorPanel(QWidget):
         self.table.resizeColumnsToContents()
         self.table.blockSignals(False)
         self.edit_all_button.setEnabled(bool(self.timeline and self.timeline.text_overlays))
+        self.apply_style_all_button.setEnabled(bool(self.timeline and self.timeline.text_overlays))
 
     def edit_all_texts(self) -> None:
         """Open a table editor for changing every overlay's text in one pass."""
@@ -606,7 +612,9 @@ class TextOverlayEditorPanel(QWidget):
             | QDialogButtonBox.StandardButton.Apply,
             parent=dialog,
         )
-        buttons.accepted.connect(dialog.accept)
+        apply_button = buttons.button(QDialogButtonBox.StandardButton.Apply)
+        if apply_button is not None:
+            apply_button.clicked.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
 
@@ -615,6 +623,48 @@ class TextOverlayEditorPanel(QWidget):
 
         texts = [editor.item(row, 1).text() for row in range(editor.rowCount())]
         self.apply_bulk_texts(texts)
+
+    def apply_current_style_to_all(self) -> bool:
+        """Apply the current editor formatting to every overlay, preserving text and timing."""
+        if self.timeline is None or not self.timeline.text_overlays:
+            self.status.setText("There are no text layers to update.")
+            return False
+        draft = self._draft_overlay()
+        if draft is None:
+            self.status.setText("Enter valid text and timing before applying the style.")
+            return False
+
+        style_fields = (
+            "x", "y", "font_family", "font_size", "color", "opacity",
+            "fade_in_seconds", "fade_out_seconds", "animation_in",
+            "animation_out", "animation_in_seconds", "animation_out_seconds",
+            "animation_distance", "animation_strength", "alignment",
+            "outline_width", "outline_color", "shadow_x", "shadow_y",
+            "shadow_color", "box_enabled", "box_color", "box_opacity",
+            "box_padding", "background_enabled", "background_color",
+            "background_opacity",
+        )
+        values = {name: getattr(draft, name) for name in style_fields}
+        selected_id = self._selected_overlay_id
+        updated_overlays = [
+            replace(overlay, **values) for overlay in self.timeline.text_overlays
+        ]
+        try:
+            updated = self._with_overlays(updated_overlays)
+        except (TimelineValidationError, ValueError) as exc:
+            self.status.setText(f"Could not apply style to all text layers: {exc}")
+            return False
+
+        self.timeline = updated
+        self._populate()
+        if selected_id is not None:
+            self._select_overlay(selected_id)
+        self.status.setText(
+            f"Applied the current font, layout and styling to all "
+            f"{len(updated_overlays)} text layer(s). Text and timing were preserved."
+        )
+        self.timeline_changed.emit(updated)
+        return True
 
     def apply_bulk_texts(self, texts: list[str]) -> bool:
         """Apply one replacement string per overlay, preserving all other properties."""
