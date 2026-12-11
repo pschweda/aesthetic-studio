@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from functools import lru_cache
@@ -91,3 +92,47 @@ def resolve_font_file(family: str | None = None) -> str | None:
         if candidate.is_file():
             return str(candidate)
     return None
+
+
+def prepare_fontconfig_environment(
+    config_directory: Path,
+    *,
+    platform: str | None = None,
+    environment: dict[str, str] | None = None,
+) -> dict[str, str] | None:
+    """Create a minimal writable Fontconfig configuration for Windows FFmpeg.
+
+    Windows FFmpeg builds with drawtext may initialize Fontconfig even when
+    every overlay supplies an explicit fontfile. Portable builds often omit
+    the default fonts.conf, so provide the Windows Fonts directory and a
+    per-render writable cache rather than relying on machine-wide setup.
+    """
+    target_platform = sys.platform if platform is None else platform
+    if target_platform != "win32":
+        return None
+
+    result_environment = dict(os.environ if environment is None else environment)
+    windows_directory = Path(result_environment.get("WINDIR", r"C:\Windows"))
+    fonts_directory = windows_directory / "Fonts"
+    cache_directory = config_directory / "cache"
+    cache_directory.mkdir(parents=True, exist_ok=True)
+    config_directory.mkdir(parents=True, exist_ok=True)
+
+    from xml.sax.saxutils import escape
+
+    def xml_path(path: Path) -> str:
+        return escape(path.resolve().as_posix())
+
+    config_path = config_directory / "fonts.conf"
+    config_path.write_text(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        "<fontconfig>\n"
+        f"  <dir>{xml_path(fonts_directory)}</dir>\n"
+        f"  <cachedir>{xml_path(cache_directory)}</cachedir>\n"
+        "</fontconfig>\n",
+        encoding="utf-8",
+    )
+    result_environment["FONTCONFIG_FILE"] = str(config_path.resolve())
+    result_environment["FONTCONFIG_PATH"] = str(config_directory.resolve())
+    return result_environment
