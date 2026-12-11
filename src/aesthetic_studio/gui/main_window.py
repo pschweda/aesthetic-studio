@@ -4,17 +4,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QPushButton,
+    QStyle,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from aesthetic_studio.gui.theme import APP_STYLESHEET
 from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
@@ -35,7 +43,9 @@ class MainWindow(QMainWindow):
         self.project_path: Path | None = None
         self._dirty = False
 
-        self.setMinimumSize(900, 640)
+        self.setMinimumSize(760, 560)
+        self.resize(1280, 820)
+        self.setStyleSheet(APP_STYLESHEET)
         self._create_actions()
         self._create_layout()
         self._refresh_project_summary()
@@ -72,27 +82,95 @@ class MainWindow(QMainWindow):
         file_menu.addAction(exit_action)
 
     def _create_layout(self) -> None:
-        container = QWidget(self)
-        layout = QVBoxLayout(container)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(12)
+        """Build the responsive application shell around the existing editor panels."""
+        shell = QWidget(self)
+        shell.setObjectName("appShell")
+        root = QHBoxLayout(shell)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        heading = QLabel("Aesthetic Studio", container)
-        heading.setObjectName("appHeading")
-        heading.setStyleSheet("font-size: 26px; font-weight: 600;")
-        layout.addWidget(heading)
+        sidebar = QFrame(shell)
+        sidebar.setObjectName("sidebar")
+        sidebar.setMinimumWidth(168)
+        sidebar.setMaximumWidth(224)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(16, 22, 12, 18)
+        sidebar_layout.setSpacing(16)
 
-        self.project_heading = QLabel(container)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        brand_mark = QLabel("A", sidebar)
+        brand_mark.setObjectName("brandMark")
+        brand_mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_row.addWidget(brand_mark)
+        brand_copy = QVBoxLayout()
+        brand_copy.setSpacing(1)
+        brand_name = QLabel("Aesthetic Studio", sidebar)
+        brand_name.setObjectName("brandName")
+        brand_copy.addWidget(brand_name)
+        brand_subtitle = QLabel("CREATIVE WORKSPACE", sidebar)
+        brand_subtitle.setObjectName("brandSubtitle")
+        brand_copy.addWidget(brand_subtitle)
+        brand_row.addLayout(brand_copy, 1)
+        sidebar_layout.addLayout(brand_row)
+
+        navigation_label = QLabel("WORKSPACES", sidebar)
+        navigation_label.setObjectName("navigationLabel")
+        sidebar_layout.addWidget(navigation_label)
+
+        self.navigation_list = QListWidget(sidebar)
+        self.navigation_list.setObjectName("workspaceNavigation")
+        self.navigation_list.setSpacing(4)
+        self.navigation_list.setUniformItemSizes(True)
+        self.navigation_list.setFrameShape(QFrame.Shape.NoFrame)
+        sidebar_layout.addWidget(self.navigation_list, 1)
+
+        sidebar_footer = QLabel("DESIGNED FOR THE CREATIVE PROCESS", sidebar)
+        sidebar_footer.setObjectName("sidebarFooter")
+        sidebar_footer.setWordWrap(True)
+        sidebar_layout.addWidget(sidebar_footer)
+
+        workspace = QWidget(shell)
+        workspace.setObjectName("workspace")
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(24, 20, 24, 18)
+        workspace_layout.setSpacing(16)
+
+        project_header = QFrame(workspace)
+        project_header.setObjectName("projectHeader")
+        header_layout = QVBoxLayout(project_header)
+        header_layout.setContentsMargins(0, 0, 0, 14)
+        header_layout.setSpacing(7)
+
+        header_top = QHBoxLayout()
+        header_top.setSpacing(12)
+        project_copy = QVBoxLayout()
+        project_copy.setSpacing(3)
+        eyebrow = QLabel("CURRENT PROJECT", project_header)
+        eyebrow.setObjectName("eyebrow")
+        project_copy.addWidget(eyebrow)
+        self.project_heading = QLabel(project_header)
         self.project_heading.setObjectName("projectHeading")
-        self.project_heading.setStyleSheet("font-size: 18px; font-weight: 600;")
-        layout.addWidget(self.project_heading)
+        project_copy.addWidget(self.project_heading)
+        header_top.addLayout(project_copy, 1)
 
-        self.project_summary = QLabel(container)
+        self.save_button = QPushButton("Save project", project_header)
+        self.save_button.setObjectName("primaryAction")
+        self.save_button.clicked.connect(self._save_project)
+        header_top.addWidget(self.save_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        header_layout.addLayout(header_top)
+
+        self.project_summary = QLabel(project_header)
         self.project_summary.setObjectName("projectSummary")
         self.project_summary.setWordWrap(True)
-        layout.addWidget(self.project_summary)
+        header_layout.addWidget(self.project_summary)
+        workspace_layout.addWidget(project_header)
 
-        self.tabs = QTabWidget(container)
+        self.tabs = QTabWidget(workspace)
+        self.tabs.setObjectName("workspacePages")
+        self.tabs.tabBar().hide()
+        self.tabs.setDocumentMode(True)
+
         self.media_browser = MediaLibraryBrowser(parent=self.tabs)
         self.generation_panel = GenerationSettingsPanel(
             library_path=self.media_browser.library_path,
@@ -135,17 +213,40 @@ class MainWindow(QMainWindow):
         self.lyrics_panel.overlay_focus_requested.connect(
             self.timeline_panel.focus_text_overlay
         )
-        self.tabs.addTab(self.media_browser, "Media library")
-        self.tabs.addTab(self.generation_panel, "Generate")
-        self.tabs.addTab(self.audio_sync_panel, "Audio sync")
-        self.tabs.addTab(self.timeline_panel, "Timeline")
-        self.tabs.addTab(self.text_panel, "Text")
-        self.tabs.addTab(self.lyrics_panel, "Lyrics")
-        self.tabs.addTab(self.render_panel, "Render")
-        layout.addWidget(self.tabs, 1)
 
-        self.setCentralWidget(container)
+        navigation = (
+            ("Media library", self.media_browser, QStyle.StandardPixmap.SP_DirOpenIcon),
+            ("Generate", self.generation_panel, QStyle.StandardPixmap.SP_ComputerIcon),
+            ("Audio sync", self.audio_sync_panel, QStyle.StandardPixmap.SP_MediaVolume),
+            ("Timeline", self.timeline_panel, QStyle.StandardPixmap.SP_FileDialogDetailedView),
+            ("Text", self.text_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
+            ("Lyrics", self.lyrics_panel, QStyle.StandardPixmap.SP_FileDialogInfoView),
+            ("Render", self.render_panel, QStyle.StandardPixmap.SP_MediaPlay),
+        )
+        style = self.style()
+        for label, panel, icon_name in navigation:
+            self.tabs.addTab(panel, label)
+            item = QListWidgetItem(style.standardIcon(icon_name), label)
+            item.setToolTip(f"Open {label.lower()} workspace")
+            self.navigation_list.addItem(item)
+
+        self.navigation_list.currentRowChanged.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(self._sync_navigation)
+        self.navigation_list.setCurrentRow(0)
+        workspace_layout.addWidget(self.tabs, 1)
+
+        root.addWidget(sidebar)
+        root.addWidget(workspace, 1)
+        self.setCentralWidget(shell)
         self.statusBar().showMessage("Ready")
+
+    def _sync_navigation(self, index: int) -> None:
+        """Keep the sidebar selection aligned when code switches the active panel."""
+        if self.navigation_list.currentRow() == index:
+            return
+        self.navigation_list.blockSignals(True)
+        self.navigation_list.setCurrentRow(index)
+        self.navigation_list.blockSignals(False)
 
     def _select_text_overlay_from_timeline(self, overlay_id: str) -> None:
         """Open the editor that owns the clicked timeline text or lyric overlay."""

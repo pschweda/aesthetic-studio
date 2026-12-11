@@ -1,0 +1,50 @@
+"""Regression tests for the responsive desktop application shell."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+widgets = pytest.importorskip("PySide6.QtWidgets")
+QApplication = widgets.QApplication
+
+from aesthetic_studio.gui.main_window import MainWindow
+
+
+@pytest.fixture
+def application():
+    return QApplication.instance() or QApplication([])
+
+
+def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application) -> None:
+    window = MainWindow()
+
+    assert window.navigation_list.count() == 7
+    assert window.tabs.count() == 7
+    assert window.tabs.tabBar().isHidden()
+    assert window.navigation_list.currentRow() == 0
+    assert window.tabs.currentWidget() is window.media_browser
+
+    window.navigation_list.setCurrentRow(3)
+    assert window.tabs.currentWidget() is window.timeline_panel
+
+    window.tabs.setCurrentWidget(window.lyrics_panel)
+    assert window.navigation_list.currentRow() == 5
+
+    window.close()
+
+
+def test_shell_uses_responsive_layout_and_centralized_theme(application) -> None:
+    from aesthetic_studio.gui.theme import APP_STYLESHEET
+
+    window = MainWindow()
+
+    assert window.minimumWidth() < 900
+    assert window.minimumHeight() < 640
+    assert "QFrame#sidebar" in APP_STYLESHEET
+    assert "QListWidget#workspaceNavigation" in APP_STYLESHEET
+    assert window.save_button.isEnabled()
+
+    window.close()
