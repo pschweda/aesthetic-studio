@@ -2378,3 +2378,82 @@ def test_render_launcher_exposes_seeded_variant_controls(application) -> None:
     assert panel.variant_count.maximum() == 100
     assert panel.variant_seed_start.value() == 100
     window.close()
+
+
+def test_render_output_filename_is_separate_from_directory_and_mp4_extension(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.render_panel import (
+        RenderSettingsPanel,
+        _mp4_output_path,
+    )
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="Night Drive"), None)
+
+    assert panel.output_directory.text() == ".local/renders"
+    assert panel.output_name.text() == "Night-Drive"
+    panel.output_name.setText("summer-evening")
+    assert _mp4_output_path(tmp_path, panel.output_name.text()) == (
+        tmp_path / "summer-evening.mp4"
+    )
+    assert _mp4_output_path(tmp_path, "summer-evening.mp4") == (
+        tmp_path / "summer-evening.mp4"
+    )
+    with pytest.raises(ValueError, match="valid output filename"):
+        _mp4_output_path(tmp_path, ".mp4")
+    panel.close()
+
+
+def test_render_output_auto_numbering_preserves_existing_files(tmp_path: Path) -> None:
+    from aesthetic_studio.gui.render_panel import _next_available_output_path
+
+    original = tmp_path / "final.mp4"
+    original.write_bytes(b"original")
+    assert _next_available_output_path(original) == tmp_path / "final (1).mp4"
+
+    first_copy = tmp_path / "final (1).mp4"
+    first_copy.write_bytes(b"first copy")
+    assert _next_available_output_path(original) == tmp_path / "final (2).mp4"
+    assert original.read_bytes() == b"original"
+    assert first_copy.read_bytes() == b"first copy"
+
+
+def test_render_thread_auto_numbers_existing_output_without_overwriting(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.gui.render_panel import RenderThread
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    original = tmp_path / "final.mp4"
+    original.write_bytes(b"keep")
+    rendered_paths = []
+
+    def fake_render(timeline, output_path, **kwargs):
+        destination = Path(output_path)
+        rendered_paths.append(destination)
+        destination.write_bytes(b"new render")
+        return FFmpegRenderResult(
+            output_path=str(destination),
+            duration_seconds=2,
+            file_size_bytes=10,
+            width=640,
+            height=360,
+            has_audio=False,
+            command=("ffmpeg",),
+        )
+
+    monkeypatch.setattr("aesthetic_studio.gui.render_panel.render_timeline", fake_render)
+    thread = RenderThread(
+        Timeline(name="Test"),
+        str(original),
+        overwrite=False,
+        auto_rename=True,
+        timeout_seconds=None,
+    )
+    thread.run()
+
+    assert rendered_paths == [tmp_path / "final (1).mp4"]
+    assert original.read_bytes() == b"keep"
+    assert rendered_paths[0].read_bytes() == b"new render"
+    assert len(thread.results) == 1
