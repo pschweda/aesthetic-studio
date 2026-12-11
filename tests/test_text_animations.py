@@ -182,13 +182,15 @@ def test_typewriter_uses_distinct_text_files_for_each_revealed_prefix(tmp_path) 
         animation_in="typewriter",
         animation_in_seconds=0.6,
     )
+    source_path = tmp_path / "source.png"
+    source_path.touch()
     timeline = Timeline(
         width=320,
         height=180,
         frame_rate=10,
         items=[
             TimelineItem(
-                source_path=str(tmp_path / "source.png"),
+                source_path=str(source_path),
                 kind=TimelineItemKind.IMAGE,
                 start_seconds=0,
                 duration_seconds=3,
