@@ -67,8 +67,8 @@ def _fit_lyric_text(
                     for index, word in enumerate(line[:-1])
                 ) + line[-1]
             )
-        return "\\n".join(justified)
-    return "\\n".join(" ".join(line) for line in lines)
+        return "\n".join(justified)
+    return "\n".join(" ".join(line) for line in lines)
 
 
 def create_lyric_word_overlays(
