@@ -538,3 +538,73 @@ def test_apply_current_style_to_all_preserves_each_overlay_text_and_timing(appli
     assert all(item.color == "#AABBCC" for item in updated)
     assert all(item.x == 0.42 and item.y == 0.76 for item in updated)
     panel.close()
+
+
+def test_remove_all_text_layers_requires_confirmation_and_preserves_non_text_timeline(
+    application, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(text="First lyric", start_seconds=0.5, duration_seconds=1.0),
+        TextOverlay(text="Second lyric", start_seconds=2.0, duration_seconds=1.5),
+    ]
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.table.selectRow(0)
+    changed = QSignalSpy(panel.timeline_changed)
+    assert panel.clear_all_button.isEnabled()
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+    )
+    panel.clear_all_button.click()
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert updated.text_overlays == []
+    assert updated.items == timeline.items
+    assert updated.project_id == timeline.project_id
+    assert panel.table.rowCount() == 0
+    assert panel.text.text() == ""
+    assert not panel.clear_all_button.isEnabled()
+    assert not panel.edit_all_button.isEnabled()
+    assert not panel.apply_style_all_button.isEnabled()
+    assert "All text layers removed" in panel.status.text()
+    panel.close()
+
+
+def test_remove_all_text_layers_cancel_keeps_everything_unchanged(
+    application, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(text="Keep this lyric", start_seconds=0.5, duration_seconds=1.0),
+    ]
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.No,
+    )
+    panel.clear_all_button.click()
+
+    assert changed.count() == 0
+    assert [item.text for item in panel.timeline.text_overlays] == [
+        "Keep this lyric"
+    ]
+    assert panel.table.rowCount() == 1
+    assert panel.clear_all_button.isEnabled()
+    panel.close()
