@@ -1004,7 +1004,7 @@ def build_ffmpeg_command(
                     )
                     filters.append(
                         f"[{base_label}][{inverted_label}n][{mask_label}]"
-                        f"maskedmerge=shortest=1[{output_label}]"
+                        f"maskedmerge[{output_label}]"
                     )
                     video_label = output_label
             else:
@@ -1097,7 +1097,7 @@ def build_ffmpeg_command(
                     )
                     filters.append(
                         f"[{base_label}][{inverted_label}n][{mask_label}]"
-                        f"maskedmerge=shortest=1[{output_label}]"
+                        f"maskedmerge[{output_label}]"
                     )
                     video_label = output_label
             else:
