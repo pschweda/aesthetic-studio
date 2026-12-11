@@ -30,8 +30,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from aesthetic_studio.gui.effects_dialog import EffectStackDialog
 from aesthetic_studio.gui.text_preview import TextOverlayPreview
 from aesthetic_studio.project.models import (
+    TextEffectLayer,
     TextOverlay,
     Timeline,
     TimelineItem,
@@ -116,6 +118,9 @@ class TextOverlayEditorPanel(QWidget):
         self.apply_preset_button = QPushButton("Apply preset", self)
         self.apply_preset_button.clicked.connect(self.apply_text_preset)
         preset_row.addWidget(self.apply_preset_button)
+        self.text_effects_button = QPushButton("Text effects…", self)
+        self.text_effects_button.clicked.connect(self.edit_text_effects)
+        preset_row.addWidget(self.text_effects_button)
         root.addLayout(preset_row)
 
         form = QFormLayout()
@@ -553,6 +558,29 @@ class TextOverlayEditorPanel(QWidget):
         selected = QColorDialog.getColor(initial, self, "Choose text color")
         if selected.isValid():
             self.color.setText(selected.name().upper())
+
+    def edit_text_effects(self) -> None:
+        """Open the independent ordered text-effect stack editor."""
+        if self.timeline is None:
+            return
+        choices = (
+            ("Soft blur / glow", "soft-blur"),
+            ("Drop shadow", "drop-shadow"),
+            ("Invert colours from footage", "invert-colors"),
+            ("Invert brightness from footage", "invert-brightness"),
+            ("Wobble", "wobble"),
+        )
+        dialog = EffectStackDialog(
+            "Text effects", TextEffectLayer, choices,
+            self.timeline.text_effect_layers, self,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.timeline = replace(self.timeline, text_effect_layers=dialog.layers)
+            self.timeline_changed.emit(self.timeline)
+            self.status.setText(
+                f"Saved {len(dialog.layers)} text effect layer(s). Effects apply to all text overlays."
+            )
+            self._refresh_preview()
 
     def set_timeline(self, timeline: Timeline) -> None:
         """Attach a project and refresh the list of text layers."""
