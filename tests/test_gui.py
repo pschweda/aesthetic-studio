@@ -633,7 +633,8 @@ def test_main_window_updates_render_panel_when_project_is_loaded(
 
     assert window.render_panel.timeline is window.project
     assert window.render_panel.project_path == project_path.resolve()
-    assert window.render_panel.output_path.text() == ".local/renders/music-video.mp4"
+    assert window.render_panel.output_directory.text() == ".local/renders"
+    assert window.render_panel.output_name.text() == "music-video"
 
     window.close()
 
@@ -662,8 +663,8 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
     output = tmp_path / "result.mp4"
     panel = RenderSettingsPanel()
     panel.set_project(timeline, tmp_path / "project.json")
-    panel.output_path.setText(str(output))
-    panel.overwrite.setChecked(True)
+    panel.output_directory.setText(str(tmp_path))
+    panel.output_name.setText(output.stem)
 
     render_calls = []
 
@@ -698,7 +699,7 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
             f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
         )
     assert completed.count() == 1
-    assert render_calls == [(timeline, str(output), True, None)]
+    assert render_calls == [(timeline, str(output), False, None)]
     application.processEvents()
     assert "Render complete" in panel.status_label.text()
     assert panel.progress.isHidden()
@@ -1108,7 +1109,8 @@ def test_render_panel_passes_audio_reactive_curves_from_background_worker(
 
     panel = RenderSettingsPanel()
     panel.set_project(timeline, None)
-    panel.output_path.setText(str(tmp_path / "reactive.mp4"))
+    panel.output_directory.setText(str(tmp_path))
+    panel.output_name.setText("reactive")
     panel.audio_reactive.setChecked(True)
     panel.motion_strength.setValue(50)
     panel.color_brightness.setValue(12)
@@ -1224,7 +1226,8 @@ def test_render_panel_combines_motion_and_color_effects_from_one_audio_analysis(
 
     panel = RenderSettingsPanel()
     panel.set_project(timeline, None)
-    panel.output_path.setText(str(tmp_path / "combined.mp4"))
+    panel.output_directory.setText(str(tmp_path))
+    panel.output_name.setText("combined")
     panel.audio_reactive.setChecked(True)
     panel.color_reactive.setChecked(True)
     panel.motion_strength.setValue(50)
@@ -1461,7 +1464,8 @@ def test_render_panel_generates_temporary_preview_and_clears_it_on_project_chang
     )
     panel = RenderSettingsPanel()
     panel.set_project(timeline, tmp_path / "project.json")
-    panel.output_path.setText(str(tmp_path / "final-export.mp4"))
+    panel.output_directory.setText(str(tmp_path))
+    panel.output_name.setText("final-export")
     ready = QSignalSpy(panel.preview_ready)
     failed = QSignalSpy(panel.preview_failed)
 
@@ -1481,7 +1485,7 @@ def test_render_panel_generates_temporary_preview_and_clears_it_on_project_chang
     preview_path = Path(ready.at(0)[0])
     assert preview_path.is_file()
     assert preview_path.name == "preview.mp4"
-    assert preview_path != Path(panel.output_path.text())
+    assert preview_path != tmp_path / f"{panel.output_name.text()}.mp4"
     assert len(calls) == 1
     assert calls[0][0] is timeline
     assert calls[0][1] == str(preview_path)
@@ -2378,3 +2382,82 @@ def test_render_launcher_exposes_seeded_variant_controls(application) -> None:
     assert panel.variant_count.maximum() == 100
     assert panel.variant_seed_start.value() == 100
     window.close()
+
+
+def test_render_output_filename_is_separate_from_directory_and_mp4_extension(
+    application, tmp_path: Path
+) -> None:
+    from aesthetic_studio.gui.render_panel import (
+        RenderSettingsPanel,
+        _mp4_output_path,
+    )
+
+    panel = RenderSettingsPanel()
+    panel.set_project(Timeline(name="Night Drive"), None)
+
+    assert panel.output_directory.text() == ".local/renders"
+    assert panel.output_name.text() == "Night-Drive"
+    panel.output_name.setText("summer-evening")
+    assert _mp4_output_path(tmp_path, panel.output_name.text()) == (
+        tmp_path / "summer-evening.mp4"
+    )
+    assert _mp4_output_path(tmp_path, "summer-evening.mp4") == (
+        tmp_path / "summer-evening.mp4"
+    )
+    with pytest.raises(ValueError, match="valid output filename"):
+        _mp4_output_path(tmp_path, ".mp4")
+    panel.close()
+
+
+def test_render_output_auto_numbering_preserves_existing_files(tmp_path: Path) -> None:
+    from aesthetic_studio.gui.render_panel import _next_available_output_path
+
+    original = tmp_path / "final.mp4"
+    original.write_bytes(b"original")
+    assert _next_available_output_path(original) == tmp_path / "final (1).mp4"
+
+    first_copy = tmp_path / "final (1).mp4"
+    first_copy.write_bytes(b"first copy")
+    assert _next_available_output_path(original) == tmp_path / "final (2).mp4"
+    assert original.read_bytes() == b"original"
+    assert first_copy.read_bytes() == b"first copy"
+
+
+def test_render_thread_auto_numbers_existing_output_without_overwriting(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.gui.render_panel import RenderThread
+    from aesthetic_studio.rendering import FFmpegRenderResult
+
+    original = tmp_path / "final.mp4"
+    original.write_bytes(b"keep")
+    rendered_paths = []
+
+    def fake_render(timeline, output_path, **kwargs):
+        destination = Path(output_path)
+        rendered_paths.append(destination)
+        destination.write_bytes(b"new render")
+        return FFmpegRenderResult(
+            output_path=str(destination),
+            duration_seconds=2,
+            file_size_bytes=10,
+            width=640,
+            height=360,
+            has_audio=False,
+            command=("ffmpeg",),
+        )
+
+    monkeypatch.setattr("aesthetic_studio.gui.render_panel.render_timeline", fake_render)
+    thread = RenderThread(
+        Timeline(name="Test"),
+        str(original),
+        overwrite=False,
+        auto_rename=True,
+        timeout_seconds=None,
+    )
+    thread.run()
+
+    assert rendered_paths == [tmp_path / "final (1).mp4"]
+    assert original.read_bytes() == b"keep"
+    assert rendered_paths[0].read_bytes() == b"new render"
+    assert len(thread.results) == 1
