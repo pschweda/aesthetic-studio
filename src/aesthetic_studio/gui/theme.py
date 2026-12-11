@@ -128,6 +128,38 @@ QTabWidget#workspacePages::pane {
     border: 0;
     background: transparent;
 }
+QWidget#timelineCanvasRegion {
+    background: #171820;
+    border: 1px solid #2d2e3a;
+    border-radius: 9px;
+}
+QWidget#timelineInspector {
+    background: #191a23;
+    border: 1px solid #30313d;
+    border-radius: 9px;
+}
+QLabel#timelineSectionHeading {
+    color: #e8e4f2;
+    font-size: 10pt;
+    font-weight: 650;
+    padding: 2px 0;
+}
+QSplitter#timelineWorkspaceSplitter::handle:vertical,
+QSplitter#timelineDetailSplitter::handle:horizontal {
+    background: #30313d;
+}
+QSplitter#timelineWorkspaceSplitter::handle:vertical {
+    height: 7px;
+    margin: 1px 5px;
+}
+QSplitter#timelineDetailSplitter::handle:horizontal {
+    width: 7px;
+    margin: 5px 1px;
+}
+QTableWidget#timelineClipTable {
+    border-radius: 9px;
+    gridline-color: #2b2c37;
+}
 QStatusBar {
     background: #171820;
     color: #9695a3;
