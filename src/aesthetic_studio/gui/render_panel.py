@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 import re
 import tempfile
 import threading
@@ -52,6 +53,13 @@ from aesthetic_studio.rendering import (
     FFmpegRenderResult,
     render_timeline,
 )
+
+
+def _random_variant_seeds(count: int) -> tuple[int, ...]:
+    """Return unique, independently randomized signed 32-bit seeds."""
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("Variant seed count must be a positive integer.")
+    return tuple(random.SystemRandom().sample(range(-(2**31), 2**31), count))
 
 
 def _mp4_output_path(directory: str | Path, filename: str) -> Path:
@@ -236,7 +244,7 @@ class RenderThread(QThread):
         motion_sensitivity: float = 1.0,
         motion_sync_mode: str = "energy",
         variant_count: int = 1,
-        seed_start: int = 0,
+        variant_seeds: tuple[int, ...] | None = None,
         library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
     ) -> None:
@@ -254,7 +262,7 @@ class RenderThread(QThread):
         self.motion_sensitivity = motion_sensitivity
         self.motion_sync_mode = motion_sync_mode
         self.variant_count = variant_count
-        self.seed_start = seed_start
+        self.variant_seeds = variant_seeds
         self.library_path = Path(library_path)
         self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
@@ -277,12 +285,14 @@ class RenderThread(QThread):
             else:
                 self.status_changed.emit("Preparing seeded visual variants…")
                 library = MediaLibrary.load(self.library_path)
-                seeds = tuple(range(self.seed_start, self.seed_start + self.variant_count))
+                seeds = self.variant_seeds or _random_variant_seeds(self.variant_count)
+                if len(seeds) != self.variant_count or len(set(seeds)) != len(seeds):
+                    raise ValueError("Bulk variant seeds must be unique and match the variant count.")
                 generated = generate_visual_variants(
                     self.timeline,
                     library.assets.values(),
                     seeds,
-                    SequenceSettings(seed=self.seed_start, no_repeat_window=1),
+                    SequenceSettings(seed=seeds[0], no_repeat_window=1),
                 )
                 variants = tuple(zip(seeds, generated, strict=True))
 
@@ -546,10 +556,9 @@ class RenderSettingsPanel(QWidget):
         )
         form.addRow("Visual variants", self.variant_count)
 
-        self.variant_seed_start = QSpinBox(self)
-        self.variant_seed_start.setRange(-2147483648, 2147483647)
-        self.variant_seed_start.setValue(100)
-        form.addRow("First variant seed", self.variant_seed_start)
+        self.variant_seed_note = QLabel("A fresh random seed is generated for every variant.", self)
+        self.variant_seed_note.setWordWrap(True)
+        form.addRow("Variant seeds", self.variant_seed_note)
 
         root.addLayout(form)
         self.project_label = QLabel("No active project", self)
@@ -850,7 +859,7 @@ class RenderSettingsPanel(QWidget):
             return
 
         variant_count = self.variant_count.value()
-        seed_start = self.variant_seed_start.value()
+        variant_seeds = _random_variant_seeds(variant_count) if variant_count > 1 else ()
         planned_outputs = (
             [output_path]
             if variant_count == 1
@@ -858,7 +867,7 @@ class RenderSettingsPanel(QWidget):
                 output_path.with_name(
                     f"{output_path.stem}-seed-{seed}{output_path.suffix}"
                 )
-                for seed in range(seed_start, seed_start + variant_count)
+                for seed in variant_seeds
             ]
         )
         existing_outputs = [path for path in planned_outputs if path.exists()]
@@ -900,7 +909,7 @@ class RenderSettingsPanel(QWidget):
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
             variant_count=self.variant_count.value(),
-            seed_start=self.variant_seed_start.value(),
+            variant_seeds=variant_seeds,
             library_path=self.library_path,
             parent=self,
         )
