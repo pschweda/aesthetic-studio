@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
@@ -271,6 +273,10 @@ class TextOverlayEditorPanel(QWidget):
         self.remove_button.clicked.connect(self.remove_overlay)
         self.remove_button.setEnabled(False)
         buttons.addWidget(self.remove_button)
+        self.edit_all_button = QPushButton("Edit all text…", self)
+        self.edit_all_button.clicked.connect(self.edit_all_texts)
+        self.edit_all_button.setEnabled(False)
+        buttons.addWidget(self.edit_all_button)
         buttons.addStretch(1)
         root.addLayout(buttons)
 
@@ -515,6 +521,7 @@ class TextOverlayEditorPanel(QWidget):
         self._selection_changed()
         has_visuals = bool(timeline.items)
         self.add_button.setEnabled(has_visuals)
+        self.edit_all_button.setEnabled(bool(timeline.text_overlays))
         self.preview_time.setMaximum(self._visual_duration())
         if has_visuals:
             self.duration.setValue(min(3.0, self._visual_duration()))
@@ -557,6 +564,93 @@ class TextOverlayEditorPanel(QWidget):
                     self.table.setItem(row, column, cell)
         self.table.resizeColumnsToContents()
         self.table.blockSignals(False)
+        self.edit_all_button.setEnabled(bool(self.timeline and self.timeline.text_overlays))
+
+    def edit_all_texts(self) -> None:
+        """Open a table editor for changing every overlay's text in one pass."""
+        if self.timeline is None or not self.timeline.text_overlays:
+            self.status.setText("There are no text layers to edit.")
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Edit all text layers")
+        dialog.resize(760, 560)
+        layout = QVBoxLayout(dialog)
+        instructions = QLabel(
+            "Edit the text column for each layer. Timing, position, style and animation "
+            "remain unchanged. Changes are applied together when you choose Apply.",
+            dialog,
+        )
+        instructions.setWordWrap(True)
+        layout.addWidget(instructions)
+
+        editor = QTableWidget(len(self.timeline.text_overlays), 2, dialog)
+        editor.setHorizontalHeaderLabels(["Timing", "Text"])
+        editor.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        editor.horizontalHeader().setStretchLastSection(True)
+        for row, overlay in enumerate(self.timeline.text_overlays):
+            timing = QTableWidgetItem(
+                f"{overlay.start_seconds:.3f}–{overlay.end_seconds:.3f} s"
+            )
+            timing.setFlags(timing.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            editor.setItem(row, 0, timing)
+            text_item = QTableWidgetItem(overlay.text)
+            text_item.setData(Qt.ItemDataRole.UserRole, overlay.overlay_id)
+            editor.setItem(row, 1, text_item)
+        editor.setColumnWidth(0, 170)
+        editor.resizeRowsToContents()
+        layout.addWidget(editor, 1)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Cancel
+            | QDialogButtonBox.StandardButton.Apply,
+            parent=dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        texts = [editor.item(row, 1).text() for row in range(editor.rowCount())]
+        self.apply_bulk_texts(texts)
+
+    def apply_bulk_texts(self, texts: list[str]) -> bool:
+        """Apply one replacement string per overlay, preserving all other properties."""
+        if self.timeline is None:
+            return False
+        overlays = self.timeline.text_overlays
+        if len(texts) != len(overlays):
+            self.status.setText(
+                f"Expected {len(overlays)} text entries; received {len(texts)}."
+            )
+            return False
+        if any(not text.strip() for text in texts):
+            self.status.setText("Text entries cannot be empty.")
+            return False
+
+        selected_id = self._selected_overlay_id
+        updated_overlays = [
+            replace(overlay, text=text)
+            for overlay, text in zip(overlays, texts, strict=True)
+        ]
+        try:
+            updated = self._with_overlays(updated_overlays)
+        except TimelineValidationError as exc:
+            self.status.setText(f"Could not update text layers: {exc}")
+            return False
+
+        self.timeline = updated
+        self._populate()
+        if selected_id is not None:
+            self._select_overlay(selected_id)
+        self.status.setText(
+            f"Updated text for all {len(updated_overlays)} layer(s). "
+            "Timing and styling were preserved; save the project to keep the changes."
+        )
+        self.timeline_changed.emit(updated)
+        return True
 
     def _selection_changed(self) -> None:
         rows = self.table.selectionModel().selectedRows()
