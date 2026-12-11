@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import shutil
+import sys
 from bisect import bisect_right
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -1051,7 +1052,7 @@ def render_timeline(
             prefix="as_ff_", suffix=".filter"
         )
         filter_script_path = Path(filter_name)
-        if os.name == "nt":
+        if sys.platform == "win32":
             fontconfig_directory = Path(tempfile.mkdtemp(prefix="as_fontconfig_"))
             process_environment = prepare_fontconfig_environment(fontconfig_directory)
         with os.fdopen(
