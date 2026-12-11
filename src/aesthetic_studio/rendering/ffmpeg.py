@@ -431,13 +431,15 @@ def _text_overlay_filter(
     shadow_x = max(overlay.shadow_x, round(5 * shadow_effect))
     shadow_y = max(overlay.shadow_y, round(5 * shadow_effect))
     if shadow_x or shadow_y:
+        shadow_opacity = max(
+            0.65 if overlay.shadow_x or overlay.shadow_y else 0.0,
+            0.7 * shadow_effect,
+        )
         options.extend(
             [
                 f"shadowx={shadow_x}",
                 f"shadowy={shadow_y}",
-                f"shadowcolor={overlay.shadow_color}@"
-                f"{_number(max(0.65 if overlay.shadow_x or overlay.shadow_y else 0.0, "
-                f"0.7 * shadow_effect))}",
+                f"shadowcolor={overlay.shadow_color}@{_number(shadow_opacity)}",
             ]
         )
     if overlay.box_enabled:
