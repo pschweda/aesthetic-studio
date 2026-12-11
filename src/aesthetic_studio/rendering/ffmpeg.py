@@ -992,7 +992,7 @@ def build_ffmpeg_command(
                         f"[{video_label}]split=2[{base_label}][{inverted_label}]"
                     )
                     negate_options = (
-                        "negate=components=1"
+                        "format=yuv420p,lutyuv=y='maxval-val'"
                         if effect.effect == "invert-brightness" else "negate"
                     )
                     filters.append(
@@ -1085,7 +1085,7 @@ def build_ffmpeg_command(
                         f"[{video_label}]split=2[{base_label}][{inverted_label}]"
                     )
                     negate_options = (
-                        "negate=components=1"
+                        "format=yuv420p,lutyuv=y='maxval-val'"
                         if effect.effect == "invert-brightness" else "negate"
                     )
                     filters.append(
