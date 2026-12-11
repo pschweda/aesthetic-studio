@@ -432,3 +432,76 @@ def test_new_lyric_presets_configure_distinct_animation_behaviours(application):
         assert draft.animation_in == expected
         assert draft.animation_strength > 0
         panel.close()
+
+
+
+def test_bulk_text_edit_updates_every_overlay_and_preserves_properties(application) -> None:
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(
+            text="First",
+            start_seconds=0.5,
+            duration_seconds=1.0,
+            font_size=64,
+            color="#AABBCC",
+        ),
+        TextOverlay(
+            text="Second",
+            start_seconds=2.0,
+            duration_seconds=1.5,
+            animation_in="pop",
+            opacity=0.7,
+        ),
+    ]
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.table.selectRow(1)
+    selected_id = panel._selected_overlay_id
+    changed = QSignalSpy(panel.timeline_changed)
+
+    assert panel.edit_all_button.isEnabled()
+    assert panel.apply_bulk_texts(["Opening line", "Updated lyric"])
+
+    assert changed.count() == 1
+    updated = changed.at(0)[0]
+    assert [item.text for item in updated.text_overlays] == [
+        "Opening line",
+        "Updated lyric",
+    ]
+    assert [item.overlay_id for item in updated.text_overlays] == [
+        item.overlay_id for item in timeline.text_overlays
+    ]
+    assert updated.text_overlays[0].start_seconds == 0.5
+    assert updated.text_overlays[0].duration_seconds == 1.0
+    assert updated.text_overlays[0].font_size == 64
+    assert updated.text_overlays[0].color == "#AABBCC"
+    assert updated.text_overlays[1].animation_in == "pop"
+    assert updated.text_overlays[1].opacity == 0.7
+    assert updated.items == timeline.items
+    assert panel._selected_overlay_id == selected_id
+    panel.close()
+
+
+def test_bulk_text_edit_rejects_empty_or_wrong_count_without_partial_changes(
+    application,
+) -> None:
+    from aesthetic_studio.project.models import TextOverlay
+
+    timeline = _timeline()
+    timeline.text_overlays = [
+        TextOverlay(text="First", start_seconds=0, duration_seconds=1),
+        TextOverlay(text="Second", start_seconds=1, duration_seconds=1),
+    ]
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    changed = QSignalSpy(panel.timeline_changed)
+
+    assert not panel.apply_bulk_texts(["Only one"])
+    assert "Expected 2 text entries" in panel.status.text()
+    assert not panel.apply_bulk_texts(["Replacement", "  "])
+    assert "cannot be empty" in panel.status.text()
+    assert [item.text for item in panel.timeline.text_overlays] == ["First", "Second"]
+    assert changed.count() == 0
+    panel.close()
