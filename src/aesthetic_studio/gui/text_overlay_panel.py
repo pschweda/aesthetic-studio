@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -273,6 +274,10 @@ class TextOverlayEditorPanel(QWidget):
         self.remove_button.clicked.connect(self.remove_overlay)
         self.remove_button.setEnabled(False)
         buttons.addWidget(self.remove_button)
+        self.clear_all_button = QPushButton("Remove all text", self)
+        self.clear_all_button.clicked.connect(self.remove_all_overlays)
+        self.clear_all_button.setEnabled(False)
+        buttons.addWidget(self.clear_all_button)
         self.edit_all_button = QPushButton("Edit all text…", self)
         self.edit_all_button.clicked.connect(self.edit_all_texts)
         self.edit_all_button.setEnabled(False)
@@ -527,6 +532,7 @@ class TextOverlayEditorPanel(QWidget):
         self.add_button.setEnabled(has_visuals)
         self.edit_all_button.setEnabled(bool(timeline.text_overlays))
         self.apply_style_all_button.setEnabled(bool(timeline.text_overlays))
+        self.clear_all_button.setEnabled(bool(timeline.text_overlays))
         self.preview_time.setMaximum(self._visual_duration())
         if has_visuals:
             self.duration.setValue(min(3.0, self._visual_duration()))
@@ -569,8 +575,10 @@ class TextOverlayEditorPanel(QWidget):
                     self.table.setItem(row, column, cell)
         self.table.resizeColumnsToContents()
         self.table.blockSignals(False)
-        self.edit_all_button.setEnabled(bool(self.timeline and self.timeline.text_overlays))
-        self.apply_style_all_button.setEnabled(bool(self.timeline and self.timeline.text_overlays))
+        has_overlays = bool(self.timeline and self.timeline.text_overlays)
+        self.edit_all_button.setEnabled(has_overlays)
+        self.apply_style_all_button.setEnabled(has_overlays)
+        self.clear_all_button.setEnabled(has_overlays)
 
     def edit_all_texts(self) -> None:
         """Open a table editor for changing every overlay's text in one pass."""
@@ -956,6 +964,36 @@ class TextOverlayEditorPanel(QWidget):
         self._populate()
         self._selection_changed()
         self.status.setText("Text layer removed. Save the project to keep this change.")
+        self.timeline_changed.emit(updated)
+
+    def remove_all_overlays(self) -> None:
+        """Remove every text layer after explicit confirmation."""
+        if self.timeline is None or not self.timeline.text_overlays:
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Remove all text layers?",
+            (
+                f"This will permanently remove all {len(self.timeline.text_overlays)} "
+                "text layers from the current project. Footage, audio, timing and "
+                "visual effects will remain unchanged. Continue?"
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        updated = self._with_overlays([])
+        self.timeline = updated
+        self._selected_overlay_id = None
+        self._populate()
+        self.text.clear()
+        self._selection_changed()
+        self.status.setText(
+            "All text layers removed. Save the project to keep this change."
+        )
         self.timeline_changed.emit(updated)
 
     def select_overlay(self, overlay_id: str) -> bool:
