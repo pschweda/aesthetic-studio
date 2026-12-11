@@ -1059,6 +1059,7 @@ def render_timeline(
     filter_script_path: Path | None = None
     fontconfig_directory: Path | None = None
     text_file_directory: str | None = None
+    preserve_text_file_directory = False
     process_environment: dict[str, str] | None = None
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -1217,6 +1218,11 @@ def render_timeline(
                 if diagnostic_path is not None
                 else " Could not save the exact filtergraph diagnostic."
             )
+            if text_file_directory is not None:
+                preserve_text_file_directory = True
+                diagnostic_note += (
+                    f" Text overlay files retained at: {text_file_directory}"
+                )
             raise FFmpegRenderError(
                 f"FFmpeg exited with code {completed.returncode}: "
                 f"{message}{diagnostic_note}"
@@ -1287,5 +1293,5 @@ def render_timeline(
                 pass
         if fontconfig_directory is not None:
             shutil.rmtree(fontconfig_directory, ignore_errors=True)
-        if text_file_directory is not None:
+        if text_file_directory is not None and not preserve_text_file_directory:
             shutil.rmtree(text_file_directory, ignore_errors=True)
