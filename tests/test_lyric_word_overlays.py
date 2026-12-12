@@ -15,6 +15,7 @@ from aesthetic_studio.project.models import (
     TimelineItemKind,
 )
 from aesthetic_studio.text.lyric_overlays import (
+    _fit_lyric_text,
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,
     create_lyric_word_overlays,
