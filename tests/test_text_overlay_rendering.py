@@ -60,8 +60,11 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     assert "text=Snowy Days:expansion=none" in command.filter_complex
     assert "fontsize=64" in command.filter_complex
     assert "fontcolor=#F4F4F4@0.75" in command.filter_complex
-    assert "x=640-text_w/2" in command.filter_complex
-    assert "y=554.4" in command.filter_complex
+    assert "x=64" in command.filter_complex
+    assert "boxw=1152" in command.filter_complex
+    assert "boxh=648" in command.filter_complex
+    assert "text_align=MC" in command.filter_complex
+    assert "y=230.4" in command.filter_complex
     assert f"fontfile={font_file}" in command.filter_complex
     assert "enable='between(t,1.5,4.5)'" in command.filter_complex
     assert "-map" in command.arguments
@@ -88,8 +91,9 @@ def test_dynamic_font_size_fits_text_to_safe_margins_and_static_size_is_preserve
         _timeline(tmp_path, [dynamic]), tmp_path / "dynamic.mp4"
     )
     assert f"fontsize={dynamic.resolved_font_size(1280, 720)}" in command.filter_complex
-    assert "x=640-text_w/2" in command.filter_complex
-    assert "y=360" in command.filter_complex
+    assert "x=128" in command.filter_complex
+    assert "y=36" in command.filter_complex
+    assert "text_align=MM" in command.filter_complex
 
 
 def test_drawtext_escapes_filter_special_characters(
@@ -250,13 +254,13 @@ def test_default_text_overlay_has_no_animation_alpha_filter(
 @pytest.mark.parametrize(
     ("alignment", "expected_x"),
     [
-        ("left", "x=64"),
-        ("center", "x=640-text_w/2"),
-        ("right", "x=1216-text_w"),
-        ("justify", "x=64"),
+        ("left", "text_align=ML"),
+        ("center", "text_align=MC"),
+        ("right", "text_align=MR"),
+        ("justify", "text_align=ML"),
     ],
 )
-def test_alignment_anchors_to_safe_area_edges(
+def test_horizontal_alignment_is_applied_inside_the_margin_box(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     alignment: str,
@@ -273,6 +277,8 @@ def test_alignment_anchors_to_safe_area_edges(
     ).filter_complex
 
     assert expected_x in graph
+    assert "boxw=1152" in graph
+    assert "boxh=648" in graph
 
 
 def test_horizontal_offset_moves_text_relative_to_its_alignment_anchor(
@@ -289,3 +295,33 @@ def test_horizontal_offset_moves_text_relative_to_its_alignment_anchor(
     ).filter_complex
 
     assert "x=230.4" in graph
+
+
+@pytest.mark.parametrize(
+    ("vertical_alignment", "expected"),
+    [
+        ("offset", "text_align=ML"),
+        ("top", "text_align=TL"),
+        ("middle", "text_align=ML"),
+        ("bottom", "text_align=BL"),
+    ],
+)
+def test_vertical_alignment_modes_control_margin_box_placement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    vertical_alignment: str,
+    expected: str,
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Vertical", start_seconds=0, duration_seconds=2,
+        vertical_alignment=vertical_alignment, y=0.8,
+    )
+    graph = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / f"vertical-{vertical_alignment}.mp4"
+    ).filter_complex
+    assert expected in graph
+    if vertical_alignment == "offset":
+        assert "y=230.4" in graph
+    else:
+        assert "y=36" in graph
