@@ -245,22 +245,14 @@ def _text_overlay_filter(
     content_width = timeline.width * (1 - overlay.margin_left - overlay.margin_right)
     content_height = timeline.height * (1 - overlay.margin_top - overlay.margin_bottom)
     box_padding = overlay.box_padding if overlay.box_enabled else 0
-    alignment_anchor = {
-        "left": 0.0, "center": 0.5, "right": 1.0, "justify": 0.0,
-    }.get(overlay.alignment, 0.5)
-    anchor_fraction = min(1.0, max(0.0, alignment_anchor + overlay.x - 0.5))
-    x = content_left + anchor_fraction * content_width
-    if overlay.alignment in {"left", "justify"}:
-        x += box_padding
-    elif overlay.alignment == "right":
-        x -= box_padding
-    if overlay.alignment == "center":
-        x_expression = f"{_number(x)}-text_w/2"
-    elif overlay.alignment == "right":
-        x_expression = f"{_number(x)}-text_w"
-    else:
-        x_expression = _number(x)
-    y_expression = _number(content_top + overlay.y * content_height + box_padding)
+    x = content_left + (overlay.x - 0.5) * content_width
+    y = (
+        content_top + (overlay.y - 0.5) * content_height
+        if overlay.vertical_alignment == "offset"
+        else content_top
+    )
+    x_expression = _number(x)
+    y_expression = _number(y)
     start = _number(overlay.start_seconds)
     end = _number(overlay.end_seconds)
     distance = overlay.animation_distance
@@ -375,6 +367,19 @@ def _text_overlay_filter(
         f"fontcolor={overlay.color}@{_number(overlay.opacity)}",
         f"x={x_option}",
         f"y={y_option}",
+        f"boxw={max(1, round(content_width))}",
+        f"boxh={max(1, round(content_height))}",
+        "text_align="
+        + (
+            {"left": "L", "center": "C", "right": "R", "justify": "L"}.get(
+                overlay.alignment, "C"
+            )
+        )
+        + (
+            {"offset": "M", "top": "T", "middle": "M", "bottom": "B"}.get(
+                overlay.vertical_alignment, "M"
+            )
+        ),
         "fix_bounds=1",
         (
             f"enable='{enable_expression}'"
@@ -430,12 +435,14 @@ def _text_overlay_filter(
                 ),
             ]
         )
-    shadow_effect = sum(
-        effect.intensity for effect in active_text_effects if effect.effect == "drop-shadow"
-    )
+    shadow_layers = [
+        effect for effect in active_text_effects if effect.effect == "drop-shadow"
+    ]
+    shadow_effect = min(1.0, sum(effect.intensity for effect in shadow_layers))
+    shadow_radius = max((effect.radius for effect in shadow_layers), default=0.0)
     shadow_x = max(overlay.shadow_x, round(5 * shadow_effect))
     shadow_y = max(overlay.shadow_y, round(5 * shadow_effect))
-    if shadow_x or shadow_y:
+    if (shadow_x or shadow_y) and not (shadow_effect > 0 and shadow_radius > 0):
         shadow_opacity = max(
             0.65 if overlay.shadow_x or overlay.shadow_y else 0.0,
             0.7 * shadow_effect,
@@ -460,6 +467,59 @@ def _text_overlay_filter(
     )
     source_label = input_label
     filters = []
+    if include_glow and shadow_effect > 0 and shadow_radius > 0:
+        shadow_suffix = output_label or str(index)
+        shadow_base = f"tshadowbase{shadow_suffix}"
+        shadow_text = f"tshadowtext{shadow_suffix}"
+        shadow_blurred = f"tshadowblur{shadow_suffix}"
+        shadow_output = f"tshadowoverlay{shadow_suffix}"
+        shadow_color = overlay.shadow_color.strip()
+        if shadow_color.startswith("#"):
+            shadow_color = f"0x{shadow_color[1:]}"
+        shadow_timeline = replace(
+            timeline,
+            text_effect_layers=[
+                effect for effect in active_text_effects if effect.effect == "wobble"
+            ],
+        )
+        shadow_overlay = replace(
+            overlay,
+            x=min(1.0, max(0.0, overlay.x + shadow_x / max(content_width, 1))),
+            y=min(1.0, max(0.0, overlay.y + shadow_y / max(content_height, 1))),
+            color=overlay.shadow_color,
+            opacity=overlay.opacity * shadow_effect,
+            shadow_x=0,
+            shadow_y=0,
+            outline_width=0,
+            box_enabled=False,
+            background_enabled=False,
+        )
+        filters.append(
+            f"color=c={shadow_color}@0.0:s={timeline.width}x{timeline.height}:"
+            f"r={_number(timeline.frame_rate)}:d={_number(timeline.duration_seconds)},"
+            f"format=rgba[{shadow_base}]"
+        )
+        filters.append(
+            _text_overlay_filter(
+                shadow_overlay,
+                index,
+                shadow_timeline,
+                shadow_base,
+                text=text,
+                text_file_path=text_file_path,
+                enable_expression=enable_expression,
+                output_label=shadow_text,
+                include_glow=False,
+            )
+        )
+        filters.append(
+            f"[{shadow_text}]gblur=sigma={_number(shadow_radius)}:steps=2[{shadow_blurred}]"
+        )
+        filters.append(
+            f"[{source_label}][{shadow_blurred}]"
+            f"overlay=eof_action=pass:shortest=1[{shadow_output}]"
+        )
+        source_label = shadow_output
     if include_glow and blur_strength > 0 and blur_radius > 0:
         glow_suffix = output_label or str(index)
         glow_base = f"tglowbase{glow_suffix}"
@@ -475,7 +535,7 @@ def _text_overlay_filter(
             timeline,
             text_effect_layers=[
                 effect for effect in active_text_effects
-                if effect.effect in {"wobble", "drop-shadow"}
+                if effect.effect == "wobble"
             ],
         )
         glow_overlay = replace(
