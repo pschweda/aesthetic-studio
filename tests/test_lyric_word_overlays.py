@@ -236,6 +236,7 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
     frame_width = 240
     available_width = frame_width * 0.9
     font = ImageFont.load_default(size=20)
+    space_width = font.getlength(" ")
     result = _fit_lyric_text(
         "one two three four five six",
         frame_width=frame_width,
@@ -244,17 +245,25 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
         margin_right=0.05,
         alignment="justify",
     )
+
     lines = result.splitlines()
     assert len(lines) > 1
-    space_width = font.getlength(" ")
     for line in lines:
         words = line.split()
-        measured_width = font.getlength(line)
-        assert measured_width <= available_width
         if len(words) == 1:
-            assert abs((available_width / 2) - (measured_width / 2)) <= space_width / 2 + 1
+            expected_padding = max(
+                0,
+                int((available_width - font.getlength(words[0])) / (2 * space_width)),
+            )
+            assert len(line) - len(line.lstrip(" ")) == expected_padding
         else:
-            # Discrete space glyphs can leave less than one space-width of slack
-            # per inter-word gap; requiring literal double spaces is too strict.
-            assert measured_width >= available_width - len(words) * space_width - 1
-"
+            expected_spaces = max(
+                1,
+                int(
+                    (available_width - sum(font.getlength(word) for word in words))
+                    / (space_width * (len(words) - 1))
+                ),
+            )
+            gaps = line.strip().split(" ")
+            assert len(gaps) == len(words)
+            assert all(len(gap) == expected_spaces for gap in gaps[:-1])
