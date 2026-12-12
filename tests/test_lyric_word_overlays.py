@@ -229,6 +229,8 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
 
 
 def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() -> None:
+    import re
+
     from PIL import ImageFont
 
     from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
@@ -264,6 +266,7 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
                     / (space_width * (len(words) - 1))
                 ),
             )
-            gaps = line.strip().split(" ")
-            assert len(gaps) == len(words)
-            assert all(len(gap) == expected_spaces for gap in gaps[:-1])
+            assert re.split(r" +", line.strip()) == words
+            space_runs = re.findall(r" +", line.strip())
+            assert len(space_runs) == len(words) - 1
+            assert all(len(spaces) == expected_spaces for spaces in space_runs)
