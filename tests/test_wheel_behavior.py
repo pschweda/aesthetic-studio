@@ -38,9 +38,7 @@ def _wheel_event() -> QWheelEvent:
     )
 
 
-def test_unfocused_spinbox_ignores_mouse_wheel_but_focused_spinbox_accepts_it(
-    application,
-) -> None:
+def test_spinbox_ignores_mouse_wheel_even_when_focused(application) -> None:
     parent = QWidget()
     spin = QSpinBox(parent)
     spin.setRange(0, 100)
@@ -58,11 +56,12 @@ def test_unfocused_spinbox_ignores_mouse_wheel_but_focused_spinbox_accepts_it(
     spin.setFocus()
     application.processEvents()
     assert spin.hasFocus()
-    assert not event_filter.eventFilter(spin, _wheel_event())
+    assert event_filter.eventFilter(spin, _wheel_event())
+    assert spin.value() == 50
     parent.close()
 
 
-def test_unfocused_preview_slider_does_not_seek_on_mouse_wheel(application) -> None:
+def test_preview_slider_does_not_seek_on_mouse_wheel(application) -> None:
     parent = QWidget()
     slider = QSlider(Qt.Orientation.Horizontal, parent)
     slider.setRange(0, 100)
