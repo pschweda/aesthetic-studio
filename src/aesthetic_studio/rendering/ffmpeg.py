@@ -237,6 +237,7 @@ def _text_overlay_filter(
     enable_expression: str | None = None,
     output_label: str | None = None,
     include_glow: bool = True,
+    include_soft_blur: bool = True,
     draw_sharp_text: bool = True,
 ) -> str:
     """Append one timed drawtext layer to the current video stream."""
@@ -520,7 +521,7 @@ def _text_overlay_filter(
             f"overlay=eof_action=pass:shortest=1[{shadow_output}]"
         )
         source_label = shadow_output
-    if include_glow and blur_strength > 0 and blur_radius > 0:
+    if include_glow and include_soft_blur and blur_strength > 0 and blur_radius > 0:
         glow_suffix = output_label or str(index)
         glow_base = f"tglowbase{glow_suffix}"
         glow_text = f"tglowtext{glow_suffix}"
@@ -590,6 +591,145 @@ def _text_overlay_filter(
         f"[{source_label}]drawtext={':'.join(options)}[{output_label}]"
     )
     return ";".join(filters)
+
+
+
+def _append_shared_text_glow(
+    filters: list[str],
+    timeline: Timeline,
+    video_label: str,
+    duration: float,
+    text_file_paths: Mapping[tuple[int, int | None], str] | None,
+) -> tuple[list[str], str]:
+    """Blur a combined glyph mask once per text color, not once per overlay."""
+    blur_effects = [
+        effect for effect in timeline.text_effect_layers
+        if effect.enabled and effect.intensity > 0
+        and effect.effect == "soft-blur" and effect.radius > 0
+    ]
+    overlays = [
+        (index, overlay)
+        for index, overlay in enumerate(timeline.text_overlays)
+        if overlay.text
+    ]
+    if not blur_effects or not overlays:
+        return filters, video_label
+
+    strength = min(1.0, sum(effect.intensity for effect in blur_effects))
+    radius = max(effect.radius for effect in blur_effects)
+    grouped: dict[str, list[tuple[int, TextOverlay]]] = {}
+    for index, overlay in overlays:
+        grouped.setdefault(overlay.color, []).append((index, overlay))
+
+    mask_timeline = replace(
+        timeline,
+        text_effect_layers=[
+            effect for effect in timeline.text_effect_layers
+            if effect.enabled and effect.intensity > 0 and effect.effect == "wobble"
+        ],
+    )
+
+    for group_index, (text_color, group_overlays) in enumerate(grouped.items()):
+        current_mask = f"tglowmaskbase{group_index}"
+        filters.append(
+            f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
+            f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+            f"format=rgba[{current_mask}]"
+        )
+
+        for index, overlay in group_overlays:
+            mask_overlay = replace(
+                overlay,
+                color="#FFFFFF",
+                outline_width=0,
+                shadow_x=0,
+                shadow_y=0,
+                box_enabled=False,
+                background_enabled=False,
+            )
+            if overlay.animation_in == "typewriter":
+                character_count = len(overlay.text)
+                reveal_duration = overlay.animation_in_seconds
+                for character_index in range(character_count):
+                    step_start = (
+                        overlay.start_seconds
+                        + reveal_duration * character_index / character_count
+                    )
+                    step_end = (
+                        overlay.start_seconds
+                        + reveal_duration * (character_index + 1) / character_count
+                        if character_index < character_count - 1
+                        else overlay.end_seconds
+                    )
+                    enable = (
+                        f"gte(t,{_number(step_start)})*"
+                        f"lt(t,{_number(step_end)})"
+                        if character_index < character_count - 1
+                        else (
+                            f"gte(t,{_number(step_start)})*"
+                            f"lte(t,{_number(overlay.end_seconds)})"
+                        )
+                    )
+                    text_path = (text_file_paths or {}).get((index, character_index))
+                    next_mask = f"tglowmasktype{group_index}_{index}_{character_index}"
+                    filters.append(
+                        _text_overlay_filter(
+                            mask_overlay,
+                            index,
+                            mask_timeline,
+                            current_mask,
+                            text=overlay.text[: character_index + 1],
+                            text_file_path=text_path,
+                            enable_expression=enable,
+                            output_label=next_mask,
+                            include_glow=False,
+                        )
+                    )
+                    current_mask = next_mask
+            else:
+                text_path = (text_file_paths or {}).get((index, None))
+                next_mask = f"tglowmasktext{group_index}_{index}"
+                filters.append(
+                    _text_overlay_filter(
+                        mask_overlay,
+                        index,
+                        mask_timeline,
+                        current_mask,
+                        text_file_path=text_path,
+                        output_label=next_mask,
+                        include_glow=False,
+                    )
+                )
+                current_mask = next_mask
+
+        blurred_mask = f"tglowmaskblur{group_index}"
+        filters.append(
+            f"[{current_mask}]alphaextract,"
+            f"gblur=sigma={_number(radius)}:steps=2,"
+            f"lut=y='val*{_number(strength)}'[{blurred_mask}]"
+        )
+
+        color = text_color.strip()
+        if color.startswith("#"):
+            color = f"0x{color[1:]}"
+        color_source = f"tglowcolor{group_index}"
+        glow_rgba = f"tglowrgba{group_index}"
+        glow_output = f"tglowoutput{group_index}"
+        filters.append(
+            f"color=c={color}:s={timeline.width}x{timeline.height}:"
+            f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+            f"format=rgba[{color_source}]"
+        )
+        filters.append(
+            f"[{color_source}][{blurred_mask}]alphamerge[{glow_rgba}]"
+        )
+        filters.append(
+            f"[{video_label}][{glow_rgba}]"
+            f"overlay=eof_action=pass:shortest=1[{glow_output}]"
+        )
+        video_label = glow_output
+
+    return filters, video_label
 
 
 def _validate_timeline(timeline: Timeline) -> tuple[float, AudioTrack | None]:
@@ -1208,121 +1348,77 @@ def build_ffmpeg_command(
             )
             video_label = output_label
 
-        if any(
-            effect.enabled and effect.intensity > 0 and effect.effect == "soft-blur"
-            and effect.radius > 0
-            for effect in timeline.text_effect_layers
-        ):
-            for index, overlay in enumerate(timeline.text_overlays):
-                if not overlay.text:
-                    continue
-                if overlay.animation_in == "typewriter":
-                    character_count = len(overlay.text)
-                    reveal_duration = overlay.animation_in_seconds
-                    for character_index in range(character_count):
-                        step_start = (
-                            overlay.start_seconds
-                            + reveal_duration * character_index / character_count
-                        )
-                        step_end = (
-                            overlay.start_seconds
-                            + reveal_duration * (character_index + 1) / character_count
-                            if character_index < character_count - 1
-                            else overlay.end_seconds
-                        )
-                        enable = (
-                            f"gte(t,{_number(step_start)})*"
-                            f"lt(t,{_number(step_end)})"
-                            if character_index < character_count - 1
-                            else (
-                                f"gte(t,{_number(step_start)})*"
-                                f"lte(t,{_number(overlay.end_seconds)})"
-                            )
-                        )
-                        text_path = (text_file_paths or {}).get((index, character_index))
-                        glow_label = f"vtextglow{index}_{character_index}"
-                        filters.append(
-                            _text_overlay_filter(
-                                overlay, index, timeline, video_label,
-                                text=overlay.text[: character_index + 1],
-                                text_file_path=text_path,
-                                enable_expression=enable,
-                                output_label=glow_label,
-                                draw_sharp_text=False,
-                            )
-                        )
-                        video_label = glow_label
-                else:
-                    text_path = (text_file_paths or {}).get((index, None))
-                    glow_label = f"vtextglow{index}"
-                    filters.append(
-                        _text_overlay_filter(
-                            overlay, index, timeline, video_label,
-                            text_file_path=text_path,
-                            output_label=glow_label,
-                            draw_sharp_text=False,
-                        )
-                    )
-                    video_label = glow_label
-    else:
-        for index, overlay in enumerate(timeline.text_overlays):
-            if not overlay.text:
-                continue
-            if overlay.animation_in != "typewriter":
-                text_path = (text_file_paths or {}).get((index, None))
-                filters.append(
-                    _text_overlay_filter(
-                        overlay, index, timeline, video_label, text_file_path=text_path,
-                    )
-                )
-                video_label = f"vtext{index}"
-                continue
+    filters, video_label = _append_shared_text_glow(
+        filters, timeline, video_label, duration, text_file_paths
+    )
 
-            character_count = len(overlay.text)
-            reveal_duration = overlay.animation_in_seconds
-            for character_index in range(character_count):
-                step_start = (
-                    overlay.start_seconds
-                    + reveal_duration * character_index / character_count
+    for index, overlay in enumerate(timeline.text_overlays):
+        if not overlay.text:
+            continue
+        if overlay.animation_in != "typewriter":
+            text_path = (text_file_paths or {}).get((index, None))
+            filters.append(
+                _text_overlay_filter(
+                    overlay,
+                    index,
+                    timeline,
+                    video_label,
+                    text_file_path=text_path,
+                    include_soft_blur=False,
                 )
-                step_end = (
-                    overlay.start_seconds
-                    + reveal_duration * (character_index + 1) / character_count
-                    if character_index < character_count - 1
-                    else overlay.end_seconds
-                )
-                text_label = f"twtext{index}_{character_index}"
-                enable = (
+            )
+            video_label = f"vtext{index}"
+            continue
+
+        character_count = len(overlay.text)
+        reveal_duration = overlay.animation_in_seconds
+        for character_index in range(character_count):
+            step_start = (
+                overlay.start_seconds
+                + reveal_duration * character_index / character_count
+            )
+            step_end = (
+                overlay.start_seconds
+                + reveal_duration * (character_index + 1) / character_count
+                if character_index < character_count - 1
+                else overlay.end_seconds
+            )
+            text_label = f"twtext{index}_{character_index}"
+            enable = (
+                f"gte(t,{_number(step_start)})*"
+                f"lt(t,{_number(step_end)})"
+                if character_index < character_count - 1
+                else (
                     f"gte(t,{_number(step_start)})*"
-                    f"lt(t,{_number(step_end)})"
-                    if character_index < character_count - 1
-                    else (
-                        f"gte(t,{_number(step_start)})*"
-                        f"lte(t,{_number(overlay.end_seconds)})"
-                    )
+                    f"lte(t,{_number(overlay.end_seconds)})"
                 )
-                text_path = (text_file_paths or {}).get((index, character_index))
-                base_label = f"twbase{index}_{character_index}"
-                filters.append(
-                    f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
-                    f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
-                    f"format=rgba[{base_label}]"
+            )
+            text_path = (text_file_paths or {}).get((index, character_index))
+            base_label = f"twbase{index}_{character_index}"
+            filters.append(
+                f"color=c=black@0.0:s={timeline.width}x{timeline.height}:"
+                f"r={_number(timeline.frame_rate)}:d={_number(duration)},"
+                f"format=rgba[{base_label}]"
+            )
+            filters.append(
+                _text_overlay_filter(
+                    overlay,
+                    index,
+                    timeline,
+                    base_label,
+                    text=overlay.text[: character_index + 1],
+                    text_file_path=text_path,
+                    enable_expression=enable,
+                    output_label=text_label,
+                    include_soft_blur=False,
                 )
-                filters.append(
-                    _text_overlay_filter(
-                        overlay, index, timeline, base_label,
-                        text=overlay.text[: character_index + 1],
-                        text_file_path=text_path,
-                        enable_expression=enable,
-                        output_label=text_label,
-                    )
-                )
-                next_label = f"vtype{index}_{character_index}"
-                filters.append(
-                    f"[{video_label}][{text_label}]"
-                    f"overlay=eof_action=pass:shortest=1[{next_label}]"
-                )
-                video_label = next_label
+            )
+            next_label = f"vtype{index}_{character_index}"
+            filters.append(
+                f"[{video_label}][{text_label}]"
+                f"overlay=eof_action=pass:shortest=1[{next_label}]"
+            )
+            video_label = next_label
 
     filters, video_label = _apply_visual_effect_scope(
         filters, timeline, video_label, "composition"
