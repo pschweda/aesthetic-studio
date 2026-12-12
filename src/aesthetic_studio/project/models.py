@@ -340,6 +340,7 @@ class TextEffectLayer:
     intensity: float = 0.35
     enabled: bool = True
     layer_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    radius: float = 12.0
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.layer_id, "layer_id")
@@ -348,6 +349,7 @@ class TextEffectLayer:
         }:
             raise TimelineValidationError("Unsupported text effect layer type.")
         _validate_number(self.intensity, "text effect intensity", minimum=0.0, maximum=1.0)
+        _validate_number(self.radius, "text effect radius", minimum=0.0, maximum=80.0)
         if not isinstance(self.enabled, bool):
             raise TimelineValidationError("text effect enabled must be a boolean.")
 

@@ -669,3 +669,22 @@ def test_remove_all_text_layers_cancel_keeps_everything_unchanged(
     assert panel.table.rowCount() == 1
     assert panel.clear_all_button.isEnabled()
     panel.close()
+
+
+def test_text_effect_dialog_exposes_adjustable_gaussian_blur_radius(application) -> None:
+    dialog = EffectStackDialog(
+        "Text effects",
+        TextEffectLayer,
+        (("Gaussian blur / glow", "soft-blur"),),
+        [TextEffectLayer("soft-blur", 0.35, radius=18.0)],
+        radius_field="radius",
+    )
+
+    assert dialog.radius is not None
+    assert dialog.radius.isEnabled()
+    assert dialog.radius.value() == 18.0
+
+    dialog.radius.setValue(27.5)
+
+    assert dialog.layers[0].radius == 27.5
+    dialog.close()
