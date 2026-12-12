@@ -6,6 +6,18 @@ from functools import lru_cache
 from pathlib import Path
 
 
+WHISPER_MODELS = (
+    "tiny",
+    "base",
+    "small",
+    "medium",
+    "large-v1",
+    "large-v2",
+    "large-v3",
+    "large-v3-turbo",
+)
+
+
 class LyricTranscriptionError(RuntimeError):
     """Raised when local lyric transcription cannot be completed."""
 
@@ -43,8 +55,9 @@ def transcribe_audio(
     source = Path(audio_path).expanduser()
     if not source.is_file():
         raise LyricTranscriptionError(f"Soundtrack does not exist: {source}")
-    if model_size not in {"tiny", "base", "small", "medium"}:
-        raise LyricTranscriptionError("Choose a Whisper model: tiny, base, small or medium.")
+    if model_size not in WHISPER_MODELS:
+        choices = ", ".join(WHISPER_MODELS)
+        raise LyricTranscriptionError(f"Choose a supported Whisper model: {choices}.")
     if device not in {"cpu", "cuda"}:
         raise LyricTranscriptionError("Whisper device must be 'cpu' or 'cuda'.")
 

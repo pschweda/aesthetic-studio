@@ -26,8 +26,13 @@ Install the optional local speech-to-text backend:
 In the Lyrics tab, choose a Whisper model and select **Transcribe soundtrack**.
 The transcription runs in a background worker and uses the project's single
 soundtrack, which must start at zero with no source in-point. The first run may
-download model weights. The tiny and base models are quicker; small and medium
-can improve recognition at the cost of more processing time and memory.
+download model weights. Available models are tiny, base, small, medium, large-v1, large-v2, large-v3
+and large-v3-turbo. The existing base selection remains the default; choosing
+an advanced model is entirely optional. Larger models can require substantially
+more memory and may take longer, particularly on CPU. Large-v3-turbo is an
+optimized large model designed to run considerably faster than full large while
+retaining similar recognition quality. Each selected model is downloaded only
+when first used and then cached locally.
 
 Whisper returns phrase segments as editable plain text. Review and correct
 names, slang, ad-libs, repeated words and line breaks in the transcript editor,

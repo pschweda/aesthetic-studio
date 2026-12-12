@@ -59,6 +59,31 @@ def test_transcription_returns_whisper_segments_as_editable_lines(
     }
 
 
+@pytest.mark.parametrize("model_size", ["large-v3", "large-v3-turbo"])
+def test_transcription_accepts_advanced_whisper_models(
+    tmp_path: Path, monkeypatch, model_size: str
+) -> None:
+    _load_whisper_model.cache_clear()
+    audio = tmp_path / "song.wav"
+    audio.touch()
+    loaded = []
+
+    class Model:
+        def transcribe(self, *_args, **_kwargs):
+            return {"text": "advanced model transcript"}
+
+    monkeypatch.setitem(
+        sys.modules,
+        "whisper",
+        SimpleNamespace(
+            load_model=lambda model, device: (loaded.append((model, device)) or Model())
+        ),
+    )
+
+    assert transcribe_audio(audio, model_size=model_size) == "advanced model transcript"
+    assert loaded == [(model_size, "cpu")]
+
+
 def test_transcription_reuses_loaded_model_for_multiple_audio_files(
     tmp_path: Path, monkeypatch
 ) -> None:
