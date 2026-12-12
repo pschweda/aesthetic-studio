@@ -375,6 +375,7 @@ def _text_overlay_filter(
                 overlay.vertical_alignment, "M"
             )
         )
+        + "+"
         + (
             {"left": "L", "center": "C", "right": "R", "justify": "L"}.get(
                 overlay.alignment, "C"
