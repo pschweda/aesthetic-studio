@@ -425,8 +425,7 @@ def _text_overlay_filter(
             [
                 f"borderw={border_width}",
                 (
-                    f"bordercolor={overlay.color}@{_number(min(0.45, 0.18 * blur_strength))}"
-                    if blur_strength else f"bordercolor={overlay.outline_color}"
+                    f"bordercolor={overlay.outline_color}"
                 ),
             ]
         )
@@ -459,10 +458,11 @@ def _text_overlay_filter(
     source_label = input_label
     filters = []
     if include_glow and blur_strength > 0 and blur_radius > 0:
-        glow_base = f"tglowbase{index}"
-        glow_text = f"tglowtext{index}"
-        glow_blurred = f"tglowblur{index}"
-        glow_output = f"tglowoverlay{index}"
+        glow_suffix = output_label or str(index)
+        glow_base = f"tglowbase{glow_suffix}"
+        glow_text = f"tglowtext{glow_suffix}"
+        glow_blurred = f"tglowblur{glow_suffix}"
+        glow_output = f"tglowoverlay{glow_suffix}"
         glow_color = overlay.color.strip()
         if glow_color.startswith("#"):
             glow_color = f"0x{glow_color[1:]}"
