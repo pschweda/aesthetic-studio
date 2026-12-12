@@ -117,7 +117,9 @@ def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
 
     assert "gblur=sigma=12:steps=2" in graph
     assert "borderw=2" not in graph
-    assert "shadowx=3" in graph
+    assert "tshadowbasevtextglow0" in graph
+    assert "tshadowblurvtextglow0" in graph
+    assert "shadowx=" not in graph
     assert "sin(t*2.7)" in graph
     assert "maskedmerge" in graph
     assert "lut=y='val*0.4'" in graph
@@ -395,6 +397,7 @@ def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path
         ],
         text_effect_layers=[
             TextEffectLayer("soft-blur", 0.6, radius=4.0),
+            TextEffectLayer("drop-shadow", 0.55, radius=2.0),
             TextEffectLayer("invert-brightness", 0.7),
         ],
     )
@@ -411,3 +414,22 @@ def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path
     assert result.returncode == 0, result.stderr
     assert output.is_file()
     assert output.stat().st_size > 0
+
+
+def test_drop_shadow_effect_uses_configurable_gaussian_radius(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[TextOverlay(text="Shadow", start_seconds=0, duration_seconds=2)],
+        text_effect_layers=[TextEffectLayer("drop-shadow", 0.7, radius=18.0)],
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "shadow-radius.mp4").filter_complex
+
+    assert "tshadowbasevtext0" in graph
+    assert "tshadowtextvtext0" in graph
+    assert "gblur=sigma=18:steps=2" in graph
+    assert "shadowcolor=" not in graph
+    assert graph.index("gblur=sigma=18") < graph.rindex("drawtext=")

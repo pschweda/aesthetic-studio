@@ -195,6 +195,7 @@ class TextOverlay:
     margin_right: float = 0.05
     margin_top: float = 0.05
     margin_bottom: float = 0.05
+    vertical_alignment: str = "offset"
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -212,6 +213,12 @@ class TextOverlay:
             raise TimelineValidationError("font_size must be a positive integer.")
         if not isinstance(self.dynamic_font_size, bool):
             raise TimelineValidationError("dynamic_font_size must be a boolean.")
+        if not isinstance(self.vertical_alignment, str) or self.vertical_alignment not in {
+            "offset", "top", "middle", "bottom"
+        }:
+            raise TimelineValidationError(
+                "vertical_alignment must be offset, top, middle or bottom."
+            )
         for field_name in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
             _validate_number(getattr(self, field_name), field_name, minimum=0, maximum=0.45)
         if self.margin_left + self.margin_right >= 0.95:

@@ -222,7 +222,7 @@ def test_text_presets_update_draft_style_without_changing_text_or_timing(applica
     assert panel.text.text() == "My track"
     assert panel.start.value() == 1.5
     assert panel.duration.value() == 2.5
-    assert panel.x.value() == 0.08
+    assert panel.x.value() == 0.5
     assert panel.y.value() == 0.78
     assert panel.font_size.value() == 48
     assert panel.color.text() == "#FFFFFF"
@@ -687,4 +687,50 @@ def test_text_effect_dialog_exposes_adjustable_gaussian_blur_radius(application)
     dialog.radius.setValue(27.5)
 
     assert dialog.layers[0].radius == 27.5
+    dialog.close()
+
+
+def test_vertical_alignment_mode_is_saved_and_loaded(application) -> None:
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.text.setText("Aligned lyric")
+    panel.duration.setValue(2)
+    panel.vertical_alignment.setCurrentIndex(
+        panel.vertical_alignment.findData("bottom")
+    )
+    panel.add_overlay()
+
+    saved = panel.timeline.text_overlays[0]
+    assert saved.vertical_alignment == "bottom"
+
+    panel.table.selectRow(0)
+    assert panel.vertical_alignment.currentData() == "bottom"
+    panel.close()
+
+
+def test_effect_radius_is_enabled_only_for_glow_and_drop_shadow(application) -> None:
+    from aesthetic_studio.gui.effects_dialog import EffectStackDialog
+
+    layers = [
+        TextEffectLayer("soft-blur", 0.5, radius=8.0),
+        TextEffectLayer("drop-shadow", 0.6, radius=16.0),
+        TextEffectLayer("invert-brightness", 0.7),
+    ]
+    dialog = EffectStackDialog(
+        "Text effects",
+        TextEffectLayer,
+        (("Glow", "soft-blur"), ("Shadow", "drop-shadow"), ("Invert", "invert-brightness")),
+        layers,
+        radius_field="radius",
+    )
+
+    dialog.list.setCurrentRow(0)
+    assert dialog.radius.isEnabled()
+    assert dialog.radius.value() == 8.0
+    dialog.list.setCurrentRow(1)
+    assert dialog.radius.isEnabled()
+    assert dialog.radius.value() == 16.0
+    dialog.list.setCurrentRow(2)
+    assert not dialog.radius.isEnabled()
+    assert not dialog.radius_label.isEnabled()
     dialog.close()

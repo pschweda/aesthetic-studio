@@ -19,6 +19,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     from aesthetic_studio.gui.main_window import MainWindow
 
     application = QApplication(list(argv) if argv is not None else sys.argv)
+    from aesthetic_studio.gui.wheel_behavior import FocusOnlyWheelFilter
+
+    wheel_filter = FocusOnlyWheelFilter(application)
+    application.installEventFilter(wheel_filter)
     application.setApplicationName("Aesthetic Studio")
     window = MainWindow()
     window.show()

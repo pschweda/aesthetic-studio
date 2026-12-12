@@ -65,6 +65,7 @@ class EffectStackDialog(QDialog):
         controls.addWidget(QLabel("Intensity", self))
         controls.addWidget(self.strength)
         self.radius = None
+        self.radius_label = None
         if radius_field is not None:
             self.radius = QDoubleSpinBox(self)
             self.radius.setRange(0, 80)
@@ -72,7 +73,8 @@ class EffectStackDialog(QDialog):
             self.radius.setSingleStep(1)
             self.radius.setSuffix(" px")
             self.radius.valueChanged.connect(self._update_radius)
-            controls.addWidget(QLabel("Blur radius", self))
+            self.radius_label = QLabel("Glow / shadow radius", self)
+            controls.addWidget(self.radius_label)
             controls.addWidget(self.radius)
         self.remove_button = QPushButton("Remove", self)
         self.remove_button.clicked.connect(self._remove_effect)
@@ -98,7 +100,7 @@ class EffectStackDialog(QDialog):
         self.list.clear()
         for layer in self.layers:
             label = f"{layer.effect.replace('-', ' ').title()} · {round(layer.intensity * 100)}%"
-            if self.radius_field and layer.effect == "soft-blur":
+            if self.radius_field and layer.effect in {"soft-blur", "drop-shadow"}:
                 label += f" · {getattr(layer, self.radius_field):g}px"
             item = QListWidgetItem(label)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -124,11 +126,13 @@ class EffectStackDialog(QDialog):
         if self.radius is not None:
             supports_radius = (
                 valid
-                and self.layers[row].effect == "soft-blur"
+                and self.layers[row].effect in {"soft-blur", "drop-shadow"}
                 and hasattr(self.layers[row], self.radius_field)
             )
             self.radius.blockSignals(True)
             self.radius.setEnabled(supports_radius)
+            if self.radius_label is not None:
+                self.radius_label.setEnabled(supports_radius)
             if supports_radius:
                 self.radius.setValue(getattr(self.layers[row], self.radius_field))
             self.radius.blockSignals(False)
