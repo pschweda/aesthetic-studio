@@ -67,14 +67,14 @@ def test_text_effect_layers_round_trip_and_preserve_order(tmp_path: Path) -> Non
     restored = Timeline.from_dict(timeline.to_dict())
 
     assert [
-        (layer.effect, layer.intensity, layer.enabled)
+        (layer.effect, layer.intensity, layer.enabled, layer.radius)
         for layer in restored.text_effect_layers
     ] == [
-        ("soft-blur", 0.2, True),
-        ("drop-shadow", 0.65, True),
-        ("invert-colors", 0.4, True),
-        ("invert-brightness", 1.0, False),
-        ("wobble", 0.3, True),
+        ("soft-blur", 0.2, True, 12.0),
+        ("drop-shadow", 0.65, True, 12.0),
+        ("invert-colors", 0.4, True, 12.0),
+        ("invert-brightness", 1.0, False, 12.0),
+        ("wobble", 0.3, True, 12.0),
     ]
 
 
@@ -115,7 +115,8 @@ def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
 
     graph = build_ffmpeg_command(timeline, tmp_path / "text-effects.mp4").filter_complex
 
-    assert "borderw=2" in graph
+    assert "gblur=sigma=12:steps=2" in graph
+    assert "borderw=2" not in graph
     assert "shadowx=3" in graph
     assert "sin(t*2.7)" in graph
     assert "maskedmerge" in graph
@@ -170,7 +171,7 @@ def test_multiple_text_inversion_layers_get_independent_mask_inputs(
 
     graph = build_ffmpeg_command(timeline, tmp_path / "multiple-inverts.mp4").filter_complex
 
-    assert "[tmasktext0]split=2[tmask0_0][tmask0_1]" in graph
+    assert "[tinvertmasktext0]split=2[tinvertmask0][tinvertmask1]" in graph
     assert graph.count("maskedmerge") == 2
     assert "lut=y='val*0.25'" in graph
     assert "lut=y='val*0.75'" in graph
@@ -296,3 +297,65 @@ def test_effect_layers_are_applied_in_saved_order(tmp_path: Path, monkeypatch) -
     graph = build_ffmpeg_command(timeline, tmp_path / "ordered.mp4").filter_complex
 
     assert graph.index("drawgrid=w=iw") < graph.index("vignette=angle=")
+
+
+def test_many_lyric_overlays_share_one_brightness_inversion_pass(
+    tmp_path: Path, monkeypatch
+) -> None:
+    overlays = [
+        TextOverlay(text=f"word-{index}", start_seconds=index * 0.25, duration_seconds=0.25)
+        for index in range(20)
+    ]
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=overlays,
+        text_effect_layers=[TextEffectLayer("invert-brightness", 0.8)],
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "shared-mask.mp4").filter_complex
+
+    assert graph.count("maskedmerge") == 1
+    assert graph.count("lutyuv=y='maxval-val'") == 1
+    assert graph.count("color=c=black:s=1920x1080") == 1
+    assert graph.count("drawtext=") == 20
+
+
+def test_typewriter_brightness_inversion_uses_one_shared_video_merge(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[
+            TextOverlay(
+                text="LYRICS", start_seconds=0, duration_seconds=2,
+                animation_in="typewriter", animation_in_seconds=1,
+            )
+        ],
+        text_effect_layers=[TextEffectLayer("invert-brightness", 0.8)],
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "typewriter-mask.mp4").filter_complex
+
+    assert graph.count("maskedmerge") == 1
+    assert graph.count("lutyuv=y='maxval-val'") == 1
+    assert graph.count("drawtext=") == len("LYRICS")
+
+
+def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
+    tmp_path: Path, monkeypatch
+) -> None:
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=[TextOverlay(text="Glow", start_seconds=0, duration_seconds=2)],
+        text_effect_layers=[TextEffectLayer("soft-blur", 0.6, radius=24.0)],
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "glow.mp4").filter_complex
+
+    assert "color=c=0xFFFFFF@0.0:s=1920x1080" in graph
+    assert "gblur=sigma=24:steps=2" in graph
+    assert "[vout][tglowblur0]overlay=eof_action=pass:shortest=1[tglowoverlay0]" in graph
+    assert "borderw=" not in graph
