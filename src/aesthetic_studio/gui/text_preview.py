@@ -211,6 +211,22 @@ class TextOverlayPreview(QWidget):
             painter.setFont(font)
             metrics = QFontMetricsF(font)
             display_text = visible_text_at_time(overlay, timestamp)
+            if overlay.alignment == "justify" and display_text.strip():
+                try:
+                    from aesthetic_studio.rendering.fonts import resolve_font_file
+                    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
+                    display_text = _fit_lyric_text(
+                        display_text,
+                        frame_width=self._width,
+                        font_size=base_font_size,
+                        margin_left=overlay.margin_left,
+                        margin_right=overlay.margin_right,
+                        alignment="justify",
+                        font_file=resolve_font_file(overlay.font_family),
+                    )
+                except (OSError, ValueError):
+                    pass
             lines = display_text.splitlines() or [""]
             text_width = max(
                 (metrics.horizontalAdvance(line) for line in lines), default=0.0
