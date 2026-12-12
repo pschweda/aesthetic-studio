@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
 import pytest
 
@@ -324,7 +325,9 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
             assert remaining_width < len(words) * space_width
 
 
-@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="FFmpeg is not installed")
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None, reason="FFmpeg is not installed"
+)
 @pytest.mark.parametrize(
     ("lyric_text", "expected_alignment"),
     [("hello", "center"), ("one two three", "justify")],
@@ -335,7 +338,6 @@ def test_justified_lyric_text_renders_inside_safe_area(
     lyric_text: str,
     expected_alignment: str,
 ) -> None:
-    import shutil
     import subprocess
 
     from PIL import Image
