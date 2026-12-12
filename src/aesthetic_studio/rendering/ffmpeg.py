@@ -237,6 +237,7 @@ def _text_overlay_filter(
     enable_expression: str | None = None,
     output_label: str | None = None,
     include_glow: bool = True,
+    draw_sharp_text: bool = True,
 ) -> str:
     """Append one timed drawtext layer to the current video stream."""
     content_left = overlay.margin_left * timeline.width
@@ -454,7 +455,9 @@ def _text_overlay_filter(
                 f"boxborderw={overlay.box_padding}",
             ]
         )
-    output_label = output_label or f"vtext{index}"
+    output_label = output_label or (
+        f"vtext{index}" if draw_sharp_text else f"tglowonly{index}"
+    )
     source_label = input_label
     filters = []
     if include_glow and blur_strength > 0 and blur_radius > 0:
@@ -462,14 +465,17 @@ def _text_overlay_filter(
         glow_base = f"tglowbase{glow_suffix}"
         glow_text = f"tglowtext{glow_suffix}"
         glow_blurred = f"tglowblur{glow_suffix}"
-        glow_output = f"tglowoverlay{glow_suffix}"
+        glow_output = (
+            f"tglowoverlay{glow_suffix}" if draw_sharp_text else output_label
+        )
         glow_color = overlay.color.strip()
         if glow_color.startswith("#"):
             glow_color = f"0x{glow_color[1:]}"
         glow_timeline = replace(
             timeline,
             text_effect_layers=[
-                effect for effect in active_text_effects if effect.effect == "wobble"
+                effect for effect in active_text_effects
+                if effect.effect in {"wobble", "drop-shadow"}
             ],
         )
         glow_overlay = replace(
@@ -507,6 +513,8 @@ def _text_overlay_filter(
             f"overlay=eof_action=pass:shortest=1[{glow_output}]"
         )
         source_label = glow_output
+    if not draw_sharp_text:
+        return ";".join(filters)
     if overlay.background_enabled:
         background_label = f"vbg{index}"
         background_color = overlay.background_color.strip()
@@ -1116,6 +1124,62 @@ def build_ffmpeg_command(
                 f"maskedmerge[{output_label}]"
             )
             video_label = output_label
+
+        if any(
+            effect.enabled and effect.intensity > 0 and effect.effect == "soft-blur"
+            for effect in timeline.text_effect_layers
+        ):
+            for index, overlay in enumerate(timeline.text_overlays):
+                if not overlay.text:
+                    continue
+                if overlay.animation_in == "typewriter":
+                    character_count = len(overlay.text)
+                    reveal_duration = overlay.animation_in_seconds
+                    for character_index in range(character_count):
+                        step_start = (
+                            overlay.start_seconds
+                            + reveal_duration * character_index / character_count
+                        )
+                        step_end = (
+                            overlay.start_seconds
+                            + reveal_duration * (character_index + 1) / character_count
+                            if character_index < character_count - 1
+                            else overlay.end_seconds
+                        )
+                        enable = (
+                            f"gte(t,{_number(step_start)})*"
+                            f"lt(t,{_number(step_end)})"
+                            if character_index < character_count - 1
+                            else (
+                                f"gte(t,{_number(step_start)})*"
+                                f"lte(t,{_number(overlay.end_seconds)})"
+                            )
+                        )
+                        text_path = (text_file_paths or {}).get((index, character_index))
+                        glow_label = f"vtextglow{index}_{character_index}"
+                        filters.append(
+                            _text_overlay_filter(
+                                overlay, index, timeline, video_label,
+                                text=overlay.text[: character_index + 1],
+                                text_file_path=text_path,
+                                enable_expression=enable,
+                                output_label=glow_label,
+                                draw_sharp_text=False,
+                            )
+                        )
+                        video_label = glow_label
+                else:
+                    text_path = (text_file_paths or {}).get((index, None))
+                    glow_label = f"vtextglow{index}"
+                    filters.append(
+                        _text_overlay_filter(
+                            overlay, index, timeline, video_label,
+                            text_file_path=text_path,
+                            output_label=glow_label,
+                            draw_sharp_text=False,
+                        )
+                    )
+                    video_label = glow_label
     else:
         for index, overlay in enumerate(timeline.text_overlays):
             if not overlay.text:
