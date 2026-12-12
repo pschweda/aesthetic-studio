@@ -438,7 +438,7 @@ class TextOverlayEditorPanel(QWidget):
                 "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
             },
             "Editorial collage": {
-                "x": 0.5, "y": 0.18, "font_size": 66,
+                "x": 0.5, "y": 0.5, "vertical_alignment": "top", "font_size": 66,
                 "color": "#F7EBD8", "opacity": 1.0, "alignment": "left",
             },
             "Dreamy scroll": {
