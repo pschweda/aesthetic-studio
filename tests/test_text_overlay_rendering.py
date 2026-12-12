@@ -93,7 +93,7 @@ def test_dynamic_font_size_fits_text_to_safe_margins_and_static_size_is_preserve
     assert f"fontsize={dynamic.resolved_font_size(1280, 720)}" in command.filter_complex
     assert "x=128" in command.filter_complex
     assert "y=36" in command.filter_complex
-    assert "text_align=MM" in command.filter_complex
+    assert "text_align=MC" in command.filter_complex
 
 
 def test_drawtext_escapes_filter_special_characters(
