@@ -222,8 +222,12 @@ class TextOverlay:
         _validate_number(self.opacity, "opacity", minimum=0, maximum=1)
         if self.font_family is not None:
             _validate_non_empty_string(self.font_family, "font_family")
-        if not isinstance(self.alignment, str) or self.alignment not in {"left", "center", "right"}:
-            raise TimelineValidationError("alignment must be 'left', 'center' or 'right'.")
+        if not isinstance(self.alignment, str) or self.alignment not in {
+            "left", "center", "right", "justify"
+        }:
+            raise TimelineValidationError(
+                "alignment must be 'left', 'center', 'right' or 'justify'."
+            )
         for field_name, value, maximum in (
             ("outline_width", self.outline_width, 20),
             ("shadow_x", self.shadow_x, 50),

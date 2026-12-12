@@ -244,7 +244,7 @@ def _text_overlay_filter(
     content_height = timeline.height * (1 - overlay.margin_top - overlay.margin_bottom)
     box_padding = overlay.box_padding if overlay.box_enabled else 0
     x = content_left + overlay.x * content_width
-    if overlay.alignment == "left":
+    if overlay.alignment in {"left", "justify"}:
         x += box_padding
     elif overlay.alignment == "right":
         x -= box_padding

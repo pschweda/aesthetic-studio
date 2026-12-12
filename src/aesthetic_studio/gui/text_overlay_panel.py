@@ -211,7 +211,7 @@ class TextOverlayEditorPanel(QWidget):
         form.addRow("Animation intensity", self.animation_strength)
 
         self.alignment = QComboBox(self)
-        self.alignment.addItems(["left", "center", "right"])
+        self.alignment.addItems(["left", "center", "right", "justify"])
         self.alignment.setCurrentText("center")
         form.addRow("Alignment", self.alignment)
 

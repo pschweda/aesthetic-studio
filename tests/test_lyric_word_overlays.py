@@ -235,3 +235,53 @@ def test_requires_at_least_one_fully_timed_word(tmp_path: Path) -> None:
 
     with pytest.raises(LyricOverlayError, match="No words have both"):
         create_lyric_word_overlays(_timeline(tmp_path, lyrics=lyrics))
+
+
+def test_line_mode_reveals_cumulative_words_at_their_individual_timestamps(
+    tmp_path: Path,
+) -> None:
+    timeline = _timeline(tmp_path, lyrics=_lyrics())
+
+    updated = create_lyric_word_overlays(timeline, display_mode="line")
+
+    assert [overlay.text for overlay in updated.text_overlays] == [
+        "Hello",
+        "Hello world",
+    ]
+    assert [overlay.start_seconds for overlay in updated.text_overlays] == [
+        pytest.approx(1.0),
+        pytest.approx(1.6),
+    ]
+    assert [overlay.duration_seconds for overlay in updated.text_overlays] == [
+        pytest.approx(0.6),
+        pytest.approx(0.4),
+    ]
+
+
+def test_line_mode_wraps_long_text_and_supports_justified_alignment(
+    tmp_path: Path,
+) -> None:
+    lyrics = LyricDocument(
+        lines=[
+            LyricLine(
+                text="one two three four five six",
+                words=[
+                    LyricWord("one", 0.1, 0.2),
+                    LyricWord("two", 0.3, 0.4),
+                    LyricWord("three", 0.5, 0.6),
+                    LyricWord("four", 0.7, 0.8),
+                    LyricWord("five", 0.9, 1.0),
+                    LyricWord("six", 1.1, 1.2),
+                ],
+            )
+        ]
+    )
+    timeline = _timeline(tmp_path, lyrics=lyrics)
+
+    updated = create_lyric_word_overlays(
+        timeline, font_size=200, alignment="justify", display_mode="line"
+    )
+
+    assert updated.text_overlays[-1].alignment == "justify"
+    assert updated.text_overlays[-1].x == 0.0
+    assert "\n" in updated.text_overlays[-1].text

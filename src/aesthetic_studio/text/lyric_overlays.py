@@ -17,6 +17,60 @@ class LyricOverlayError(ValueError):
     """Raised when lyric timings cannot be represented on the active timeline."""
 
 
+def _fit_lyric_text(
+    text: str,
+    *,
+    frame_width: int,
+    font_size: int,
+    margin_left: float,
+    margin_right: float,
+    alignment: str,
+) -> str:
+    """Wrap lyric words to the available width and optionally justify full lines.
+
+    Font metrics vary by family, so this uses a conservative average glyph-width
+    estimate. FFmpeg remains responsible for final glyph shaping and rendering.
+    """
+    import math
+
+    available_width = frame_width * (1 - margin_left - margin_right)
+    max_characters = max(8, math.floor(available_width / max(1.0, font_size * 0.52)))
+    words = text.split()
+    lines: list[list[str]] = []
+    current: list[str] = []
+    current_length = 0
+    for word in words:
+        required = len(word) + (1 if current else 0)
+        if current and current_length + required > max_characters:
+            lines.append(current)
+            current = [word]
+            current_length = len(word)
+        else:
+            current.append(word)
+            current_length += required
+    if current:
+        lines.append(current)
+
+    if alignment == "justify":
+        justified: list[str] = []
+        for line_index, line in enumerate(lines):
+            if line_index == len(lines) - 1 or len(line) < 2:
+                justified.append(" ".join(line))
+                continue
+            letters = sum(len(word) for word in line)
+            spaces = max(1, len(line) - 1)
+            gap = max(1, (max_characters - letters) // spaces)
+            remainder = max(0, max_characters - letters - gap * spaces)
+            justified.append(
+                "".join(
+                    word + (" " * (gap + (1 if index < remainder else 0)))
+                    for index, word in enumerate(line[:-1])
+                ) + line[-1]
+            )
+        return "\n".join(justified)
+    return "\n".join(" ".join(line) for line in lines)
+
+
 def create_lyric_word_overlays(
     timeline: Timeline,
     *,
@@ -69,37 +123,56 @@ def create_lyric_word_overlays(
         if display_mode == "line":
             if not timed_words:
                 continue
-            source_start = max(
-                min(word.start_seconds for word in timed_words),
-                soundtrack.source_in_seconds,
-            )
-            source_end = min(
-                max(word.end_seconds for word in timed_words),
-                soundtrack.source_in_seconds + soundtrack.duration_seconds,
-            )
-            if source_end <= source_start:
-                continue
-            start = soundtrack.start_seconds + source_start - soundtrack.source_in_seconds
-            end = soundtrack.start_seconds + source_end - soundtrack.source_in_seconds
-            start = max(0.0, start)
-            end = min(visual_duration, end)
-            if end <= start:
-                continue
-            generated.append(
-                TextOverlay(
-                    text=line.text,
-                    start_seconds=start,
-                    duration_seconds=end - start,
-                    x=x,
-                    y=y,
-                    font_family=inherited_font,
-                    font_size=font_size,
-                    dynamic_font_size=True,
-                    color=color,
-                    alignment=alignment,
-                    overlay_id=f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}",
+            # A line is represented as successive cumulative states. Each state
+            # replaces the previous one at the next word's timestamp, so words
+            # appear in sync while earlier words remain visible.
+            for word_index, word in enumerate(timed_words):
+                source_start = max(word.start_seconds, soundtrack.source_in_seconds)
+                source_end = min(
+                    (
+                        timed_words[word_index + 1].start_seconds
+                        if word_index + 1 < len(timed_words)
+                        else max(item.end_seconds for item in timed_words)
+                    ),
+                    soundtrack.source_in_seconds + soundtrack.duration_seconds,
                 )
-            )
+                if source_end <= source_start:
+                    continue
+                start = max(
+                    0.0,
+                    soundtrack.start_seconds + source_start - soundtrack.source_in_seconds,
+                )
+                end = min(
+                    visual_duration,
+                    soundtrack.start_seconds + source_end - soundtrack.source_in_seconds,
+                )
+                if end <= start:
+                    continue
+                visible_words = timed_words[: word_index + 1]
+                phrase = " ".join(item.text for item in visible_words)
+                phrase = _fit_lyric_text(
+                    phrase,
+                    frame_width=timeline.width,
+                    font_size=font_size,
+                    margin_left=0.05,
+                    margin_right=0.05,
+                    alignment=alignment,
+                )
+                generated.append(
+                    TextOverlay(
+                        text=phrase,
+                        start_seconds=start,
+                        duration_seconds=end - start,
+                        x=0.0 if alignment == "justify" else x,
+                        y=y,
+                        font_family=inherited_font,
+                        font_size=font_size,
+                        dynamic_font_size=True,
+                        color=color,
+                        alignment=alignment,
+                        overlay_id=f"{GENERATED_LYRIC_LINE_PREFIX}{line_index}-{word_index}",
+                    )
+                )
             continue
         for word in line.words:
             if word.start_seconds is None or word.end_seconds is None:
