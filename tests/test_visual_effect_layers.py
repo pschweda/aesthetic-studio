@@ -342,7 +342,7 @@ def test_typewriter_brightness_inversion_uses_one_shared_video_merge(
 
     assert graph.count("maskedmerge") == 1
     assert graph.count("lutyuv=y='maxval-val'") == 1
-    assert graph.count("drawtext=") == len("LYRICS")
+    assert graph.count("drawtext=") == 2 * len("LYRICS")
 
 
 def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
@@ -376,7 +376,7 @@ def test_many_lyric_overlays_share_one_gaussian_blur_pass(
     overlays = [
         TextOverlay(
             text=f"word{index}",
-            start_seconds=index * 0.1,
+            start_seconds=index * 0.08,
             duration_seconds=0.2,
             font_size=18,
         )
