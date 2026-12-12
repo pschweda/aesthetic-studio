@@ -63,7 +63,7 @@ def test_builds_timed_drawtext_filter_with_typography_and_position(
     assert "x=64" in command.filter_complex
     assert "boxw=1152" in command.filter_complex
     assert "boxh=648" in command.filter_complex
-    assert "text_align=MC" in command.filter_complex
+    assert "text_align=M+C" in command.filter_complex
     assert "y=230.4" in command.filter_complex
     assert f"fontfile={font_file}" in command.filter_complex
     assert "enable='between(t,1.5,4.5)'" in command.filter_complex
@@ -93,7 +93,7 @@ def test_dynamic_font_size_fits_text_to_safe_margins_and_static_size_is_preserve
     assert f"fontsize={dynamic.resolved_font_size(1280, 720)}" in command.filter_complex
     assert "x=128" in command.filter_complex
     assert "y=36" in command.filter_complex
-    assert "text_align=MC" in command.filter_complex
+    assert "text_align=M+C" in command.filter_complex
 
 
 def test_drawtext_escapes_filter_special_characters(
@@ -254,10 +254,10 @@ def test_default_text_overlay_has_no_animation_alpha_filter(
 @pytest.mark.parametrize(
     ("alignment", "expected_x"),
     [
-        ("left", "text_align=ML"),
-        ("center", "text_align=MC"),
-        ("right", "text_align=MR"),
-        ("justify", "text_align=ML"),
+        ("left", "text_align=M+L"),
+        ("center", "text_align=M+C"),
+        ("right", "text_align=M+R"),
+        ("justify", "text_align=M+L"),
     ],
 )
 def test_horizontal_alignment_is_applied_inside_the_margin_box(
@@ -300,10 +300,10 @@ def test_horizontal_offset_moves_text_relative_to_its_alignment_anchor(
 @pytest.mark.parametrize(
     ("vertical_alignment", "expected"),
     [
-        ("offset", "text_align=ML"),
-        ("top", "text_align=TL"),
-        ("middle", "text_align=ML"),
-        ("bottom", "text_align=BL"),
+        ("offset", "text_align=M+L"),
+        ("top", "text_align=T+L"),
+        ("middle", "text_align=M+L"),
+        ("bottom", "text_align=B+L"),
     ],
 )
 def test_vertical_alignment_modes_control_margin_box_placement(
