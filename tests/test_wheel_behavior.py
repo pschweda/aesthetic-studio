@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 qt_widgets = pytest.importorskip("PySide6.QtWidgets")
 QApplication = qt_widgets.QApplication
 QSpinBox = qt_widgets.QSpinBox
+QSlider = qt_widgets.QSlider
 
 from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QWheelEvent  # noqa: E402
@@ -54,3 +55,17 @@ def test_unfocused_spinbox_ignores_mouse_wheel_but_focused_spinbox_accepts_it(
     assert spin.hasFocus()
     assert not event_filter.eventFilter(spin, _wheel_event())
     spin.close()
+
+
+def test_unfocused_preview_slider_does_not_seek_on_mouse_wheel(application) -> None:
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(50)
+    slider.show()
+    application.processEvents()
+    event_filter = FocusOnlyWheelFilter(application)
+
+    assert not slider.hasFocus()
+    assert event_filter.eventFilter(slider, _wheel_event())
+    assert slider.value() == 50
+    slider.close()
