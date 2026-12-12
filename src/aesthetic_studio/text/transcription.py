@@ -57,7 +57,9 @@ def transcribe_audio(
         raise LyricTranscriptionError(f"Soundtrack does not exist: {source}")
     if model_size not in WHISPER_MODELS:
         choices = ", ".join(WHISPER_MODELS)
-        raise LyricTranscriptionError(f"Choose a Whisper model supported by this application: {choices}.")
+        raise LyricTranscriptionError(
+            f"Choose a Whisper model supported by this application: {choices}."
+        )
     if device not in {"cpu", "cuda"}:
         raise LyricTranscriptionError("Whisper device must be 'cpu' or 'cuda'.")
 
