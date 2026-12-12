@@ -45,7 +45,7 @@ def set_default_media_library_path(path: str | Path) -> None:
     try:
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\\n",
+            mode="w", encoding="utf-8", newline="\n",
             dir=settings_path.parent, prefix=f".{settings_path.name}.",
             suffix=".tmp", delete=False,
         ) as temporary_file:
@@ -54,7 +54,7 @@ def set_default_media_library_path(path: str | Path) -> None:
                 {"schema_version": 1, "default_library_path": str(destination)},
                 temporary_file, indent=2,
             )
-            temporary_file.write("\\n")
+            temporary_file.write("\n")
             temporary_file.flush()
             os.fsync(temporary_file.fileno())
         os.replace(temporary_path, settings_path)
