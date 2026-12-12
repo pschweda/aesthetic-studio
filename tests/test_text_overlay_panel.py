@@ -732,4 +732,5 @@ def test_effect_radius_is_enabled_only_for_glow_and_drop_shadow(application) -> 
     assert dialog.radius.value() == 16.0
     dialog.list.setCurrentRow(2)
     assert not dialog.radius.isEnabled()
+    assert not dialog.radius_label.isEnabled()
     dialog.close()
