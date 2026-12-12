@@ -117,8 +117,8 @@ def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
 
     assert "gblur=sigma=12:steps=2" in graph
     assert "borderw=2" not in graph
-    assert "tshadowbasevtext0" in graph
-    assert "tshadowblurvtext0" in graph
+    assert "tshadowbasevtextshadow0" in graph
+    assert "tshadowblurvtextshadow0" in graph
     assert "shadowx=" not in graph
     assert "sin(t*2.7)" in graph
     assert "maskedmerge" in graph
@@ -342,7 +342,7 @@ def test_typewriter_brightness_inversion_uses_one_shared_video_merge(
 
     assert graph.count("maskedmerge") == 1
     assert graph.count("lutyuv=y='maxval-val'") == 1
-    assert graph.count("drawtext=") == 2 * len("LYRICS")
+    assert graph.count("drawtext=") == len("LYRICS")
 
 
 def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
