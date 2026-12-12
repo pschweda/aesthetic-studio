@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPointF
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
-    QApplication,
     QAbstractScrollArea,
     QAbstractSlider,
     QAbstractSpinBox,
@@ -14,7 +12,7 @@ from PySide6.QtWidgets import (
 
 
 class FocusOnlyWheelFilter(QObject):
-    """Keep wheel input off value controls and forward it to their scroll area."""
+    """Keep wheel input off value controls and scroll their containing panel."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if (
@@ -33,20 +31,32 @@ class FocusOnlyWheelFilter(QObject):
 
         if isinstance(parent, QAbstractScrollArea):
             wheel = event
-            global_position = wheel.globalPosition()
-            local_position = QPointF(parent.mapFromGlobal(global_position.toPoint()))
-            forwarded = QWheelEvent(
-                local_position,
-                global_position,
-                wheel.pixelDelta(),
-                wheel.angleDelta(),
-                wheel.buttons(),
-                wheel.modifiers(),
-                wheel.phase(),
-                wheel.inverted(),
-                wheel.source(),
+            horizontal = bool(
+                wheel.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            ) or wheel.angleDelta().x() != 0
+            horizontal_bar = parent.horizontalScrollBar()
+            vertical_bar = parent.verticalScrollBar()
+            scroll_bar = (
+                horizontal_bar
+                if horizontal and horizontal_bar.maximum() > 0
+                else vertical_bar
             )
-            QApplication.sendEvent(parent, forwarded)
+            if scroll_bar.maximum() == 0 and horizontal_bar.maximum() > 0:
+                scroll_bar = horizontal_bar
+
+            pixel_delta = wheel.pixelDelta()
+            if scroll_bar is horizontal_bar:
+                distance = pixel_delta.x()
+                angle = wheel.angleDelta().x() or wheel.angleDelta().y()
+            else:
+                distance = pixel_delta.y()
+                angle = wheel.angleDelta().y()
+            scroll_amount = (
+                distance
+                if distance
+                else round(angle / 120 * scroll_bar.singleStep() * 3)
+            )
+            scroll_bar.setValue(scroll_bar.value() - scroll_amount)
 
         # Consume the original event so the control itself never changes value.
         return True
