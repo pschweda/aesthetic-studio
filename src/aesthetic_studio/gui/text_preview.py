@@ -221,8 +221,12 @@ class TextOverlayPreview(QWidget):
             content_width = self._width * (1 - overlay.margin_left - overlay.margin_right)
             content_height = self._height * (1 - overlay.margin_top - overlay.margin_bottom)
             box_padding = overlay.box_padding if overlay.box_enabled else 0
-            anchor_x = content_left + overlay.x * content_width
-            if overlay.alignment == "left":
+            alignment_anchor = {
+                "left": 0.0, "center": 0.5, "right": 1.0, "justify": 0.0,
+            }.get(overlay.alignment, 0.5)
+            anchor_fraction = min(1.0, max(0.0, alignment_anchor + overlay.x - 0.5))
+            anchor_x = content_left + anchor_fraction * content_width
+            if overlay.alignment in {"left", "justify"}:
                 anchor_x += box_padding
             elif overlay.alignment == "right":
                 anchor_x -= box_padding
