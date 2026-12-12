@@ -244,7 +244,6 @@ def _text_overlay_filter(
     content_top = overlay.margin_top * timeline.height
     content_width = timeline.width * (1 - overlay.margin_left - overlay.margin_right)
     content_height = timeline.height * (1 - overlay.margin_top - overlay.margin_bottom)
-    box_padding = overlay.box_padding if overlay.box_enabled else 0
     x = content_left + (overlay.x - 0.5) * content_width
     y = (
         content_top + (overlay.y - 0.5) * content_height
