@@ -25,48 +25,61 @@ def _fit_lyric_text(
     margin_left: float,
     margin_right: float,
     alignment: str,
+    font_file: str | None = None,
 ) -> str:
-    """Wrap lyric words to the available width and optionally justify full lines.
-
-    Font metrics vary by family, so this uses a conservative average glyph-width
-    estimate. FFmpeg remains responsible for final glyph shaping and rendering.
-    """
-    import math
+    """Wrap and justify lyric text using the same font metrics as the renderer."""
+    from PIL import ImageFont
 
     available_width = frame_width * (1 - margin_left - margin_right)
-    max_characters = max(8, math.floor(available_width / max(1.0, font_size * 0.52)))
+    try:
+        font = (
+            ImageFont.truetype(font_file, font_size)
+            if font_file
+            else ImageFont.load_default(size=font_size)
+        )
+    except OSError:
+        font = ImageFont.load_default(size=font_size)
+
     words = text.split()
     lines: list[list[str]] = []
     current: list[str] = []
-    current_length = 0
     for word in words:
-        required = len(word) + (1 if current else 0)
-        if current and current_length + required > max_characters:
+        if font.getlength(word) > available_width:
+            if current:
+                lines.append(current)
+                current = []
+            fragment = ""
+            for character in word:
+                if fragment and font.getlength(fragment + character) > available_width:
+                    lines.append([fragment])
+                    fragment = character
+                else:
+                    fragment += character
+            if fragment:
+                current = [fragment]
+            continue
+        candidate = " ".join([*current, word])
+        if current and font.getlength(candidate) > available_width:
             lines.append(current)
             current = [word]
-            current_length = len(word)
         else:
             current.append(word)
-            current_length += required
     if current:
         lines.append(current)
 
     if alignment == "justify":
         justified: list[str] = []
+        space_width = max(font.getlength(" "), 0.01)
         for line_index, line in enumerate(lines):
             if line_index == len(lines) - 1 or len(line) < 2:
                 justified.append(" ".join(line))
                 continue
-            letters = sum(len(word) for word in line)
-            spaces = max(1, len(line) - 1)
-            gap = max(1, (max_characters - letters) // spaces)
-            remainder = max(0, max_characters - letters - gap * spaces)
-            justified.append(
-                "".join(
-                    word + (" " * (gap + (1 if index < remainder else 0)))
-                    for index, word in enumerate(line[:-1])
-                ) + line[-1]
+            words_width = sum(font.getlength(word) for word in line)
+            gap_count = len(line) - 1
+            spaces_per_gap = max(
+                1, int((available_width - words_width) / (space_width * gap_count))
             )
+            justified.append((" " * spaces_per_gap).join(line))
         return "\n".join(justified)
     return "\n".join(" ".join(line) for line in lines)
 
@@ -114,6 +127,14 @@ def create_lyric_word_overlays(
         ),
         "Arial",
     )
+    font_file = None
+    try:
+        from aesthetic_studio.rendering.fonts import resolve_font_file
+
+        font_file = resolve_font_file(inherited_font)
+    except Exception:
+        pass
+
     generated: list[TextOverlay] = []
     for line_index, line in enumerate(timeline.lyrics.lines):
         timed_words = [
@@ -157,6 +178,7 @@ def create_lyric_word_overlays(
                     margin_left=0.05,
                     margin_right=0.05,
                     alignment=alignment,
+                    font_file=font_file,
                 )
                 generated.append(
                     TextOverlay(
