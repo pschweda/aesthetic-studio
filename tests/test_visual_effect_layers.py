@@ -357,5 +357,8 @@ def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
 
     assert "color=c=0xFFFFFF@0.0:s=1920x1080" in graph
     assert "gblur=sigma=24:steps=2" in graph
-    assert "[vout][tglowblur0]overlay=eof_action=pass:shortest=1[tglowoverlay0]" in graph
+    assert (
+        "[vout][tglowblurvtext0]overlay=eof_action=pass:shortest=1"
+        "[tglowoverlayvtext0]" in graph
+    )
     assert "borderw=" not in graph
