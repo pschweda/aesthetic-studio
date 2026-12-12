@@ -5,7 +5,6 @@ from __future__ import annotations
 import functools
 import pathlib
 
-
 WHISPER_MODELS = (
     "tiny",
     "base",
