@@ -303,7 +303,7 @@ def test_many_lyric_overlays_share_one_brightness_inversion_pass(
     tmp_path: Path, monkeypatch
 ) -> None:
     overlays = [
-        TextOverlay(text=f"word-{index}", start_seconds=index * 0.25, duration_seconds=0.25)
+        TextOverlay(text=f"word-{index}", start_seconds=0, duration_seconds=2)
         for index in range(20)
     ]
     timeline = _timeline(
