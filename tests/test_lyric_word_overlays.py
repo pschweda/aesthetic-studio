@@ -246,7 +246,7 @@ def test_line_mode_reveals_cumulative_words_at_their_individual_timestamps(
 
     assert [overlay.text for overlay in updated.text_overlays] == [
         "Hello",
-        "Hello\nworld",
+        "Hello world",
     ]
     assert [overlay.start_seconds for overlay in updated.text_overlays] == [
         pytest.approx(1.0),
