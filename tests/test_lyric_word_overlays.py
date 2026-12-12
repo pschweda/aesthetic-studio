@@ -285,3 +285,24 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
     assert updated.text_overlays[-1].alignment == "justify"
     assert updated.text_overlays[-1].x == 0.0
     assert "\n" in updated.text_overlays[-1].text
+
+
+def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() -> None:
+    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
+    result = _fit_lyric_text(
+        "one two three four five six",
+        frame_width=240,
+        font_size=20,
+        margin_left=0.05,
+        margin_right=0.05,
+        alignment="justify",
+    )
+    lines = result.splitlines()
+    assert len(lines) > 1
+    for line in lines:
+        words = line.split()
+        if len(words) == 1:
+            assert line.startswith(" ")
+        else:
+            assert "  " in line
