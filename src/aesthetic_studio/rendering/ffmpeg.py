@@ -842,18 +842,20 @@ def _create_text_overlay_files(
         if not overlay.text:
             continue
 
-        def render_text(value: str) -> str:
-            if overlay.alignment != "justify" or not value.strip():
+        def render_text(value: str, *, current_overlay=overlay) -> str:
+            if current_overlay.alignment != "justify" or not value.strip():
                 return value
-            font_file = resolve_font_file(overlay.font_family)
+            font_file = resolve_font_file(current_overlay.font_family)
             paragraphs = value.splitlines() or [value]
             return "\n".join(
                 _fit_lyric_text(
                     paragraph,
                     frame_width=timeline.width,
-                    font_size=overlay.resolved_font_size(timeline.width, timeline.height),
-                    margin_left=overlay.margin_left,
-                    margin_right=overlay.margin_right,
+                    font_size=current_overlay.resolved_font_size(
+                        timeline.width, timeline.height
+                    ),
+                    margin_left=current_overlay.margin_left,
+                    margin_right=current_overlay.margin_right,
                     alignment="justify",
                     font_file=font_file,
                 )
