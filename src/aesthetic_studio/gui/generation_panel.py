@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import replace
 from pathlib import Path
 
@@ -313,7 +314,14 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("Image/video fit", self.fit_mode)
 
         self.seed = self._integer_spin(0, -2147483648, 2147483647)
-        form.addRow("Random seed", self.seed)
+        self.fixed_seed_checkbox = QCheckBox("Keep seed fixed (reproducible)", self)
+        self.fixed_seed_checkbox.setObjectName("generationFixedSeed")
+        self.fixed_seed_checkbox.toggled.connect(self.seed.setEnabled)
+        self.seed.setEnabled(False)
+        seed_row = QHBoxLayout()
+        seed_row.addWidget(self.seed)
+        seed_row.addWidget(self.fixed_seed_checkbox)
+        form.addRow("Random seed", seed_row)
 
         self.no_repeat = self._integer_spin(1, 0, 1000)
         form.addRow("No-repeat window", self.no_repeat)
@@ -552,6 +560,7 @@ class GenerationSettingsPanel(QWidget):
             audio_fade_out_seconds=self.audio_fade_out.value(),
             visual_fade_in_seconds=self.visual_fade_in.value(),
             visual_fade_out_seconds=self.visual_fade_out.value(),
+            fixed_seed=self.fixed_seed_checkbox.isChecked(),
         )
 
     def save_profile(self, name: str) -> bool:
@@ -669,6 +678,8 @@ class GenerationSettingsPanel(QWidget):
             (profile.source_tag,) if profile.source_tag != "all" else ()
         )
         self._set_selected_source_tags(profile_tags)
+        self.fixed_seed_checkbox.setChecked(profile.fixed_seed)
+        self.seed.setEnabled(profile.fixed_seed)
         mode_index = self.source_tag_mode.findData(profile.source_tag_mode)
         self.source_tag_mode.setCurrentIndex(mode_index if mode_index >= 0 else 0)
         self.status_label.setText(
@@ -1091,6 +1102,12 @@ class GenerationSettingsPanel(QWidget):
             library = MediaLibrary.load(self.library_path)
             self._refresh_source_filters(library)
             source_assets = self._select_source_assets(library)
+            generation_seed = (
+                self.seed.value()
+                if self.fixed_seed_checkbox.isChecked()
+                else secrets.randbits(32) - (2**31)
+            )
+            self.seed.setValue(generation_seed)
             settings = SequenceSettings(
                 video_min_seconds=self.video_min.value(),
                 video_max_seconds=self.video_max.value(),
@@ -1101,7 +1118,7 @@ class GenerationSettingsPanel(QWidget):
                 category_weights=self._selected_category_weights(),
                 no_repeat_window=self.no_repeat.value(),
                 max_asset_reuses=self.max_reuses.value() or None,
-                seed=self.seed.value(),
+                seed=generation_seed,
                 width=self.output_width.value(),
                 height=self.output_height.value(),
                 fit_mode=self.fit_mode.currentText(),
@@ -1160,7 +1177,8 @@ class GenerationSettingsPanel(QWidget):
                 )
             self.status_label.setText(
                 f"Generated {len(timeline.items)} visual item(s), "
-                f"{target_duration:.2f} seconds.{sync_summary} Saved to {destination}"
+                f"{target_duration:.2f} seconds. Seed: {generation_seed}.{sync_summary} "
+                f"Saved to {destination}"
             )
             self.timeline_generated.emit(timeline, str(destination.resolve()))
         except (

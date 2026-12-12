@@ -38,6 +38,7 @@ class GenerationProfile:
     audio_fade_out_seconds: float = 0.0
     visual_fade_in_seconds: float = 0.0
     visual_fade_out_seconds: float = 0.0
+    fixed_seed: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -77,6 +78,8 @@ class GenerationProfile:
             raise GenerationProfileError("source_tag_mode must be 'all' or 'any'.")
         if not isinstance(self.sync_to_audio, bool):
             raise GenerationProfileError("sync_to_audio must be a boolean.")
+        if not isinstance(self.fixed_seed, bool):
+            raise GenerationProfileError("fixed_seed must be a boolean.")
         for field_name, minimum, maximum in (
             ("audio_volume", 0.0, 1.0),
             ("audio_fade_in_seconds", 0.0, None),
@@ -120,6 +123,7 @@ class GenerationProfile:
             "audio_fade_out_seconds": self.audio_fade_out_seconds,
             "visual_fade_in_seconds": self.visual_fade_in_seconds,
             "visual_fade_out_seconds": self.visual_fade_out_seconds,
+            "fixed_seed": self.fixed_seed,
         }
 
     @classmethod
@@ -147,6 +151,7 @@ class GenerationProfile:
                 audio_fade_out_seconds=data.get("audio_fade_out_seconds", 0.0),
                 visual_fade_in_seconds=data.get("visual_fade_in_seconds", 0.0),
                 visual_fade_out_seconds=data.get("visual_fade_out_seconds", 0.0),
+                fixed_seed=data.get("fixed_seed", False),
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, GenerationProfileError):

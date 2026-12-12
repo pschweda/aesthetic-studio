@@ -70,11 +70,14 @@ def _fit_lyric_text(
     if alignment == "justify":
         justified: list[str] = []
         space_width = max(font.getlength(" "), 0.01)
-        for line_index, line in enumerate(lines):
-            if line_index == len(lines) - 1 or len(line) < 2:
-                justified.append(" ".join(line))
-                continue
+        for line in lines:
             words_width = sum(font.getlength(word) for word in line)
+            if len(line) == 1:
+                padding_spaces = max(
+                    0, int((available_width - words_width) / (2 * space_width))
+                )
+                justified.append((" " * padding_spaces) + line[0])
+                continue
             gap_count = len(line) - 1
             spaces_per_gap = max(
                 1, int((available_width - words_width) / (space_width * gap_count))

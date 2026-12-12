@@ -1,19 +1,18 @@
-"""Prevent accidental wheel changes on unfocused value controls."""
+"""Prevent accidental wheel changes on value controls during navigation."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject
-from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QSlider
+from PySide6.QtWidgets import QAbstractSlider, QAbstractSpinBox, QComboBox
 
 
 class FocusOnlyWheelFilter(QObject):
-    """Allow wheel-driven value changes only after a control receives focus."""
+    """Block wheel-driven value changes; scrolling should remain navigation only."""
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if (
             event.type() == QEvent.Type.Wheel
-            and isinstance(watched, (QAbstractSpinBox, QComboBox, QSlider))
-            and not watched.hasFocus()
+            and isinstance(watched, (QAbstractSpinBox, QComboBox, QAbstractSlider))
         ):
             event.ignore()
             return True

@@ -362,3 +362,51 @@ def test_media_browser_applies_category_to_multiple_selected_assets(
     assert {asset.category for asset in restored.assets.values()} == {"Atmospheric"}
     assert "2 selected asset(s)" in browser.status_label.text()
     browser.close()
+
+
+def test_save_library_copy_uses_dedicated_folder_and_sets_default(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from PySide6.QtWidgets import QInputDialog
+
+    from aesthetic_studio.gui import media_browser as media_browser_module
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+    from aesthetic_studio.media import library as library_module
+
+    library_path, thumbnails = _make_library(tmp_path)
+    monkeypatch.setattr(
+        media_browser_module, "MEDIA_LIBRARY_DIRECTORY", tmp_path / "libraries"
+    )
+    monkeypatch.setattr(
+        library_module, "MEDIA_LIBRARY_SETTINGS_PATH", tmp_path / "settings.json"
+    )
+    monkeypatch.setattr(
+        QInputDialog, "getText", lambda *args, **kwargs: ("Dreamy Scenes", True)
+    )
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+
+    browser._save_library_copy()
+
+    saved = tmp_path / "libraries" / "dreamy-scenes.json"
+    assert saved.is_file()
+    assert len(MediaLibrary.load(saved).assets) == 2
+    assert browser.library_path == saved
+    assert library_module.get_default_media_library_path() == saved
+    browser.close()
+
+
+def test_set_current_library_as_default_persists_selection(
+    application, tmp_path: Path, monkeypatch
+) -> None:
+    from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+    from aesthetic_studio.media import library as library_module
+
+    library_path, thumbnails = _make_library(tmp_path)
+    settings_path = tmp_path / "settings.json"
+    monkeypatch.setattr(library_module, "MEDIA_LIBRARY_SETTINGS_PATH", settings_path)
+    browser = MediaLibraryBrowser(library_path, thumbnails)
+
+    browser._set_current_library_as_default()
+
+    assert library_module.get_default_media_library_path() == library_path
+    browser.close()

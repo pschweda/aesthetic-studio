@@ -23,7 +23,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.media.library import MediaLibrary, MediaLibraryError
+from aesthetic_studio.media.library import (
+    MEDIA_LIBRARY_DIRECTORY,
+    MediaLibrary,
+    MediaLibraryError,
+    get_default_media_library_path,
+    set_default_media_library_path,
+)
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.media.scanner import ScanResult, scan_media
 
@@ -56,12 +62,14 @@ class MediaLibraryBrowser(QWidget):
 
     def __init__(
         self,
-        library_path: str | Path = ".local/media-library.json",
+        library_path: str | Path | None = None,
         thumbnail_dir: str | Path = ".local/thumbnails",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.library_path = Path(library_path).expanduser()
+        self.library_path = Path(
+            library_path if library_path is not None else get_default_media_library_path()
+        ).expanduser()
         self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._assets: list[MediaAsset] = []
         self._collections: dict[str, str] = {}
@@ -99,6 +107,17 @@ class MediaLibraryBrowser(QWidget):
         self.library_button = QPushButton("Choose library…", self)
         self.library_button.clicked.connect(self._choose_library)
         toolbar.addWidget(self.library_button)
+
+        self.save_library_button = QPushButton("Save library…", self)
+        self.save_library_button.setToolTip(
+            "Save a named copy in .local/libraries and make it the default library."
+        )
+        self.save_library_button.clicked.connect(self._save_library_copy)
+        toolbar.addWidget(self.save_library_button)
+
+        self.default_library_button = QPushButton("Set as default", self)
+        self.default_library_button.clicked.connect(self._set_current_library_as_default)
+        toolbar.addWidget(self.default_library_button)
 
         self.import_button = QPushButton("Import folder…", self)
         self.import_button.setToolTip(
@@ -343,6 +362,11 @@ class MediaLibraryBrowser(QWidget):
             )
         }
         self.library_label.setText(f"Library: {self.library_path}")
+        try:
+            is_default = self.library_path.resolve() == get_default_media_library_path().resolve()
+        except OSError:
+            is_default = False
+        self.default_library_button.setEnabled(not is_default)
         self._populate_collections(previous_collection)
         self._populate_collection_filter_list(selected_filter_collections)
         self._populate_categories()
@@ -784,6 +808,58 @@ class MediaLibraryBrowser(QWidget):
                 self.asset_list.setCurrentItem(item)
                 break
         self.status_label.setText(f"Saved {len(tags)} tag(s) for {asset.filename}.")
+
+    def _save_library_copy(self) -> None:
+        """Save the current library under a named JSON file in the libraries folder."""
+        name, accepted = QInputDialog.getText(
+            self, "Save media library", "Library name:"
+        )
+        if not accepted:
+            return
+        normalized = name.strip()
+        if not normalized:
+            self.status_label.setText("Enter a name for the media library.")
+            return
+        filename = re.sub(r"[^a-z0-9]+", "-", normalized.casefold()).strip("-")
+        if not filename:
+            self.status_label.setText("The library name must contain a letter or number.")
+            return
+        destination = MEDIA_LIBRARY_DIRECTORY / f"{filename}.json"
+        if destination.exists():
+            answer = QMessageBox.question(
+                self,
+                "Replace saved library?",
+                f"'{destination.name}' already exists. Replace it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            library = MediaLibrary.load(self.library_path)
+            library.save(destination)
+            set_default_media_library_path(destination)
+        except (MediaLibraryError, OSError) as exc:
+            self.status_label.setText(f"Could not save media library: {exc}")
+            return
+        self.library_path = destination
+        self.reload_library()
+        self.library_path_changed.emit(str(self.library_path))
+        self.status_label.setText(
+            f"Saved '{normalized}' to {destination} and set it as the default library."
+        )
+
+    def _set_current_library_as_default(self) -> None:
+        """Persist the currently selected JSON library as the startup default."""
+        try:
+            set_default_media_library_path(self.library_path)
+        except MediaLibraryError as exc:
+            self.status_label.setText(f"Could not set default library: {exc}")
+            return
+        self.default_library_button.setEnabled(False)
+        self.status_label.setText(
+            f"'{self.library_path.name}' will load automatically on startup."
+        )
 
     def _choose_library(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(

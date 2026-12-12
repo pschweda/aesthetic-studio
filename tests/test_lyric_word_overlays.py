@@ -285,3 +285,40 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
     assert updated.text_overlays[-1].alignment == "justify"
     assert updated.text_overlays[-1].x == 0.0
     assert "\n" in updated.text_overlays[-1].text
+
+def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() -> None:
+    import re
+
+    from PIL import ImageFont
+
+    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
+    frame_width = 240
+    available_width = frame_width * 0.9
+    font = ImageFont.load_default(size=20)
+    space_width = font.getlength(" ")
+    result = _fit_lyric_text(
+        "one two three four five six",
+        frame_width=frame_width,
+        font_size=20,
+        margin_left=0.05,
+        margin_right=0.05,
+        alignment="justify",
+    )
+
+    lines = result.splitlines()
+    assert len(lines) > 1
+    for line in lines:
+        words = line.split()
+        assert font.getlength(line) <= available_width + 1
+        if len(words) == 1:
+            left_padding = len(line) - len(line.lstrip(" "))
+            left_width = left_padding * space_width
+            right_width = available_width - font.getlength(words[0]) - left_width
+            assert abs(left_width - right_width) <= space_width
+        else:
+            space_runs = re.findall(r" +", line.strip())
+            assert len(space_runs) == len(words) - 1
+            assert len(set(space_runs)) == 1
+            remaining_width = available_width - font.getlength(line)
+            assert remaining_width < len(words) * space_width
