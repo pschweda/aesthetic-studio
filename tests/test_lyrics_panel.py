@@ -150,9 +150,18 @@ def test_generate_word_overlays_updates_project_and_emits_change(
 
     assert panel.generate_word_overlays()
 
-    assert [overlay.text for overlay in panel.timeline.text_overlays] == ["Hello world"]
-    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [1.0]
-    assert [overlay.end_seconds for overlay in panel.timeline.text_overlays] == [2.0]
+    assert [overlay.text for overlay in panel.timeline.text_overlays] == [
+        "Hello",
+        "Hello world",
+    ]
+    assert [overlay.start_seconds for overlay in panel.timeline.text_overlays] == [
+        1.0,
+        1.5,
+    ]
+    assert [overlay.end_seconds for overlay in panel.timeline.text_overlays] == [
+        1.5,
+        2.0,
+    ]
     assert panel.timeline.text_overlays[0].dynamic_font_size is True
     assert changed == [panel.timeline]
     assert "1 lyric-line text box" in panel.status.text()
