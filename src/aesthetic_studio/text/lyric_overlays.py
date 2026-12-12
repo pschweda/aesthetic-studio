@@ -188,7 +188,7 @@ def create_lyric_word_overlays(
                         text=phrase,
                         start_seconds=start,
                         duration_seconds=end - start,
-                        x=0.0 if alignment == "justify" else x,
+                        x=0.5 if alignment == "justify" else x,
                         y=y,
                         font_family=inherited_font,
                         font_size=font_size,

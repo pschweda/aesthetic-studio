@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -283,7 +284,7 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
     )
 
     assert updated.text_overlays[-1].alignment == "justify"
-    assert updated.text_overlays[-1].x == 0.0
+    assert updated.text_overlays[-1].x == 0.5
     assert "\n" in updated.text_overlays[-1].text
 
 def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() -> None:
@@ -322,3 +323,108 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
             assert len(set(space_runs)) == 1
             remaining_width = available_width - font.getlength(line)
             assert remaining_width < len(words) * space_width
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None, reason="FFmpeg is not installed"
+)
+@pytest.mark.parametrize(
+    ("lyric_text", "expected_alignment"),
+    [("hello", "center"), ("one two three", "justify")],
+)
+def test_justified_lyric_text_renders_inside_safe_area(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lyric_text: str,
+    expected_alignment: str,
+) -> None:
+    import subprocess
+
+    from PIL import Image
+
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.rendering import ffmpeg
+    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
+    font_file = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    if not font_file.is_file():
+        pytest.skip("DejaVu Sans test font is not installed")
+    monkeypatch.setattr(ffmpeg, "resolve_font_file", lambda _family: str(font_file))
+
+    formatted = _fit_lyric_text(
+        lyric_text,
+        frame_width=640,
+        font_size=32,
+        margin_left=0.05,
+        margin_right=0.05,
+        alignment="justify",
+        font_file=str(font_file),
+    )
+    text_file = tmp_path / "lyric.txt"
+    text_file.write_text(formatted, encoding="utf-8")
+
+    timeline = Timeline(width=640, height=240, frame_rate=30)
+    overlay = TextOverlay(
+        text=formatted,
+        start_seconds=0,
+        duration_seconds=1,
+        x=0.5,
+        y=0.5,
+        font_family="DejaVu Sans",
+        font_size=32,
+        alignment="justify",
+        margin_left=0.05,
+        margin_right=0.05,
+    )
+    graph = (
+        "color=c=black:s=640x240:d=1:r=30[base];"
+        + ffmpeg._text_overlay_filter(
+            overlay,
+            0,
+            timeline,
+            "base",
+            text_file_path=str(text_file),
+            output_label="out",
+        )
+    )
+    graph_file = tmp_path / "justify.ffgraph"
+    graph_file.write_text(graph, encoding="utf-8")
+    output_file = tmp_path / "justify.png"
+    result = subprocess.run(
+        [
+            shutil.which("ffmpeg") or "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-filter_complex_script",
+            str(graph_file),
+            "-map",
+            "[out]",
+            "-frames:v",
+            "1",
+            "-y",
+            str(output_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+    image = Image.open(output_file).convert("RGB")
+    pixels = image.load()
+    visible = [
+        (x, y)
+        for y in range(image.height)
+        for x in range(image.width)
+        if max(pixels[x, y]) > 100
+    ]
+    assert visible
+    left = min(x for x, _ in visible)
+    right = max(x for x, _ in visible)
+
+    if expected_alignment == "center":
+        assert abs((left + right) / 2 - 320) <= 6
+    else:
+        assert left <= 38
+        assert right >= 590
