@@ -13,6 +13,58 @@ from typing import Any
 from aesthetic_studio.media.models import MediaAsset
 
 LIBRARY_SCHEMA_VERSION = 3
+DEFAULT_MEDIA_LIBRARY_PATH = Path(".local/media-library.json")
+MEDIA_LIBRARY_DIRECTORY = Path(".local/libraries")
+MEDIA_LIBRARY_SETTINGS_PATH = Path(".local/media-library-settings.json")
+
+
+def get_default_media_library_path() -> Path:
+    """Return the persisted default library, falling back to the legacy path."""
+    try:
+        payload = json.loads(MEDIA_LIBRARY_SETTINGS_PATH.read_text(encoding="utf-8"))
+        configured = (
+            payload.get("default_library_path")
+            if isinstance(payload, dict) else None
+        )
+        if isinstance(configured, str) and configured.strip():
+            path = Path(configured).expanduser()
+            if path.is_file():
+                return path
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        pass
+    return DEFAULT_MEDIA_LIBRARY_PATH
+
+
+def set_default_media_library_path(path: str | Path) -> None:
+    """Persist the selected library path in a small app-settings JSON file."""
+    destination = Path(path).expanduser().resolve()
+    if not destination.is_file():
+        raise MediaLibraryError(f"Media library does not exist: {destination}")
+    settings_path = MEDIA_LIBRARY_SETTINGS_PATH
+    temporary_path: str | None = None
+    try:
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\\n",
+            dir=settings_path.parent, prefix=f".{settings_path.name}.",
+            suffix=".tmp", delete=False,
+        ) as temporary_file:
+            temporary_path = temporary_file.name
+            json.dump(
+                {"schema_version": 1, "default_library_path": str(destination)},
+                temporary_file, indent=2,
+            )
+            temporary_file.write("\\n")
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_path, settings_path)
+    except (OSError, TypeError, ValueError) as exc:
+        if temporary_path is not None:
+            try:
+                Path(temporary_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise MediaLibraryError(f"Could not save default media library setting: {exc}") from exc
 
 
 class MediaLibraryError(RuntimeError):
