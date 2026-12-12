@@ -240,3 +240,11 @@ def test_profile_round_trip_preserves_custom_output_resolution() -> None:
     restored = GenerationProfile.from_dict(profile.to_dict())
     assert restored.settings.width == 1080
     assert restored.settings.height == 1920
+
+
+def test_profile_round_trips_fixed_seed_preference() -> None:
+    profile = GenerationProfile(name="Reproducible", fixed_seed=True)
+
+    restored = GenerationProfile.from_dict(profile.to_dict())
+
+    assert restored.fixed_seed is True
