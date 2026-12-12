@@ -300,10 +300,10 @@ def test_horizontal_offset_moves_text_relative_to_its_alignment_anchor(
 @pytest.mark.parametrize(
     ("vertical_alignment", "expected"),
     [
-        ("offset", "text_align=M+L"),
-        ("top", "text_align=T+L"),
-        ("middle", "text_align=M+L"),
-        ("bottom", "text_align=B+L"),
+        ("offset", "text_align=M+C"),
+        ("top", "text_align=T+C"),
+        ("middle", "text_align=M+C"),
+        ("bottom", "text_align=B+C"),
     ],
 )
 def test_vertical_alignment_modes_control_margin_box_placement(
