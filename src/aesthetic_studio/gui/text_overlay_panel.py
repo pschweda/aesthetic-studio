@@ -137,7 +137,7 @@ class TextOverlayEditorPanel(QWidget):
 
         self.x = self._normalized_spin()
         self.x.setValue(0.5)
-        form.addRow("Horizontal position (0–1)", self.x)
+        form.addRow("Horizontal offset (0.5 = aligned)", self.x)
 
         self.y = self._normalized_spin()
         self.y.setValue(0.5)
@@ -564,7 +564,7 @@ class TextOverlayEditorPanel(QWidget):
         if self.timeline is None:
             return
         choices = (
-            ("Soft blur / glow", "soft-blur"),
+            ("Gaussian blur / glow", "soft-blur"),
             ("Drop shadow", "drop-shadow"),
             ("Invert colours from footage", "invert-colors"),
             ("Invert brightness from footage", "invert-brightness"),
@@ -572,7 +572,7 @@ class TextOverlayEditorPanel(QWidget):
         )
         dialog = EffectStackDialog(
             "Text effects", TextEffectLayer, choices,
-            self.timeline.text_effect_layers, self,
+            self.timeline.text_effect_layers, self, radius_field="radius",
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.timeline = replace(self.timeline, text_effect_layers=dialog.layers)
