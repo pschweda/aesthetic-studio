@@ -111,14 +111,14 @@ def test_refresh_replaces_generated_overlays_but_preserves_manual_text(
     updated = create_lyric_word_overlays(timeline, display_mode="word")
     assert updated.text_overlays[0] is manual
     assert len(updated.text_overlays) == 3
-    assert all(overlay.overlay_id != stale.overlay_id for overlay in updated.text_overlays)
-    assert [overlay.text for overlay in updated.text_overlays[1:]] == ["Hello", "world"]
+    assert all(\n        overlay.overlay_id != stale.overlay_id for overlay in updated.text_overlays\n    )
+    assert [overlay.text for overlay in updated.text_overlays[1:]] == [\n        "Hello",\n        "world",\n    ]
 
 
 def test_uses_requested_style_for_generated_overlays(tmp_path: Path) -> None:
     timeline = _timeline(tmp_path, lyrics=_lyrics())
     updated = create_lyric_word_overlays(
-        timeline, font_size=72, color="#F4F4F4", x=0.4, y=0.7, alignment="left"
+        timeline,\n        font_size=72,\n        color="#F4F4F4",\n        x=0.4,\n        y=0.7,\n        alignment="left",
     )
     overlay = updated.text_overlays[0]
     assert overlay.font_size == 72
@@ -138,7 +138,7 @@ def test_rejects_missing_lyrics_or_missing_soundtrack(tmp_path: Path) -> None:
 
 
 def test_skips_words_outside_soundtrack_segment(tmp_path: Path) -> None:
-    timeline = _timeline(tmp_path, lyrics=_lyrics(), soundtrack=AudioTrack("song.wav", 0, 1.5))
+    timeline = _timeline(\n        tmp_path,\n        lyrics=_lyrics(),\n        soundtrack=AudioTrack("song.wav", 0, 1.5),\n    )
     updated = create_lyric_word_overlays(timeline, display_mode="word")
     assert [overlay.text for overlay in updated.text_overlays] == ["Hello"]
 
@@ -166,7 +166,7 @@ def test_clips_words_to_the_visual_timeline_end(tmp_path: Path) -> None:
     lyrics = LyricDocument(
         lines=[LyricLine(text="Late", words=[LyricWord("Late", 9.5, 10.5)])]
     )
-    timeline = _timeline(tmp_path, lyrics=lyrics, soundtrack=AudioTrack("song.wav", 0, 12))
+    timeline = _timeline(\n        tmp_path, lyrics=lyrics, soundtrack=AudioTrack("song.wav", 0, 12)\n    )
     updated = create_lyric_word_overlays(timeline, display_mode="word")
     assert len(updated.text_overlays) == 1
     assert updated.text_overlays[0].start_seconds == pytest.approx(9.5)
@@ -177,7 +177,7 @@ def test_skips_words_entirely_outside_the_visual_timeline(tmp_path: Path) -> Non
     lyrics = LyricDocument(
         lines=[LyricLine(text="Too late", words=[LyricWord("Too", 11, 11.2)])]
     )
-    timeline = _timeline(tmp_path, lyrics=lyrics, soundtrack=AudioTrack("song.wav", 0, 12))
+    timeline = _timeline(\n        tmp_path, lyrics=lyrics, soundtrack=AudioTrack("song.wav", 0, 12)\n    )
     with pytest.raises(LyricOverlayError, match="No words have both"):
         create_lyric_word_overlays(timeline, display_mode="word")
 
@@ -195,12 +195,12 @@ def test_line_mode_reveals_cumulative_words_at_their_individual_timestamps(
 ) -> None:
     timeline = _timeline(tmp_path, lyrics=_lyrics())
     updated = create_lyric_word_overlays(timeline, display_mode="line")
-    assert [overlay.text for overlay in updated.text_overlays] == ["Hello", "Hello world"]
+    assert [overlay.text for overlay in updated.text_overlays] == [\n        "Hello",\n        "Hello world",\n    ]
     assert [overlay.start_seconds for overlay in updated.text_overlays] == [
-        pytest.approx(1.0), pytest.approx(1.6)
+        pytest.approx(1.0),\n        pytest.approx(1.6),
     ]
     assert [overlay.duration_seconds for overlay in updated.text_overlays] == [
-        pytest.approx(0.6), pytest.approx(0.4)
+        pytest.approx(0.6),\n        pytest.approx(0.4),
     ]
 
 
@@ -225,7 +225,7 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
     )
     assert updated.text_overlays[-1].alignment == "justify"
     assert updated.text_overlays[-1].x == 0.0
-    assert "\\n" in updated.text_overlays[-1].text
+    assert "\n" in updated.text_overlays[-1].text
 
 
 def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() -> None:
