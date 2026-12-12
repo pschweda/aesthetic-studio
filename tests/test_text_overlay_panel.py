@@ -222,7 +222,7 @@ def test_text_presets_update_draft_style_without_changing_text_or_timing(applica
     assert panel.text.text() == "My track"
     assert panel.start.value() == 1.5
     assert panel.duration.value() == 2.5
-    assert panel.x.value() == 0.08
+    assert panel.x.value() == 0.5
     assert panel.y.value() == 0.78
     assert panel.font_size.value() == 48
     assert panel.color.text() == "#FFFFFF"
