@@ -221,22 +221,34 @@ class TextOverlayPreview(QWidget):
             content_width = self._width * (1 - overlay.margin_left - overlay.margin_right)
             content_height = self._height * (1 - overlay.margin_top - overlay.margin_bottom)
             box_padding = overlay.box_padding if overlay.box_enabled else 0
-            alignment_anchor = {
-                "left": 0.0, "center": 0.5, "right": 1.0, "justify": 0.0,
-            }.get(overlay.alignment, 0.5)
-            anchor_fraction = min(1.0, max(0.0, alignment_anchor + overlay.x - 0.5))
-            anchor_x = content_left + anchor_fraction * content_width
-            if overlay.alignment in {"left", "justify"}:
-                anchor_x += box_padding
-            elif overlay.alignment == "right":
-                anchor_x -= box_padding
-            if overlay.alignment == "center":
-                text_x = anchor_x - text_width / 2
-            elif overlay.alignment == "right":
-                text_x = anchor_x - text_width
+            box_left = content_left + (overlay.x - 0.5) * content_width
+            box_top = (
+                content_top + (overlay.y - 0.5) * content_height
+                if overlay.vertical_alignment == "offset"
+                else content_top
+            )
+            if overlay.vertical_alignment == "top":
+                text_y = box_top
+            elif overlay.vertical_alignment == "bottom":
+                text_y = box_top + content_height - text_height
             else:
-                text_x = anchor_x
-            text_y = content_top + overlay.y * content_height + box_padding
+                text_y = box_top + (content_height - text_height) / 2
+            line_positions = []
+            for line in lines:
+                line_width = metrics.horizontalAdvance(line)
+                if overlay.alignment == "center":
+                    line_x = box_left + (content_width - line_width) / 2
+                elif overlay.alignment == "right":
+                    line_x = box_left + content_width - line_width
+                else:
+                    line_x = box_left
+                line_positions.append(line_x)
+            text_x = box_left + (
+                (content_width - text_width) / 2 if overlay.alignment == "center"
+                else content_width - text_width if overlay.alignment == "right"
+                else 0
+            )
+            base_text_x = text_x
             if overlay.animation_in in {"drift-up", "drift-down"}:
                 progress = max(0.0, min(1.0, elapsed / max(overlay.animation_in_seconds, 0.001)))
                 direction = -1 if overlay.animation_in == "drift-up" else 1
@@ -290,6 +302,7 @@ class TextOverlayPreview(QWidget):
                     text_y -= offset
                 elif direction == "down":
                     text_y += offset
+            line_positions = [position + text_x - base_text_x for position in line_positions]
             text_rect = QRectF(text_x, text_y, max(text_width, 1.0), text_height)
 
             if overlay.box_enabled:
@@ -305,7 +318,7 @@ class TextOverlayPreview(QWidget):
             text_path = QPainterPath()
             for line_index, line in enumerate(lines):
                 text_path.addText(
-                    text_x,
+                    line_positions[line_index],
                     text_y + metrics.ascent() + line_index * metrics.lineSpacing(),
                     font,
                     line,
