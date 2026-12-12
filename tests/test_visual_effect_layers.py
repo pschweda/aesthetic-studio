@@ -362,3 +362,52 @@ def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
         "[tglowoverlayvtext0]" in graph
     )
     assert "borderw=" not in graph
+
+
+def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("FFmpeg is not installed")
+
+    from PIL import Image
+
+    source = tmp_path / "background.png"
+    Image.new("RGB", (64, 64), (28, 42, 58)).save(source)
+    timeline = Timeline(
+        width=64,
+        height=64,
+        frame_rate=10,
+        items=[
+            TimelineItem(
+                source_path=str(source),
+                kind=TimelineItemKind.IMAGE,
+                start_seconds=0,
+                duration_seconds=0.5,
+            )
+        ],
+        text_overlays=[
+            TextOverlay(
+                text="Glow",
+                start_seconds=0,
+                duration_seconds=0.5,
+                font_size=18,
+            )
+        ],
+        text_effect_layers=[
+            TextEffectLayer("soft-blur", 0.6, radius=4.0),
+            TextEffectLayer("invert-brightness", 0.7),
+        ],
+    )
+    output = tmp_path / "combined-effects.mp4"
+    command = build_ffmpeg_command(timeline, output, ffmpeg_path=ffmpeg)
+
+    result = subprocess.run(
+        command.arguments,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert output.is_file()
+    assert output.stat().st_size > 0
