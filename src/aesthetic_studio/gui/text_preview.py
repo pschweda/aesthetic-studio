@@ -220,7 +220,6 @@ class TextOverlayPreview(QWidget):
             content_top = overlay.margin_top * self._height
             content_width = self._width * (1 - overlay.margin_left - overlay.margin_right)
             content_height = self._height * (1 - overlay.margin_top - overlay.margin_bottom)
-            box_padding = overlay.box_padding if overlay.box_enabled else 0
             box_left = content_left + (overlay.x - 0.5) * content_width
             box_top = (
                 content_top + (overlay.y - 0.5) * content_height
