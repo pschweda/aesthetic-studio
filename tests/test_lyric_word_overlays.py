@@ -292,6 +292,8 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
 
     from PIL import ImageFont
 
+    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
 
     frame_width = 240
     available_width = frame_width * 0.9
