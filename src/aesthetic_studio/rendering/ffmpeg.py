@@ -847,7 +847,7 @@ def _create_text_overlay_files(
                 return value
             font_file = resolve_font_file(overlay.font_family)
             paragraphs = value.splitlines() or [value]
-            return "\\n".join(
+            return "\n".join(
                 _fit_lyric_text(
                     paragraph,
                     frame_width=timeline.width,
