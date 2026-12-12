@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
-from pathlib import Path
+import functools
+import pathlib
 
 
 WHISPER_MODELS = (
@@ -22,7 +22,7 @@ class LyricTranscriptionError(RuntimeError):
     """Raised when local lyric transcription cannot be completed."""
 
 
-@lru_cache(maxsize=1)
+@functools.lru_cache(maxsize=1)
 def _load_whisper_model(model_size: str, device: str):
     """Keep one model resident so repeated transcription requests avoid reloading it."""
     try:
@@ -40,7 +40,7 @@ def _load_whisper_model(model_size: str, device: str):
 
 
 def transcribe_audio(
-    audio_path: str | Path,
+    audio_path: str | pathlib.Path,
     *,
     language_code: str | None = None,
     model_size: str = "base",
@@ -52,7 +52,7 @@ def transcribe_audio(
     Segment text is returned as separate lines so the user can correct phrase
     boundaries before importing and running word-level forced alignment.
     """
-    source = Path(audio_path).expanduser()
+    source = pathlib.Path(audio_path).expanduser()
     if not source.is_file():
         raise LyricTranscriptionError(f"Soundtrack does not exist: {source}")
     if model_size not in WHISPER_MODELS:
