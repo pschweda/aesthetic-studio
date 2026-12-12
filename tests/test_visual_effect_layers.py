@@ -395,6 +395,7 @@ def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path
         ],
         text_effect_layers=[
             TextEffectLayer("soft-blur", 0.6, radius=4.0),
+            TextEffectLayer("drop-shadow", 0.55, radius=2.0),
             TextEffectLayer("invert-brightness", 0.7),
         ],
     )
