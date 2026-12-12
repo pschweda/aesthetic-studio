@@ -29,12 +29,14 @@ class EffectStackDialog(QDialog):
         effect_choices: tuple[tuple[str, str], ...],
         layers: list,
         parent: QWidget | None = None,
+        radius_field: str | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(540, 420)
+        self.resize(560, 440)
         self.effect_model = effect_model
         self.layers = list(layers)
+        self.radius_field = radius_field
         root = QVBoxLayout(self)
         root.addWidget(QLabel(
             "Add multiple effects, adjust their strength, disable individual layers, "
@@ -62,6 +64,16 @@ class EffectStackDialog(QDialog):
         self.strength.valueChanged.connect(self._update_strength)
         controls.addWidget(QLabel("Intensity", self))
         controls.addWidget(self.strength)
+        self.radius = None
+        if radius_field is not None:
+            self.radius = QDoubleSpinBox(self)
+            self.radius.setRange(0, 80)
+            self.radius.setDecimals(1)
+            self.radius.setSingleStep(1)
+            self.radius.setSuffix(" px")
+            self.radius.valueChanged.connect(self._update_radius)
+            controls.addWidget(QLabel("Blur radius", self))
+            controls.addWidget(self.radius)
         self.remove_button = QPushButton("Remove", self)
         self.remove_button.clicked.connect(self._remove_effect)
         controls.addWidget(self.remove_button)
@@ -85,9 +97,10 @@ class EffectStackDialog(QDialog):
         self.list.blockSignals(True)
         self.list.clear()
         for layer in self.layers:
-            item = QListWidgetItem(
-                f"{layer.effect.replace('-', ' ').title()} · {round(layer.intensity * 100)}%"
-            )
+            label = f"{layer.effect.replace('-', ' ').title()} · {round(layer.intensity * 100)}%"
+            if self.radius_field and layer.effect == "soft-blur":
+                label += f" · {getattr(layer, self.radius_field):g}px"
+            item = QListWidgetItem(label)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(
                 Qt.CheckState.Checked if layer.enabled else Qt.CheckState.Unchecked
@@ -108,6 +121,17 @@ class EffectStackDialog(QDialog):
         if valid:
             self.strength.setValue(round(self.layers[row].intensity * 100))
         self.strength.blockSignals(False)
+        if self.radius is not None:
+            supports_radius = (
+                valid
+                and self.layers[row].effect == "soft-blur"
+                and hasattr(self.layers[row], self.radius_field)
+            )
+            self.radius.blockSignals(True)
+            self.radius.setEnabled(supports_radius)
+            if supports_radius:
+                self.radius.setValue(getattr(self.layers[row], self.radius_field))
+            self.radius.blockSignals(False)
         self.remove_button.setEnabled(valid)
         self.up_button.setEnabled(valid and row > 0)
         self.down_button.setEnabled(valid and row < len(self.layers) - 1)
@@ -124,9 +148,18 @@ class EffectStackDialog(QDialog):
         if not 0 <= row < len(self.layers):
             return
         self.layers[row] = replace(self.layers[row], intensity=value / 100)
-        self.list.item(row).setText(
-            f"{self.layers[row].effect.replace('-', ' ').title()} · {round(value)}%"
-        )
+        self._refresh(row)
+
+    def _update_radius(self, value: float) -> None:
+        row = self.list.currentRow()
+        if (
+            self.radius_field is None
+            or not 0 <= row < len(self.layers)
+            or not hasattr(self.layers[row], self.radius_field)
+        ):
+            return
+        self.layers[row] = replace(self.layers[row], **{self.radius_field: value})
+        self._refresh(row)
 
     def _add_effect(self) -> None:
         self.layers.append(self.effect_model(effect=self.effect_choice.currentData()))
