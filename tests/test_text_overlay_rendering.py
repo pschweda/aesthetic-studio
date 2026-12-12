@@ -245,3 +245,47 @@ def test_default_text_overlay_has_no_animation_alpha_filter(
         tmp_path / "static.mp4",
     )
     assert "alpha=" not in command.filter_complex
+
+
+@pytest.mark.parametrize(
+    ("alignment", "expected_x"),
+    [
+        ("left", "x=64"),
+        ("center", "x=640-text_w/2"),
+        ("right", "x=1216-text_w"),
+        ("justify", "x=64"),
+    ],
+)
+def test_alignment_anchors_to_safe_area_edges(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    alignment: str,
+    expected_x: str,
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Safe area", start_seconds=0, duration_seconds=2,
+        alignment=alignment, x=0.5, margin_left=0.05, margin_right=0.05,
+    )
+
+    graph = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / f"{alignment}.mp4"
+    ).filter_complex
+
+    assert expected_x in graph
+
+
+def test_horizontal_offset_moves_text_relative_to_its_alignment_anchor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    overlay = TextOverlay(
+        text="Offset", start_seconds=0, duration_seconds=2,
+        alignment="left", x=0.6, margin_left=0.1, margin_right=0.1,
+    )
+
+    graph = build_ffmpeg_command(
+        _timeline(tmp_path, [overlay]), tmp_path / "offset.mp4"
+    ).filter_complex
+
+    assert "x=230.4" in graph
