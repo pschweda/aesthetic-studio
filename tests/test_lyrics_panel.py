@@ -164,7 +164,7 @@ def test_generate_word_overlays_updates_project_and_emits_change(
     ]
     assert panel.timeline.text_overlays[0].dynamic_font_size is True
     assert changed == [panel.timeline]
-    assert "1 lyric-line text box" in panel.status.text()
+    assert "Created 2 lyric-line text box(es)." in panel.status.text()
 
     panel.close()
     application.processEvents()
