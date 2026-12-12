@@ -1,4 +1,4 @@
-"""Tests for focus-only mouse-wheel behavior on value controls."""
+"""Tests for protected value controls and scroll-area wheel propagation."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ QSpinBox = qt_widgets.QSpinBox
 QSlider = qt_widgets.QSlider
 QWidget = qt_widgets.QWidget
 QLineEdit = qt_widgets.QLineEdit
+QScrollArea = qt_widgets.QScrollArea
 
 from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QWheelEvent  # noqa: E402
@@ -25,10 +26,12 @@ def application():
     return QApplication.instance() or QApplication([])
 
 
-def _wheel_event() -> QWheelEvent:
+def _wheel_event(target: QWidget) -> QWheelEvent:
+    local = QPointF(target.width() / 2, target.height() / 2)
+    global_position = QPointF(target.mapToGlobal(local.toPoint()))
     return QWheelEvent(
-        QPointF(5, 5),
-        QPointF(5, 5),
+        local,
+        global_position,
         QPoint(0, 0),
         QPoint(0, 120),
         Qt.MouseButton.NoButton,
@@ -50,13 +53,13 @@ def test_spinbox_ignores_mouse_wheel_even_when_focused(application) -> None:
     event_filter = FocusOnlyWheelFilter(application)
 
     assert not spin.hasFocus()
-    assert event_filter.eventFilter(spin, _wheel_event())
+    assert event_filter.eventFilter(spin, _wheel_event(spin))
     assert spin.value() == 50
 
     spin.setFocus()
     application.processEvents()
     assert spin.hasFocus()
-    assert event_filter.eventFilter(spin, _wheel_event())
+    assert event_filter.eventFilter(spin, _wheel_event(spin))
     assert spin.value() == 50
     parent.close()
 
@@ -73,6 +76,31 @@ def test_preview_slider_does_not_seek_on_mouse_wheel(application) -> None:
     event_filter = FocusOnlyWheelFilter(application)
 
     assert not slider.hasFocus()
-    assert event_filter.eventFilter(slider, _wheel_event())
+    assert event_filter.eventFilter(slider, _wheel_event(slider))
     assert slider.value() == 50
     parent.close()
+
+
+def test_wheel_over_spinbox_scrolls_parent_without_changing_value(application) -> None:
+    area = QScrollArea()
+    content = QWidget()
+    content.setMinimumSize(260, 600)
+    spin = QSpinBox(content)
+    spin.move(20, 320)
+    spin.setRange(0, 100)
+    spin.setValue(50)
+    area.setWidget(content)
+    area.resize(220, 140)
+    area.show()
+    application.processEvents()
+    area.verticalScrollBar().setValue(200)
+    application.processEvents()
+
+    event_filter = FocusOnlyWheelFilter(application)
+    before_scroll = area.verticalScrollBar().value()
+    event_filter.eventFilter(spin, _wheel_event(spin))
+    application.processEvents()
+
+    assert spin.value() == 50
+    assert area.verticalScrollBar().value() < before_scroll
+    area.close()
