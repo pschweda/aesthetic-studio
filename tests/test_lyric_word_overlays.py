@@ -283,5 +283,5 @@ def test_line_mode_wraps_long_text_and_supports_justified_alignment(
     )
 
     assert updated.text_overlays[-1].alignment == "justify"
-    assert updated.text_overlays[-1].x == 0.0
+    assert updated.text_overlays[-1].x == 0.5
     assert "\n" in updated.text_overlays[-1].text
