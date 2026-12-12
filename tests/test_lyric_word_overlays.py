@@ -15,9 +15,9 @@ from aesthetic_studio.project.models import (
     TimelineItemKind,
 )
 from aesthetic_studio.text.lyric_overlays import (
-    _fit_lyric_text,
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,
+    _fit_lyric_text,
     create_lyric_word_overlays,
 )
 from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord
@@ -345,7 +345,6 @@ def test_justified_lyric_text_renders_inside_safe_area(
 
     from aesthetic_studio.project.models import TextOverlay
     from aesthetic_studio.rendering import ffmpeg
-    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
 
     font_file = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
     if not font_file.is_file():
