@@ -402,11 +402,11 @@ class TextOverlayEditorPanel(QWidget):
                 "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
             },
             "Lower third": {
-                "x": 0.08, "y": 0.78, "font_size": 48,
+                "x": 0.5, "y": 0.78, "font_size": 48,
                 "color": "#FFFFFF", "opacity": 1.0, "alignment": "left",
             },
             "Top-left label": {
-                "x": 0.06, "y": 0.08, "font_size": 36,
+                "x": 0.5, "y": 0.5, "vertical_alignment": "top", "font_size": 36,
                 "color": "#F2F2F2", "opacity": 0.95, "alignment": "left",
             },
             "Soft caption": {
@@ -430,7 +430,7 @@ class TextOverlayEditorPanel(QWidget):
                 "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
             },
             "Retro monospace": {
-                "x": 0.08, "y": 0.16, "font_size": 42,
+                "x": 0.5, "y": 0.5, "vertical_alignment": "top", "font_size": 42,
                 "color": "#A8FF60", "opacity": 1.0, "alignment": "left",
             },
             "Kinetic word slam": {
@@ -438,7 +438,7 @@ class TextOverlayEditorPanel(QWidget):
                 "color": "#FFFFFF", "opacity": 1.0, "alignment": "center",
             },
             "Editorial collage": {
-                "x": 0.08, "y": 0.18, "font_size": 66,
+                "x": 0.5, "y": 0.18, "font_size": 66,
                 "color": "#F7EBD8", "opacity": 1.0, "alignment": "left",
             },
             "Dreamy scroll": {
@@ -454,6 +454,9 @@ class TextOverlayEditorPanel(QWidget):
         values = presets[name]
         self.x.setValue(values["x"])
         self.y.setValue(values["y"])
+        self.vertical_alignment.setCurrentIndex(
+            max(0, self.vertical_alignment.findData(values.get("vertical_alignment", "offset")))
+        )
         self.font_size.setValue(values["font_size"])
         self.color.setText(values["color"])
         self.opacity.setValue(values["opacity"])
@@ -987,6 +990,7 @@ class TextOverlayEditorPanel(QWidget):
             animation_distance=self.animation_distance.value(),
             animation_strength=self.animation_strength.value(),
             alignment=self.alignment.currentText(),
+            vertical_alignment=self.vertical_alignment.currentData(),
             **self._style_values(),
             **({"overlay_id": overlay_id} if overlay_id else {}),
         )
