@@ -371,13 +371,13 @@ def _text_overlay_filter(
         f"boxh={max(1, round(content_height))}",
         "text_align="
         + (
-            {"left": "L", "center": "C", "right": "R", "justify": "L"}.get(
-                overlay.alignment, "C"
+            {"offset": "M", "top": "T", "middle": "M", "bottom": "B"}.get(
+                overlay.vertical_alignment, "M"
             )
         )
         + (
-            {"offset": "M", "top": "T", "middle": "M", "bottom": "B"}.get(
-                overlay.vertical_alignment, "M"
+            {"left": "L", "center": "C", "right": "R", "justify": "L"}.get(
+                overlay.alignment, "C"
             )
         ),
         "fix_bounds=1",
