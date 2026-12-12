@@ -1127,6 +1127,7 @@ def build_ffmpeg_command(
 
         if any(
             effect.enabled and effect.intensity > 0 and effect.effect == "soft-blur"
+            and effect.radius > 0
             for effect in timeline.text_effect_layers
         ):
             for index, overlay in enumerate(timeline.text_overlays):
