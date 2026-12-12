@@ -17,6 +17,7 @@ from aesthetic_studio.project.models import (
 from aesthetic_studio.text.lyric_overlays import (
     GENERATED_LYRIC_OVERLAY_PREFIX,
     LyricOverlayError,
+    _fit_lyric_text,
     create_lyric_word_overlays,
 )
 from aesthetic_studio.text.lyrics import LyricDocument, LyricLine, LyricWord
@@ -292,7 +293,7 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
 
     from PIL import ImageFont
 
-    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
 
     frame_width = 240
     available_width = frame_width * 0.9
@@ -344,28 +345,15 @@ def test_justified_lyric_text_renders_inside_safe_area(
 
     from aesthetic_studio.project.models import TextOverlay
     from aesthetic_studio.rendering import ffmpeg
-    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
 
     font_file = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
     if not font_file.is_file():
         pytest.skip("DejaVu Sans test font is not installed")
     monkeypatch.setattr(ffmpeg, "resolve_font_file", lambda _family: str(font_file))
 
-    formatted = _fit_lyric_text(
-        lyric_text,
-        frame_width=640,
-        font_size=32,
-        margin_left=0.05,
-        margin_right=0.05,
-        alignment="justify",
-        font_file=str(font_file),
-    )
-    text_file = tmp_path / "lyric.txt"
-    text_file.write_text(formatted, encoding="utf-8")
-
     timeline = Timeline(width=640, height=240, frame_rate=30)
     overlay = TextOverlay(
-        text=formatted,
+        text=lyric_text,
         start_seconds=0,
         duration_seconds=1,
         x=0.5,
@@ -376,6 +364,9 @@ def test_justified_lyric_text_renders_inside_safe_area(
         margin_left=0.05,
         margin_right=0.05,
     )
+    timeline.text_overlays = [overlay]
+    text_path = ffmpeg._create_text_overlay_files(timeline, tmp_path)[(0, None)]
+    text_file = Path(text_path)
     graph = (
         "color=c=black:s=640x240:d=1:r=30[base];"
         + ffmpeg._text_overlay_filter(

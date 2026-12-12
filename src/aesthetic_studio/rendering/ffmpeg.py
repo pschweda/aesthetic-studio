@@ -834,20 +834,43 @@ def _apply_visual_effect_scope(
 def _create_text_overlay_files(
     timeline: Timeline, directory: Path
 ) -> dict[tuple[int, int | None], str]:
-    """Write overlay text as UTF-8 files so lyric characters never enter filter syntax."""
+    """Write renderer-ready UTF-8 text files, including real justified layout."""
+    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
+
     paths: dict[tuple[int, int | None], str] = {}
     for index, overlay in enumerate(timeline.text_overlays):
         if not overlay.text:
             continue
+
+        def render_text(value: str, *, current_overlay=overlay) -> str:
+            if current_overlay.alignment != "justify" or not value.strip():
+                return value
+            font_file = resolve_font_file(current_overlay.font_family)
+            paragraphs = value.splitlines() or [value]
+            return "\n".join(
+                _fit_lyric_text(
+                    paragraph,
+                    frame_width=timeline.width,
+                    font_size=current_overlay.resolved_font_size(
+                        timeline.width, timeline.height
+                    ),
+                    margin_left=current_overlay.margin_left,
+                    margin_right=current_overlay.margin_right,
+                    alignment="justify",
+                    font_file=font_file,
+                )
+                for paragraph in paragraphs
+            )
+
         if overlay.animation_in == "typewriter":
             for character_index in range(len(overlay.text)):
-                value = overlay.text[: character_index + 1]
+                value = render_text(overlay.text[: character_index + 1])
                 path = directory / f"overlay-{index:04d}-prefix-{character_index:04d}.txt"
                 path.write_bytes(value.encode("utf-8"))
                 paths[(index, character_index)] = str(path)
         else:
             path = directory / f"overlay-{index:04d}.txt"
-            path.write_bytes(overlay.text.encode("utf-8"))
+            path.write_bytes(render_text(overlay.text).encode("utf-8"))
             paths[(index, None)] = str(path)
     return paths
 
