@@ -292,7 +292,6 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
 
     from PIL import ImageFont
 
-    from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
 
     frame_width = 240
     available_width = frame_width * 0.9
@@ -351,7 +350,6 @@ def test_justified_lyric_text_renders_inside_safe_area(
         pytest.skip("DejaVu Sans test font is not installed")
     monkeypatch.setattr(ffmpeg, "resolve_font_file", lambda _family: str(font_file))
 
-    text_file = tmp_path / "lyric.txt"
     timeline = Timeline(width=640, height=240, frame_rate=30)
     overlay = TextOverlay(
         text=lyric_text,
