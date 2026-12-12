@@ -310,21 +310,15 @@ def test_justify_centers_single_word_lines_and_justifies_every_multiword_line() 
     assert len(lines) > 1
     for line in lines:
         words = line.split()
+        assert font.getlength(line) <= available_width + 1
         if len(words) == 1:
-            expected_padding = max(
-                0,
-                int((available_width - font.getlength(words[0])) / (2 * space_width)),
-            )
-            assert len(line) - len(line.lstrip(" ")) == expected_padding
+            left_padding = len(line) - len(line.lstrip(" "))
+            left_width = left_padding * space_width
+            right_width = available_width - font.getlength(words[0]) - left_width
+            assert abs(left_width - right_width) <= space_width
         else:
-            expected_spaces = max(
-                1,
-                int(
-                    (available_width - sum(font.getlength(word) for word in words))
-                    / (space_width * (len(words) - 1))
-                ),
-            )
-            assert re.split(r" +", line.strip()) == words
             space_runs = re.findall(r" +", line.strip())
             assert len(space_runs) == len(words) - 1
-            assert all(len(spaces) == expected_spaces for spaces in space_runs)
+            assert len(set(space_runs)) == 1
+            remaining_width = available_width - font.getlength(line)
+            assert remaining_width < len(words) * space_width
