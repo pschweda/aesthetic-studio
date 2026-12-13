@@ -709,11 +709,35 @@ def _append_shared_text_glow(
                 current_mask = next_mask
 
         blurred_mask = f"tglowmaskblur{group_index}"
-        filters.append(
-            f"[{current_mask}]alphaextract,"
-            f"gblur=sigma={_number(radius)}:steps=2,"
-            f"lut=y='val*{_number(strength)}'[{blurred_mask}]"
+        has_inversion = any(
+            effect.enabled and effect.intensity > 0
+            and effect.effect in {"invert-colors", "invert-brightness"}
+            for effect in timeline.text_effect_layers
         )
+        if has_inversion:
+            # Keep the glow outside the sharp glyphs so its color cannot
+            # obscure the sampled inverted footage.
+            sharp_mask = f"tglowsharp{group_index}"
+            blur_input = f"tglowblurinput{group_index}"
+            blur_raw = f"tglowblurraw{group_index}"
+            filters.append(
+                f"[{current_mask}]alphaextract,split=2"
+                f"[{sharp_mask}][{blur_input}]"
+            )
+            filters.append(
+                f"[{blur_input}]gblur=sigma={_number(radius)}:steps=2,"
+                f"lut=y='val*{_number(strength)}'[{blur_raw}]"
+            )
+            filters.append(
+                f"[{blur_raw}][{sharp_mask}]"
+                f"blend=all_expr='A*(255-B)/255'[{blurred_mask}]"
+            )
+        else:
+            filters.append(
+                f"[{current_mask}]alphaextract,"
+                f"gblur=sigma={_number(radius)}:steps=2,"
+                f"lut=y='val*{_number(strength)}'[{blurred_mask}]"
+            )
 
         color = text_color.strip()
         if color.startswith("#"):
