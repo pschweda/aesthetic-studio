@@ -396,7 +396,10 @@ def test_many_lyric_overlays_share_one_gaussian_blur_pass(
     assert graph.count("drawtext=") == 40
     assert "tglowmasktext0_19" in graph
 
-def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reverse_order", [False, True])
+def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(
+    tmp_path: Path, reverse_order: bool
+) -> None:
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         pytest.skip("FFmpeg is not installed")
@@ -431,9 +434,12 @@ def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path
             TextEffectLayer("invert-brightness", 0.7),
         ],
     )
+    if reverse_order:
+        timeline.text_effect_layers.reverse()
     output = tmp_path / "combined-effects.mp4"
     command = build_ffmpeg_command(timeline, output, ffmpeg_path=ffmpeg)
 
+    assert "blend=all_expr='A*(255-B)/255'" in command.filter_complex
     result = subprocess.run(
         command.arguments,
         capture_output=True,
