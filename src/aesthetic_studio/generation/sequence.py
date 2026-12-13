@@ -723,7 +723,6 @@ def generate_visual_variants(
     settings = settings or SequenceSettings()
     images, videos = _usable_assets(assets)
     variants: list[Timeline] = []
-    motions = ("zoom-in", "zoom-out", "pan-left", "pan-right", "pan-up", "pan-down")
     for seed in seed_values:
         rng = random.Random(seed)
         usage: dict[str, int] = {}
@@ -750,14 +749,13 @@ def generate_visual_variants(
             source_duration = float(asset.duration_seconds or 0)
             max_in = max(0.0, source_duration - item.duration_seconds)
             source_in = rng.uniform(0.0, max_in) if max_in else 0.0
-            motion = rng.choice(motions) if item.kind is TimelineItemKind.IMAGE else "static"
             item_id = str(uuid.uuid5(
                 uuid.NAMESPACE_URL,
                 f"aesthetic-studio:variant:{template.project_id}:{seed}:{index}:{asset.asset_id}",
             ))
             new_items.append(replace(
                 item, source_path=asset.path, asset_id=asset.asset_id,
-                source_in_seconds=source_in, image_motion=motion, item_id=item_id,
+                source_in_seconds=source_in, item_id=item_id,
             ))
             recent.append(asset.asset_id)
             usage[asset.asset_id] = usage.get(asset.asset_id, 0) + 1
