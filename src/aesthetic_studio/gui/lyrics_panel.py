@@ -38,7 +38,7 @@ from aesthetic_studio.text.lyrics import (
     LyricWord,
     import_lyrics,
 )
-from aesthetic_studio.text.transcription import transcribe_audio
+from aesthetic_studio.text.transcription import WHISPER_MODELS, transcribe_audio
 
 
 class LyricAlignmentThread(QThread):
@@ -151,8 +151,24 @@ class LyricsEditorPanel(QWidget):
         root.addWidget(QLabel("Automatic soundtrack transcription", self))
         transcription_form = QFormLayout()
         self.transcription_model = QComboBox(self)
-        self.transcription_model.addItems(["tiny", "base", "small", "medium"])
-        self.transcription_model.setCurrentText("base")
+        model_labels = {
+            "tiny": "Tiny · fastest",
+            "base": "Base",
+            "small": "Small",
+            "medium": "Medium",
+            "large-v1": "Large v1",
+            "large-v2": "Large v2",
+            "large-v3": "Large v3 · highest capacity",
+            "large-v3-turbo": "Large v3 Turbo · faster large model",
+        }
+        for model in WHISPER_MODELS:
+            self.transcription_model.addItem(model_labels[model], model)
+        self.transcription_model.setCurrentIndex(self.transcription_model.findData("base"))
+        self.transcription_model.setToolTip(
+            "Larger models can take longer and require more memory. "
+            "Large v3 Turbo is an optimized large model. Model weights are "
+            "downloaded on first use and cached locally."
+        )
         transcription_form.addRow("Whisper model", self.transcription_model)
         root.addLayout(transcription_form)
         transcription_actions = QHBoxLayout()
@@ -514,7 +530,7 @@ class LyricsEditorPanel(QWidget):
         thread = LyricTranscriptionThread(
             soundtrack.source_path,
             language,
-            self.transcription_model.currentText(),
+            self.transcription_model.currentData(),
             device,
             self,
         )
