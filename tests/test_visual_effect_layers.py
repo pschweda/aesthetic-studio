@@ -117,8 +117,8 @@ def test_renderer_applies_text_effect_stack_and_background_sampled_inversion(
 
     assert "gblur=sigma=12:steps=2" in graph
     assert "borderw=2" not in graph
-    assert "tshadowbasevtextglow0" in graph
-    assert "tshadowblurvtextglow0" in graph
+    assert "tshadowbasevtextshadow0" in graph
+    assert "tshadowblurvtextshadow0" in graph
     assert "shadowx=" not in graph
     assert "sin(t*2.7)" in graph
     assert "maskedmerge" in graph
@@ -357,14 +357,44 @@ def test_soft_blur_uses_gaussian_glow_with_configurable_radius(
 
     graph = build_ffmpeg_command(timeline, tmp_path / "glow.mp4").filter_complex
 
-    assert "color=c=0xFFFFFF@0.0:s=1920x1080" in graph
-    assert "gblur=sigma=24:steps=2" in graph
+    assert "color=c=black@0.0:s=1920x1080" in graph
+    assert "color=c=0xFFFFFF:s=1920x1080" in graph
+    assert "alphaextract,gblur=sigma=24:steps=2" in graph
+    assert "[tglowcolor0][tglowmaskblur0]alphamerge[tglowrgba0]" in graph
     assert (
-        "[vout][tglowblurvtext0]overlay=eof_action=pass:shortest=1"
-        "[tglowoverlayvtext0]" in graph
+        "[vout][tglowrgba0]overlay=eof_action=pass:shortest=1[tglowoutput0]"
+        in graph
     )
+    assert graph.count("gblur=sigma=24:steps=2") == 1
     assert "borderw=" not in graph
 
+
+
+def test_many_lyric_overlays_share_one_gaussian_blur_pass(
+    tmp_path: Path, monkeypatch
+) -> None:
+    overlays = [
+        TextOverlay(
+            text=f"word{index}",
+            start_seconds=index * 0.08,
+            duration_seconds=0.2,
+            font_size=18,
+        )
+        for index in range(20)
+    ]
+    timeline = _timeline(
+        tmp_path,
+        text_overlays=overlays,
+        text_effect_layers=[TextEffectLayer("soft-blur", 0.6, radius=8.0)],
+    )
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+
+    graph = build_ffmpeg_command(timeline, tmp_path / "twenty-word-glow.mp4").filter_complex
+
+    assert graph.count("gblur=sigma=8:steps=2") == 1
+    assert graph.count("alphaextract") == 1
+    assert graph.count("drawtext=") == 40
+    assert "tglowmasktext0_19" in graph
 
 def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(tmp_path: Path) -> None:
     ffmpeg = shutil.which("ffmpeg")
