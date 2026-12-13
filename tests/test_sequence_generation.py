@@ -923,3 +923,20 @@ def test_beat_aware_generation_requires_audio_analysis(tmp_path: Path) -> None:
             12.0,
             SequenceSettings(beat_aware_durations=True),
         )
+
+
+@pytest.mark.parametrize("motion", ["static", "zoom-in", "pan-left"])
+def test_bulk_variants_preserve_image_motion(tmp_path: Path, motion: str) -> None:
+    from aesthetic_studio.generation.sequence import generate_visual_variants
+
+    assets = make_assets(tmp_path)
+    template = generate_sequence(
+        assets, 12, SequenceSettings(video_ratio=0, image_motion=motion, seed=11)
+    )
+    variants = generate_visual_variants(template, assets, (101, 202, 303))
+
+    assert template.items
+    for variant in variants:
+        assert [item.image_motion for item in variant.items] == [
+            item.image_motion for item in template.items
+        ]
