@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import sqlite3
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -37,7 +37,7 @@ def plan_campaign(
         if day.weekday() in weekdays:
             for clock in sorted(set(times)):
                 local = datetime.combine(day, clock, tzinfo=tz)
-                utc = local.astimezone(timezone.utc)
+                utc = local.astimezone(UTC)
                 if utc.astimezone(tz).replace(tzinfo=None) != local.replace(tzinfo=None):
                     raise ValueError("A posting time does not exist due to daylight saving.")
                 slots.append(utc.isoformat())
