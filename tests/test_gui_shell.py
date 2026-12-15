@@ -22,8 +22,8 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
 
     window = MainWindow()
 
-    assert window.navigation_list.count() == 7
-    assert window.tabs.count() == 7
+    assert window.navigation_list.count() == 8
+    assert window.tabs.count() == 8
     assert window.tabs.tabBar().isHidden()
     assert window.navigation_list.currentRow() == 0
     assert window.tabs.currentWidget() is window.media_browser
@@ -45,6 +45,10 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
     window.toggle_navigation()
     assert not window.sidebar.isHidden()
     assert window.navigation_toggle.text() == "Hide navigation"
+
+    window.navigation_list.setCurrentRow(7)
+    assert window.tabs.currentWidget() is window.publishing_panel
+    assert window.active_workspace_label.text() == "PUBLISHING"
 
     window.close()
 

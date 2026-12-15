@@ -26,6 +26,7 @@ from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
 from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
+from aesthetic_studio.gui.publishing_panel import PublishingPanel
 from aesthetic_studio.gui.render_panel import RenderSettingsPanel
 from aesthetic_studio.gui.text_overlay_panel import TextOverlayEditorPanel
 from aesthetic_studio.gui.theme import APP_STYLESHEET
@@ -235,6 +236,7 @@ class MainWindow(QMainWindow):
             self.timeline_panel.focus_text_overlay
         )
 
+        self.publishing_panel = PublishingPanel(parent=self.tabs)
         navigation = (
             ("Media library", self.media_browser, QStyle.StandardPixmap.SP_DirOpenIcon),
             ("Generate", self.generation_panel, QStyle.StandardPixmap.SP_ComputerIcon),
@@ -243,6 +245,7 @@ class MainWindow(QMainWindow):
             ("Text", self.text_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
             ("Lyrics", self.lyrics_panel, QStyle.StandardPixmap.SP_FileDialogInfoView),
             ("Render", self.render_panel, QStyle.StandardPixmap.SP_MediaPlay),
+            ("Publishing", self.publishing_panel, QStyle.StandardPixmap.SP_FileDialogListView),
         )
         style = self.style()
         for label, panel, icon_name in navigation:
