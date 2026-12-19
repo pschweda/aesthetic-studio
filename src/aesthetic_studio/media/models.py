@@ -8,7 +8,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-
 VISUAL_DESCRIPTOR_VERSION = 1
 DEFAULT_ASSET_CATEGORY = "Uncategorized"
 
@@ -93,3 +92,4 @@ class MediaAsset:
         values.setdefault("category", DEFAULT_ASSET_CATEGORY)
         values["kind"] = MediaKind(values["kind"])
         return cls(**values)
+

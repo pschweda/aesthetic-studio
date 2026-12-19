@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.gui.audio_sync_panel import AudioSyncEventEditorPanel
 from aesthetic_studio.gui.generation_panel import GenerationSettingsPanel
+from aesthetic_studio.gui.hooks_panel import HookLibraryPanel
 from aesthetic_studio.gui.lyrics_panel import LyricsEditorPanel
 from aesthetic_studio.gui.media_browser import MediaLibraryBrowser
 from aesthetic_studio.gui.publishing_panel import PublishingPanel
@@ -236,6 +237,9 @@ class MainWindow(QMainWindow):
             self.timeline_panel.focus_text_overlay
         )
 
+        self.hooks_panel = HookLibraryPanel(parent=self.tabs)
+        self.hooks_panel.library_changed.connect(self.render_panel.set_hook_library)
+        self.render_panel.set_hook_library(self.hooks_panel.library)
         self.publishing_panel = PublishingPanel(parent=self.tabs)
         navigation = (
             ("Media library", self.media_browser, QStyle.StandardPixmap.SP_DirOpenIcon),
@@ -246,6 +250,7 @@ class MainWindow(QMainWindow):
             ("Lyrics", self.lyrics_panel, QStyle.StandardPixmap.SP_FileDialogInfoView),
             ("Render", self.render_panel, QStyle.StandardPixmap.SP_MediaPlay),
             ("Publishing", self.publishing_panel, QStyle.StandardPixmap.SP_FileDialogListView),
+            ("Hook library", self.hooks_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
         )
         style = self.style()
         for label, panel, icon_name in navigation:
@@ -463,3 +468,4 @@ class MainWindow(QMainWindow):
             event.accept()
         else:
             event.ignore()
+

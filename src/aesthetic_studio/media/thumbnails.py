@@ -57,7 +57,9 @@ def create_thumbnail(
                 preview.save(destination, format="JPEG", quality=88, optimize=True)
         except (OSError, UnidentifiedImageError, ValueError) as exc:
             destination.unlink(missing_ok=True)
-            raise ThumbnailError(f"Could not create image thumbnail for {source.name}: {exc}") from exc
+            raise ThumbnailError(
+                f"Could not create image thumbnail for {source.name}: {exc}"
+            ) from exc
         return destination
 
     if asset.kind is not MediaKind.VIDEO:
@@ -98,7 +100,9 @@ def create_thumbnail(
         )
     except subprocess.TimeoutExpired as exc:
         destination.unlink(missing_ok=True)
-        raise ThumbnailError(f"FFmpeg timed out while creating a thumbnail for {source.name}.") from exc
+        raise ThumbnailError(
+            f"FFmpeg timed out while creating a thumbnail for {source.name}."
+        ) from exc
     except OSError as exc:
         destination.unlink(missing_ok=True)
         raise ThumbnailError(f"Could not start FFmpeg: {exc}") from exc
@@ -109,3 +113,4 @@ def create_thumbnail(
         raise ThumbnailError(f"Could not create video thumbnail for {source.name}: {detail}")
 
     return destination
+

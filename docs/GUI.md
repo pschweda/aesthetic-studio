@@ -182,3 +182,34 @@ enable flags, response strength, sensitivity, analysis source (energy, combined 
 Generated timelines carry the same options into the project. The Render tab restores them when a project is opened and edits them in the project model. These edits mark the project as unsaved; use **File → Save** to retain them. Preview and final export use the same render controls and effect-curve settings, so a preview reflects the current export configuration.
 
 Projects created before these fields existed remain compatible. Audio-reactive effects default to disabled, while response values use the established defaults.
+
+
+### Hook library
+
+The **Hook library** workspace is separate from the Text and Lyrics editors. Create
+hooks manually or import a UTF-8 text file (one hook per non-empty line) or another
+hook-library JSON file. JSON imports merge entries without replacing the active
+library's settings or selection. Use **Open library** to switch to a complete saved
+library. The default library is `.local/hook-library.json`; edits and selection
+changes are saved automatically. **Save library as** writes a portable copy.
+
+- Add a category, mood, platform and tags to each hook. Browse using the combined
+  filters and search, sort by any metadata field, and check as many hooks as needed.
+  Selections stay checked when hidden by filters. Select/deselect visible affects
+  only the currently filtered entries.
+- For a variable hook, write `You might like my music if you like {artist}`.
+  An editable candidate field is created for each named slot. Enter one possible
+  artist per line. Multiple named slots are supported; repeated occurrences of the
+  same slot share the same randomly chosen value within a hook.
+- Set **Appearance & timing** once for the hook layer (font, size, color, position,
+  start, duration, opacity, outline and background box). The default is a static
+  three-second hook near the top of the frame. Hooks are composed above the normal
+  animated text and are unaffected by its text-only effects. Whole-composition
+  visual effects still apply. The selected style is stored in the hook library.
+- Enable **Include selected hooks in previews and renders** to use the pool. Preview
+  and a single render each sample one hook. Bulk renders shuffle the selected hooks
+  without replacement until each has been used, then reshuffle; slot candidates are
+  sampled separately for each output. A preview is a random sample, not a guarantee
+  of the next render's hook. Hooks never modify the saved timeline or its lyrics.
+  The chosen hook is clipped to the visual duration and omitted if its start is
+  outside the video. Disable the checkbox to render exactly as before.

@@ -7,6 +7,7 @@ import random
 import re
 import tempfile
 import threading
+from copy import deepcopy
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal, Slot
@@ -53,6 +54,7 @@ from aesthetic_studio.rendering import (
     FFmpegRenderResult,
     render_timeline,
 )
+from aesthetic_studio.text.hooks import HookLibrary
 
 
 def _random_variant_seeds(count: int) -> tuple[int, ...]:
@@ -245,6 +247,7 @@ class RenderThread(QThread):
         motion_sync_mode: str = "energy",
         variant_count: int = 1,
         variant_seeds: tuple[int, ...] | None = None,
+        hook_library: HookLibrary | None = None,
         library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
     ) -> None:
@@ -263,6 +266,7 @@ class RenderThread(QThread):
         self.motion_sync_mode = motion_sync_mode
         self.variant_count = variant_count
         self.variant_seeds = variant_seeds
+        self.hook_library = deepcopy(hook_library)
         self.library_path = Path(library_path)
         self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
@@ -297,6 +301,14 @@ class RenderThread(QThread):
                     SequenceSettings(seed=seeds[0], no_repeat_window=1),
                 )
                 variants = tuple(zip(seeds, generated, strict=True))
+
+            hook_texts = [None] * len(variants)
+            if self.hook_library is not None:
+                hook_seeds = tuple(
+                    seed if seed is not None else _random_variant_seeds(1)[0]
+                    for seed, _ in variants
+                )
+                hook_texts = self.hook_library.resolve_batch(hook_seeds)
 
             emphasis = None
             if self.audio_reactive or self.color_reactive:
@@ -358,6 +370,8 @@ class RenderThread(QThread):
                     render_options["visual_effect_curves"] = effect_curves
                     render_options["brightness_amount"] = self.brightness_amount
                     render_options["saturation_amount"] = self.saturation_amount
+                if self.hook_library is not None:
+                    timeline = self.hook_library.apply(timeline, hook_texts[index - 1])
                 results.append(
                     render_timeline(timeline, str(output), **render_options)
                 )
@@ -390,6 +404,7 @@ class RenderSettingsPanel(QWidget):
         super().__init__(parent)
         self.library_path = Path(library_path)
         self.timeline: Timeline | None = None
+        self.hook_library: HookLibrary | None = None
         self.project_path: Path | None = None
         self._output_name_customized = False
         self._output_directory_customized = False
@@ -561,6 +576,9 @@ class RenderSettingsPanel(QWidget):
         self.variant_seed_note = QLabel("A fresh random seed is generated for every variant.", self)
         self.variant_seed_note.setWordWrap(True)
         form.addRow("Variant seeds", self.variant_seed_note)
+        self.hook_note = QLabel("Hook library disabled", self)
+        self.hook_note.setWordWrap(True)
+        form.addRow("Text hooks", self.hook_note)
 
         root.addLayout(form)
         self.project_label = QLabel("No active project", self)
@@ -638,6 +656,18 @@ class RenderSettingsPanel(QWidget):
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
         root.addStretch(1)
+
+    def set_hook_library(self, library: HookLibrary) -> None:
+        """Snapshot the selected hook pool without modifying the project."""
+        self.hook_library = deepcopy(library)
+        self._project_revision += 1
+        if self._thread_mode != "preview":
+            self._clear_preview()
+        count = len(library.selected)
+        self.hook_note.setText(
+            f"{count} selected hook(s) — randomized per output"
+            if library.enabled and count else "No hooks will be rendered"
+        )
 
     def set_project(self, timeline: Timeline, path: str | Path | None) -> None:
         """Set the project that the next render action will use."""
@@ -912,6 +942,7 @@ class RenderSettingsPanel(QWidget):
             motion_sync_mode=self.motion_sync_mode.currentData(),
             variant_count=self.variant_count.value(),
             variant_seeds=variant_seeds,
+            hook_library=self.hook_library,
             library_path=self.library_path,
             parent=self,
         )
@@ -1032,6 +1063,7 @@ class RenderSettingsPanel(QWidget):
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
+            hook_library=self.hook_library,
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_preview_render_succeeded)
@@ -1155,3 +1187,4 @@ class RenderSettingsPanel(QWidget):
             self.preview_button.setEnabled(bool(self.timeline and self.timeline.items))
             self._thread_mode = None
         self._clear_preview()
+

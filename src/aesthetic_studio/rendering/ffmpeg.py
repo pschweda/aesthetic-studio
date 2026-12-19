@@ -23,6 +23,7 @@ from aesthetic_studio.rendering.fonts import (
     prepare_fontconfig_environment,
     resolve_font_file,
 )
+from aesthetic_studio.text.hooks import HOOK_OVERLAY_PREFIX
 
 
 class FFmpegRenderError(ValueError):
@@ -616,7 +617,7 @@ def _append_shared_text_glow(
     overlays = [
         (index, overlay)
         for index, overlay in enumerate(timeline.text_overlays)
-        if overlay.text
+        if overlay.text and not overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX)
     ]
     if not blur_effects or not overlays:
         return filters, video_label
@@ -1265,7 +1266,8 @@ def build_ffmpeg_command(
         and effect.effect in {"invert-colors", "invert-brightness"}
     ]
     has_inversion = bool(inversion_effects and any(
-        overlay.text for overlay in timeline.text_overlays
+        overlay.text and not overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX)
+        for overlay in timeline.text_overlays
     ))
 
     if has_inversion:
@@ -1285,7 +1287,7 @@ def build_ffmpeg_command(
             f"format=yuv420p[{current_mask}]"
         )
         for index, overlay in enumerate(timeline.text_overlays):
-            if not overlay.text:
+            if not overlay.text or overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX):
                 continue
             mask_overlay = replace(
                 overlay,
@@ -1392,7 +1394,7 @@ def build_ffmpeg_command(
         ]
         if shadow_layers:
             for index, overlay in enumerate(timeline.text_overlays):
-                if not overlay.text:
+                if not overlay.text or overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX):
                     continue
                 text_path = (text_file_paths or {}).get((index, None))
                 if overlay.animation_in == "typewriter":
@@ -1453,7 +1455,7 @@ def build_ffmpeg_command(
                         video_label = f"tshadowoverlay{shadow_label}"
     else:
         for index, overlay in enumerate(timeline.text_overlays):
-            if not overlay.text:
+            if not overlay.text or overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX):
                 continue
             if overlay.animation_in != "typewriter":
                 text_path = (text_file_paths or {}).get((index, None))
@@ -1519,6 +1521,21 @@ def build_ffmpeg_command(
                     f"overlay=eof_action=pass:shortest=1[{next_label}]"
                 )
                 video_label = next_label
+
+    # Hooks are composed on top of animated text, with their own appearance.
+    # Whole-composition visual effects still apply to the combined frame.
+    for index, overlay in enumerate(timeline.text_overlays):
+        if not overlay.text or not overlay.overlay_id.startswith(HOOK_OVERLAY_PREFIX):
+            continue
+        hook_timeline = replace(timeline, text_effect_layers=[])
+        filters.append(
+            _text_overlay_filter(
+                overlay, index, hook_timeline, video_label,
+                text_file_path=(text_file_paths or {}).get((index, None)),
+                include_soft_blur=False,
+            )
+        )
+        video_label = f"vtext{index}"
 
     filters, video_label = _apply_visual_effect_scope(
         filters, timeline, video_label, "composition"
@@ -1868,3 +1885,4 @@ def render_timeline(
             shutil.rmtree(fontconfig_directory, ignore_errors=True)
         if text_file_directory is not None and not preserve_text_file_directory:
             shutil.rmtree(text_file_directory, ignore_errors=True)
+

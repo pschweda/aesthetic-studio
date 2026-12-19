@@ -270,7 +270,9 @@ class MediaLibrary:
                     Path(temporary_path).unlink(missing_ok=True)
                 except OSError:
                     pass
-            raise MediaLibraryError(f"Could not save media library to {destination}: {exc}") from exc
+            raise MediaLibraryError(
+                f"Could not save media library to {destination}: {exc}"
+            ) from exc
 
     @classmethod
     def load(cls, path: str | Path) -> MediaLibrary:
@@ -322,3 +324,4 @@ class MediaLibrary:
             raise
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise MediaLibraryError(f"Could not load media library from {source}: {exc}") from exc
+
