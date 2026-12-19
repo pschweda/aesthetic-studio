@@ -1,0 +1,344 @@
+{
+  "version": 2,
+  "hooks": [
+    {
+      "template": "If this found you before the algorithm did, welcome.",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, independent"
+    },
+    {
+      "template": "A little something for the long way home.",
+      "category": "Discovery",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "discovery, commute"
+    },
+    {
+      "template": "If your playlist has room for one more song, try this.",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, playlist"
+    },
+    {
+      "template": "For the people who hear the beat before anything else.",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, beats"
+    },
+    {
+      "template": "You might like my music if you like [similar artist].",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, artist"
+    },
+    {
+      "template": "If [genre] is your comfort music, this one's for you.",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, genre"
+    },
+    {
+      "template": "Made for listeners who love [subgenre].",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, subgenre"
+    },
+    {
+      "template": "If [similar artist] is in your rotation, give this a listen.",
+      "category": "Discovery",
+      "mood": "",
+      "platform": "",
+      "tags": "discovery, artist"
+    },
+    {
+      "template": "A soundtrack for the moments between everything else.",
+      "category": "Mood & vibe",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "atmosphere"
+    },
+    {
+      "template": "Something soft for a loud world.",
+      "category": "Mood & vibe",
+      "mood": "Calm",
+      "platform": "",
+      "tags": "atmosphere"
+    },
+    {
+      "template": "For the nights when your thoughts won't slow down.",
+      "category": "Mood & vibe",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "night"
+    },
+    {
+      "template": "A little space to breathe.",
+      "category": "Mood & vibe",
+      "mood": "Calm",
+      "platform": "",
+      "tags": "relaxation"
+    },
+    {
+      "template": "A song for when you're feeling [mood].",
+      "category": "Mood & vibe",
+      "mood": "",
+      "platform": "",
+      "tags": "mood"
+    },
+    {
+      "template": "If you need a [vibe] vibe, stay for a minute.",
+      "category": "Mood & vibe",
+      "mood": "",
+      "platform": "",
+      "tags": "vibe"
+    },
+    {
+      "template": "A [genre] track with a [vibe] feel.",
+      "category": "Mood & vibe",
+      "mood": "",
+      "platform": "",
+      "tags": "genre, vibe"
+    },
+    {
+      "template": "For those [time of day] moments when you just want music.",
+      "category": "Mood & vibe",
+      "mood": "",
+      "platform": "",
+      "tags": "time, mood"
+    },
+    {
+      "template": "Put this on and take the scenic route.",
+      "category": "Activity",
+      "mood": "Calm",
+      "platform": "",
+      "tags": "driving"
+    },
+    {
+      "template": "A beat for the part of the day that's just yours.",
+      "category": "Activity",
+      "mood": "Calm",
+      "platform": "",
+      "tags": "everyday"
+    },
+    {
+      "template": "Headphones on. Everything else can wait.",
+      "category": "Activity",
+      "mood": "Calm",
+      "platform": "",
+      "tags": "headphones"
+    },
+    {
+      "template": "Your background music for whatever comes next.",
+      "category": "Activity",
+      "mood": "",
+      "platform": "",
+      "tags": "everyday"
+    },
+    {
+      "template": "Something to listen to while you're [activity].",
+      "category": "Activity",
+      "mood": "",
+      "platform": "",
+      "tags": "activity"
+    },
+    {
+      "template": "Your next soundtrack for [activity].",
+      "category": "Activity",
+      "mood": "",
+      "platform": "",
+      "tags": "activity"
+    },
+    {
+      "template": "A song for [occasion].",
+      "category": "Activity",
+      "mood": "",
+      "platform": "",
+      "tags": "occasion"
+    },
+    {
+      "template": "Imagine listening to this in [setting].",
+      "category": "Activity",
+      "mood": "",
+      "platform": "",
+      "tags": "setting"
+    },
+    {
+      "template": "For everyone who has a playlist for every feeling.",
+      "category": "Relatable",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "relatable"
+    },
+    {
+      "template": "For the quiet people with loud headphones.",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "relatable"
+    },
+    {
+      "template": "When you don't have the words but you have the music.",
+      "category": "Relatable",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "relatable"
+    },
+    {
+      "template": "For the ones who take their music everywhere.",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "relatable"
+    },
+    {
+      "template": "For [listener type] who love discovering new music.",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "audience"
+    },
+    {
+      "template": "If [mood] had a soundtrack, maybe it would sound like this.",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "mood"
+    },
+    {
+      "template": "The kind of song I'd put on during [season].",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "season"
+    },
+    {
+      "template": "If you're into [genre] and [instrument], try this.",
+      "category": "Relatable",
+      "mood": "",
+      "platform": "",
+      "tags": "instrument, genre"
+    },
+    {
+      "template": "Would you keep listening if this came on shuffle?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "curiosity"
+    },
+    {
+      "template": "What does this sound like to you?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "curiosity"
+    },
+    {
+      "template": "Give this beat a few seconds.",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "curiosity"
+    },
+    {
+      "template": "Does this belong on your late-night playlist?",
+      "category": "Curiosity",
+      "mood": "Reflective",
+      "platform": "",
+      "tags": "playlist"
+    },
+    {
+      "template": "Does this remind you of [similar artist]?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "artist, curiosity"
+    },
+    {
+      "template": "What memory does this [vibe] sound bring back?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "vibe, curiosity"
+    },
+    {
+      "template": "Would this fit your [activity] playlist?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "activity, playlist"
+    },
+    {
+      "template": "What would you name this [genre] playlist?",
+      "category": "Curiosity",
+      "mood": "",
+      "platform": "",
+      "tags": "genre, playlist"
+    },
+    {
+      "template": "What time of day would you listen to this?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "question"
+    },
+    {
+      "template": "Would you save this for later?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "question"
+    },
+    {
+      "template": "Tell me what kind of scene this belongs in.",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "question"
+    },
+    {
+      "template": "What song would you play after this one?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "question"
+    },
+    {
+      "template": "Would [song title] fit your [activity] playlist?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "song, activity"
+    },
+    {
+      "template": "What other [genre] artists should I listen to?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "genre, question"
+    },
+    {
+      "template": "Which part of [song title] should I post next?",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "song, question"
+    },
+    {
+      "template": "Discover [song title] by [artist name].",
+      "category": "Engagement",
+      "mood": "",
+      "platform": "",
+      "tags": "song, artist"
+    }
+  ],
+  "selected_ids": [],
+  "enabled": false,
+  "variables": {}
+}

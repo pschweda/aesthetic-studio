@@ -167,3 +167,43 @@ def test_saved_shared_variables_refresh_library_and_render_validation(
     assert "Needs values" not in panel.list.item(0).text()
     panel.close()
     render.close()
+
+
+def test_starter_library_initialization_ready_filter_and_csv_import(
+    application, tmp_path, monkeypatch
+):
+    from aesthetic_studio.gui.hooks_panel import HookLibraryPanel
+
+    path = tmp_path / "hooks.json"
+    panel = HookLibraryPanel(path=path)
+    assert path.is_file()
+    assert panel.list.count() == 48
+    assert not panel.library.selected
+    panel.ready_only.setChecked(True)
+    assert panel.list.count() == 24
+    panel._select_visible(True)
+    assert len(panel.library.selected) == 24
+    csv_path = tmp_path / "import.csv"
+    csv_path.write_text('template,category\n"One more, please",Discovery\n', encoding="utf-8")
+    monkeypatch.setattr(widgets.QFileDialog, "getOpenFileName", lambda *_args: (str(csv_path), ""))
+    panel._import()
+    assert len(panel.library.hooks) == 49
+    assert len(panel.library.selected) == 24
+    assert panel.list.count() == 25
+    panel.starter_button.click()
+    assert len(panel.library.hooks) == 49
+    panel.close()
+
+
+def test_explicit_saved_empty_library_is_not_reseeded(application, tmp_path):
+    from aesthetic_studio.gui.hooks_panel import HookLibraryPanel
+
+    path = tmp_path / "empty.json"
+    HookLibrary().save(path)
+    panel = HookLibraryPanel(path=path)
+    assert not panel.library.hooks
+    panel.starter_button.click()
+    assert len(panel.library.hooks) == 48
+    assert not panel.library.selected
+    assert len(HookLibrary.load(path).hooks) == 48
+    panel.close()

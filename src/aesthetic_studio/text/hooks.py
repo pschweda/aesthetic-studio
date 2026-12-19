@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import random
 import re
 import uuid
 from dataclasses import asdict, dataclass, field, replace
+from importlib.resources import files
 from pathlib import Path
 
 from aesthetic_studio.project.models import TextOverlay, Timeline
@@ -126,6 +128,76 @@ def _migrate_legacy_hooks(
     return hooks
 
 
+def _import_hook_entries(entries: list) -> list[Hook]:
+    """Accept a lightweight array of strings and/or hook metadata objects."""
+    if not isinstance(entries, list):
+        raise ValueError("JSON hooks must be an array of strings or objects.")
+    hooks = []
+    for index, entry in enumerate(entries, start=1):
+        try:
+            if isinstance(entry, str):
+                hooks.append(Hook(template=entry))
+            elif isinstance(entry, dict):
+                hooks.append(Hook(**entry))
+            else:
+                raise ValueError("Expected a text string or hook object.")
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"JSON hook {index}: {exc}") from exc
+    return hooks
+
+
+def _read_csv_hooks(source: Path) -> list[Hook]:
+    """Read comma- or semicolon-separated UTF-8 CSV without splitting cell contents."""
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        header = stream.readline()
+        header_line = 1
+        while header and not header.strip():
+            header = stream.readline()
+            header_line += 1
+        if not header:
+            raise ValueError("CSV file is empty. Include a template header.")
+        offset = stream.tell()
+        try:
+            delimiter = csv.Sniffer().sniff(header, delimiters=",;").delimiter
+        except csv.Error:
+            delimiter = ","
+        try:
+            columns = next(csv.reader([header], delimiter=delimiter, strict=True))
+            columns = [column.strip().lower() for column in columns]
+            aliases = {"hook": "template", "text": "template"}
+            fields = [aliases.get(column, column) for column in columns]
+            allowed = {"template", "category", "mood", "platform", "tags", "hook_id"}
+            if "template" not in fields:
+                raise ValueError("CSV needs a template column (or hook/text).")
+            if len(set(fields)) != len(fields):
+                raise ValueError("CSV has duplicate or conflicting column names.")
+            unknown = set(fields) - allowed
+            if unknown:
+                raise ValueError("Unknown CSV column(s): " + ", ".join(sorted(unknown)))
+            stream.seek(offset)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
+            hooks = []
+            for row in reader:
+                line = reader.line_num + header_line
+                if not any(value.strip() for value in row):
+                    continue
+                if len(row) != len(fields):
+                    raise ValueError(
+                        f"CSV row {line}: expected {len(fields)} cells, got {len(row)}. "
+                        "Quote cells that contain delimiters."
+                    )
+                values = dict(zip(fields, row, strict=True))
+                if not values.get("hook_id", "").strip():
+                    values.pop("hook_id", None)
+                try:
+                    hooks.append(Hook(**values))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"CSV row {line}: {exc}") from exc
+        except csv.Error as exc:
+            raise ValueError(f"Malformed CSV: {exc}") from exc
+    return hooks
+
+
 def default_style() -> TextOverlay:
     return TextOverlay(
         text="", start_seconds=0, duration_seconds=3, y=0.2,
@@ -196,6 +268,10 @@ class HookLibrary:
     @classmethod
     def load(cls, path: str | Path) -> HookLibrary:
         data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return cls.from_dict(data)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> HookLibrary:
         if not isinstance(data, dict) or data.get("version") not in (1, 2):
             raise ValueError("Unsupported hook library format.")
         if not isinstance(data.get("hooks"), list):
@@ -221,18 +297,47 @@ class HookLibrary:
                              encoding="utf-8")
         temporary.replace(destination)
 
+    @classmethod
+    def starter(cls) -> HookLibrary:
+        """Return a fresh editable library from the packaged, original starter pack."""
+        resource = files("aesthetic_studio.text").joinpath("starter_hooks.json")
+        return cls.from_dict(json.loads(resource.read_text(encoding="utf-8")))
+
+    def add_starter_hooks(self) -> int:
+        """Merge templates only; leave existing settings and candidate values intact."""
+        return self._merge_hooks(self.starter().hooks)
+
     def import_hooks(self, path: str | Path) -> int:
         source = Path(path)
-        if source.suffix.lower() == ".json":
-            imported = self.load(source)
-            incoming = imported.hooks
-            _merge_variables(self.variables, imported.variables)
-        else:
+        suffix = source.suffix.lower()
+        imported_variables = {}
+        if suffix == ".json":
+            data = json.loads(source.read_text(encoding="utf-8-sig"))
+            if isinstance(data, dict) and "version" in data:
+                imported = self.from_dict(data)
+                incoming = imported.hooks
+                imported_variables = imported.variables
+            elif isinstance(data, list):
+                incoming = _import_hook_entries(data)
+            elif isinstance(data, dict) and "hooks" in data:
+                incoming = _import_hook_entries(data["hooks"])
+                _merge_variables(imported_variables, data.get("variables", {}))
+            else:
+                raise ValueError("JSON must contain a hook array or hook library object.")
+        elif suffix == ".csv":
+            incoming = _read_csv_hooks(source)
+        elif suffix == ".txt":
             incoming = [
                 Hook(template=line.strip())
                 for line in source.read_text(encoding="utf-8-sig").splitlines()
                 if line.strip()
             ]
+        else:
+            raise ValueError("Choose a .json, .csv or .txt hook file.")
+        _merge_variables(self.variables, imported_variables)
+        return self._merge_hooks(incoming)
+
+    def _merge_hooks(self, incoming: list[Hook]) -> int:
         existing = {hook.hook_id for hook in self.hooks}
         signatures = {
             json.dumps(asdict(hook) | {"hook_id": ""}, sort_keys=True)

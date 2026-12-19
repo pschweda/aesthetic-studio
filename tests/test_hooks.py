@@ -155,3 +155,99 @@ def test_render_only_hook_is_bounded_and_independent(tmp_path, monkeypatch):
     assert "vtext1" in graph
     library.style = replace(library.style, start_seconds=3)
     assert library.apply(timeline, "Not visible") is timeline
+
+
+def test_starter_library_contains_editable_ready_and_variable_hooks():
+    library = hooks_model.HookLibrary.starter()
+    assert len(library.hooks) == 48
+    assert len([hook for hook in library.hooks if not hook.references]) == 24
+    assert len([hook for hook in library.hooks if hook.references]) == 24
+    assert not library.selected
+    assert not library.enabled
+    assert all(not values for values in library.variables.values())
+    assert all(
+        name in hooks_model.DEFAULT_VARIABLE_NAMES
+        for hook in library.hooks for name in hook.references
+    )
+    existing = hooks_model.Hook("My custom hook")
+    personal = hooks_model.HookLibrary(
+        [existing], [existing.hook_id], True, variables={"similar artist": ["Tyler, The Creator"]}
+    )
+    assert personal.add_starter_hooks() == 48
+    assert personal.add_starter_hooks() == 0
+    assert personal.selected == [existing]
+    assert personal.enabled
+    assert personal.variables["similar artist"] == ["Tyler, The Creator"]
+
+
+def test_csv_import_preserves_quoted_punctuation_and_metadata(tmp_path):
+    source = tmp_path / "hooks.csv"
+    source.write_text(
+        'template,category,mood,platform,tags\n'
+        '"For fans of Tyler, The Creator and [similar artist]",Discovery,Calm,TikTok,'
+        '"artist, discovery"\n'
+        '"A ""quiet"" song\nfor [activity]",Activity,,,\n',
+        encoding="utf-8-sig",
+    )
+    library = hooks_model.HookLibrary()
+    assert library.import_hooks(source) == 2
+    assert library.import_hooks(source) == 0
+    assert library.hooks[0].template == "For fans of Tyler, The Creator and [similar artist]"
+    assert library.hooks[0].category == "Discovery"
+    assert library.hooks[0].mood == "Calm"
+    assert library.hooks[0].platform == "TikTok"
+    assert library.hooks[0].tags == "artist, discovery"
+    assert library.hooks[1].template == 'A "quiet" song\nfor [activity]'
+    assert library.variables["activity"] == []
+    assert library.selected == []
+
+
+def test_semicolon_csv_and_template_header_alias(tmp_path):
+    source = tmp_path / "hooks.csv"
+    source.write_text(
+        'Hook;Category;Tags\n"Listen to AC/DC; then [custom pool]";Discovery;"a,b; c"\n',
+        encoding="utf-8",
+    )
+    library = hooks_model.HookLibrary()
+    assert library.import_hooks(source) == 1
+    assert library.hooks[0].template == "Listen to AC/DC; then [custom pool]"
+    assert library.hooks[0].tags == "a,b; c"
+    assert library.variables["custom pool"] == []
+    single = tmp_path / "single.csv"
+    single.write_text('text\n"One, single hook"\n', encoding="utf-8")
+    assert library.import_hooks(single) == 1
+    assert library.hooks[-1].template == "One, single hook"
+
+
+def test_rejected_csv_does_not_partially_import(tmp_path):
+    source = tmp_path / "hooks.csv"
+    source.write_text("template,category\nValid,Discovery\nInvalid,Extra,Value\n")
+    library = hooks_model.HookLibrary()
+    with pytest.raises(ValueError, match="CSV row 3"):
+        library.import_hooks(source)
+    assert not library.hooks
+    source.write_text("category,mood\nDiscovery,Calm\n")
+    with pytest.raises(ValueError, match="template column"):
+        library.import_hooks(source)
+
+
+def test_lightweight_json_import_and_values_are_atomic(tmp_path):
+    path = tmp_path / "hooks.json"
+    library = hooks_model.HookLibrary()
+    path.write_text(json.dumps(["Plain hook", {"template": "Fans of [similar artist]"}]))
+    assert library.import_hooks(path) == 2
+    path.write_text(json.dumps({
+        "hooks": [{"template": "For [activity]"}],
+        "variables": {"activity": ["driving, windows down"], "similar artist": ["AC/DC"]},
+    }))
+    assert library.import_hooks(path) == 1
+    assert library.variables["activity"] == ["driving, windows down"]
+    assert library.variables["similar artist"] == ["AC/DC"]
+    path.write_text(json.dumps({
+        "hooks": ["Should not be added"],
+        "variables": {"activity": ["new value"], "bad": "not a list"},
+    }))
+    with pytest.raises(ValueError):
+        library.import_hooks(path)
+    assert len(library.hooks) == 3
+    assert library.variables["activity"] == ["driving, windows down"]
