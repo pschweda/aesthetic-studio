@@ -582,11 +582,13 @@ def test_generation_panel_defaults_to_full_selected_song(
     panel.close()
 
 
-def test_audio_sync_uses_generate_soundtrack_selection(application) -> None:
+def test_music_workspace_owns_soundtrack_selection(application) -> None:
     window = MainWindow()
     soundtrack = str(Path("music") / "selected-track.wav")
-    window.generation_panel.music_path.setText(soundtrack)
+    window.audio_sync_panel.set_source_audio(soundtrack)
 
+    assert window.generation_panel.music_path.text() == soundtrack
+    assert window.generation_panel.music_path.isHidden()
     assert window.audio_sync_panel.audio_path.text() == soundtrack
     assert window.audio_sync_panel.audio_path.isReadOnly()
 
@@ -2474,3 +2476,4 @@ def test_render_thread_auto_numbers_existing_output_without_overwriting(
     assert original.read_bytes() == b"keep"
     assert rendered_paths[0].read_bytes() == b"new render"
     assert len(thread.results) == 1
+

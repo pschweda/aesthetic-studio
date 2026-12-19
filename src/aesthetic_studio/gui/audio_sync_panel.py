@@ -56,6 +56,7 @@ class AudioSyncEventEditorPanel(QWidget):
     """Analyze, inspect, correct and save a standalone audio-analysis document."""
 
     analysis_saved = Signal(str)
+    soundtrack_changed = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -73,7 +74,7 @@ class AudioSyncEventEditorPanel(QWidget):
         outer.addWidget(scroll)
         scroll.setWidget(content)
         root.addWidget(QLabel(
-            "The soundtrack is selected once in Generate and is reused here. "
+            "Choose your soundtrack here. It is reused in Generate. "
             "Analyze it or open an existing analysis document, correct event timestamps, "
             "then save the analysis for automatic reuse during sequence generation.",
             self,
@@ -81,9 +82,16 @@ class AudioSyncEventEditorPanel(QWidget):
 
         audio_row = QHBoxLayout()
         self.audio_path = QLineEdit(self)
-        self.audio_path.setPlaceholderText("Select the soundtrack in Generate")
+        self.audio_path.setPlaceholderText("Choose soundtrack (MP3, WAV, …)")
         self.audio_path.setReadOnly(True)
         audio_row.addWidget(self.audio_path, 1)
+        self.audio_path.textChanged.connect(self.soundtrack_changed)
+        self.browse_music_button = QPushButton("Browse…", self)
+        self.browse_music_button.clicked.connect(self._choose_music)
+        audio_row.addWidget(self.browse_music_button)
+        self.clear_music_button = QPushButton("Clear", self)
+        self.clear_music_button.clicked.connect(lambda: self.set_source_audio(""))
+        audio_row.addWidget(self.clear_music_button)
         root.addLayout(audio_row)
 
         actions = QHBoxLayout()
@@ -163,8 +171,18 @@ class AudioSyncEventEditorPanel(QWidget):
         widget.setValue(value)
         return widget
 
+    def _choose_music(self) -> None:
+        current = self.audio_path.text().strip()
+        start = Path(current).expanduser() if current else Path(r"E:\Aesthetic\music")
+        selected, _ = QFileDialog.getOpenFileName(
+            self, "Choose soundtrack", str(start),
+            "Audio files (*.mp3 *.wav *.m4a *.aac *.flac *.ogg);;All files (*)",
+        )
+        if selected:
+            self.set_source_audio(selected)
+
     def set_source_audio(self, path: str) -> None:
-        """Receive the single soundtrack selection from the Generate workspace."""
+        """Set the shared soundtrack selection."""
         self.audio_path.setText(path.strip())
         self.analyze_button.setEnabled(
             bool(path.strip()) and self._analysis_thread is None
@@ -175,7 +193,7 @@ class AudioSyncEventEditorPanel(QWidget):
             if loaded != selected:
                 self.status.setText(
                     "The open analysis belongs to a different soundtrack. "
-                    "Analyze the soundtrack currently selected in Generate before editing it."
+                    "Analyze the soundtrack currently selected in Music before editing it."
                 )
 
     def analyze(self) -> None:
@@ -214,6 +232,8 @@ class AudioSyncEventEditorPanel(QWidget):
             thread.deleteLater()
 
     def _set_busy(self, busy: bool) -> None:
+        self.browse_music_button.setEnabled(not busy)
+        self.clear_music_button.setEnabled(not busy)
         self.analyze_button.setEnabled(
             not busy and bool(self.audio_path.text().strip())
         )
@@ -435,3 +455,4 @@ class AudioSyncEventEditorPanel(QWidget):
             self._analysis_thread = None
             thread.deleteLater()
         self._set_busy(False)
+

@@ -97,7 +97,7 @@ own selection restrictions.
 
 ## Import files
 
-Open **Hook library → Import…** to merge a file into the active library without
+Open **Hooks → Import…** to merge a file into the active library without
 changing its existing selection, enabled state or appearance. Duplicate hook
 entries are skipped (same template and metadata). JSON imports can also merge
 unique variable values. The user explicitly confirms this bulk import by

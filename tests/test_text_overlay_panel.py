@@ -734,3 +734,59 @@ def test_effect_radius_is_enabled_only_for_glow_and_drop_shadow(application) -> 
     assert not dialog.radius.isEnabled()
     assert not dialog.radius_label.isEnabled()
     dialog.close()
+
+
+
+def test_hook_row_has_independent_style_and_effects(application, monkeypatch) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    timeline = _timeline()
+    timeline.text_overlays = [TextOverlay("Lyric", 0, 2)]
+    hook = Hook("A hook")
+    library = HookLibrary([hook], [hook.hook_id], True)
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(timeline)
+    panel.set_hook_library(library)
+    assert panel.table.rowCount() == 2
+    assert panel.table.item(0, 4).text() == "Animated text"
+    assert panel.table.item(1, 4).text() == "Hook (shared style)"
+
+    panel.table.selectRow(0)
+    panel.font_size.setValue(72)
+    assert panel.apply_current_style_to_all()
+    assert panel.hook_library.style == library.style
+    assert panel.timeline.text_overlays[0].font_size == 72
+
+    panel.include_hook_style.setChecked(True)
+    panel.font_size.setValue(80)
+    hook_changes = QSignalSpy(panel.hook_style_changed)
+    assert panel.apply_current_style_to_all()
+    assert hook_changes.count() == 1
+    assert panel.hook_library.style.font_size == 80
+    assert panel.hook_library.style.duration_seconds == library.style.duration_seconds
+
+    panel.table.selectRow(1)
+    assert panel.text.isReadOnly()
+    assert panel.text.text() == hook.template
+    assert not panel.remove_button.isEnabled()
+    panel.font_size.setValue(96)
+    panel.update_overlay()
+    assert hook_changes.count() == 2
+    assert panel.hook_library.style.font_size == 96
+    assert panel.timeline.text_overlays[0].font_size == 80
+    assert len(panel.timeline.text_overlays) == 1
+
+    def accept_effects(dialog):
+        dialog.layers = [TextEffectLayer("drop-shadow", 0.7)]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(EffectStackDialog, "exec", accept_effects)
+    hook_effect_changes = QSignalSpy(panel.hook_effects_changed)
+    panel.edit_hook_effects()
+    assert hook_effect_changes.count() == 1
+    assert panel.hook_library.text_effect_layers[0].effect == "drop-shadow"
+    assert not panel.timeline.text_effect_layers
+    panel.close()

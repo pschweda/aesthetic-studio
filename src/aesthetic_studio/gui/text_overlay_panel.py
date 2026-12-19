@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import random
 import re
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 
@@ -40,6 +42,9 @@ from aesthetic_studio.project.models import (
     TimelineItemKind,
     TimelineValidationError,
 )
+from aesthetic_studio.text.hooks import HookLibrary
+
+HOOK_STYLE_ROW_ID = "hook-library-style"
 
 
 class TextOverlayEditorPanel(QWidget):
@@ -47,6 +52,8 @@ class TextOverlayEditorPanel(QWidget):
 
     timeline_changed = Signal(object)
     overlay_focus_requested = Signal(str)
+    hook_style_changed = Signal(object)
+    hook_effects_changed = Signal(object)
 
     def __init__(
         self,
@@ -55,6 +62,7 @@ class TextOverlayEditorPanel(QWidget):
     ) -> None:
         super().__init__(parent)
         self.timeline: Timeline | None = None
+        self.hook_library: HookLibrary | None = None
         self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._selected_overlay_id: str | None = None
         self._build_layout()
@@ -83,9 +91,9 @@ class TextOverlayEditorPanel(QWidget):
         self.preview = TextOverlayPreview(self)
         root.addWidget(self.preview)
 
-        self.table = QTableWidget(0, 4, self)
+        self.table = QTableWidget(0, 5, self)
         self.table.setHorizontalHeaderLabels(
-            ["Text", "Start (s)", "Duration (s)", "End (s)"]
+            ["Text", "Start (s)", "Duration (s)", "End (s)", "Layer"]
         )
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -118,10 +126,14 @@ class TextOverlayEditorPanel(QWidget):
         self.apply_preset_button = QPushButton("Apply preset", self)
         self.apply_preset_button.clicked.connect(self.apply_text_preset)
         preset_row.addWidget(self.apply_preset_button)
-        self.text_effects_button = QPushButton("Text effects…", self)
+        self.text_effects_button = QPushButton("Animated text effects…", self)
         self.text_effects_button.clicked.connect(self.edit_text_effects)
         preset_row.addWidget(self.text_effects_button)
         root.addLayout(preset_row)
+        self.hook_effects_button = QPushButton("Hook text effects…", self)
+        self.hook_effects_button.clicked.connect(self.edit_hook_effects)
+        self.hook_effects_button.setEnabled(False)
+        root.addWidget(self.hook_effects_button)
 
         form = QFormLayout()
         self.text = QLineEdit(self)
@@ -317,6 +329,11 @@ class TextOverlayEditorPanel(QWidget):
         buttons.addWidget(self.apply_style_all_button)
         buttons.addStretch(1)
         root.addLayout(buttons)
+        self.include_hook_style = QCheckBox("Include hook in Apply current style to all", self)
+        self.include_hook_style.setChecked(False)
+        self.include_hook_style.setEnabled(False)
+        self.include_hook_style.toggled.connect(self._update_bulk_style_enabled)
+        root.addWidget(self.include_hook_style)
 
         self.status = QLabel(
             "The preview follows the selected time and current form values. "
@@ -589,9 +606,62 @@ class TextOverlayEditorPanel(QWidget):
             self.timeline_changed.emit(self.timeline)
             self.status.setText(
                 f"Saved {len(dialog.layers)} text effect layer(s). "
-                "Effects apply to all text overlays."
+                "Effects apply only to animated/ordinary text, not hooks."
             )
             self._refresh_preview()
+
+    def edit_hook_effects(self) -> None:
+        if self.hook_library is None:
+            return
+        choices = (
+            ("Gaussian blur / glow", "soft-blur"),
+            ("Drop shadow", "drop-shadow"),
+            ("Invert colours from footage", "invert-colors"),
+            ("Invert brightness from footage", "invert-brightness"),
+            ("Wobble", "wobble"),
+        )
+        dialog = EffectStackDialog(
+            "Hook text effects", TextEffectLayer, choices,
+            self.hook_library.text_effect_layers, self, radius_field="radius",
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.hook_library.text_effect_layers = dialog.layers
+            self.hook_effects_changed.emit(dialog.layers)
+            self.status.setText("Hook effects saved separately from animated text effects.")
+
+    def set_hook_library(self, library: HookLibrary) -> None:
+        selected = self._selected_overlay_id
+        self.hook_library = deepcopy(library)
+        self.hook_effects_button.setEnabled(True)
+        self.include_hook_style.setEnabled(bool(library.selected))
+        if not library.selected:
+            self.include_hook_style.setChecked(False)
+        if self.timeline is not None:
+            self._populate()
+            if selected and self.select_overlay(selected):
+                return
+            self._selection_changed()
+
+    def _hook_overlay(self) -> TextOverlay | None:
+        """One representative editor row for the shared hook style, never a project layer."""
+        if self.hook_library is None or not self.hook_library.selected:
+            return None
+        hook = self.hook_library.selected[0]
+        try:
+            sample = self.hook_library.resolve_hook(hook, random.Random(0))
+        except ValueError:
+            sample = hook.template
+        # A long resolved hook must not prevent the editor from opening so the
+        # user can change its animation. The renderer still validates full text.
+        if self.hook_library.style.animation_in == "typewriter" and len(sample) > 200:
+            sample = sample[:199] + "…"
+        return replace(self.hook_library.style, text=sample, overlay_id=HOOK_STYLE_ROW_ID)
+
+    def _update_bulk_style_enabled(self, *_args) -> None:
+        self.apply_style_all_button.setEnabled(bool(
+            self.timeline and self.timeline.text_overlays
+            or self.include_hook_style.isChecked() and self._hook_overlay() is not None
+        ))
 
     def set_timeline(self, timeline: Timeline) -> None:
         """Attach a project and refresh the list of text layers."""
@@ -602,7 +672,7 @@ class TextOverlayEditorPanel(QWidget):
         has_visuals = bool(timeline.items)
         self.add_button.setEnabled(has_visuals)
         self.edit_all_button.setEnabled(bool(timeline.text_overlays))
-        self.apply_style_all_button.setEnabled(bool(timeline.text_overlays))
+        self._update_bulk_style_enabled()
         self.clear_all_button.setEnabled(bool(timeline.text_overlays))
         self.preview_time.setMaximum(self._visual_duration())
         if has_visuals:
@@ -630,7 +700,12 @@ class TextOverlayEditorPanel(QWidget):
                 f"{self.timeline.name} · {len(self.timeline.text_overlays)} text layer(s) · "
                 f"{self._visual_duration():.2f} s visual duration"
             )
-            for overlay in self.timeline.text_overlays:
+            hook_overlay = self._hook_overlay()
+            overlays = [*self.timeline.text_overlays]
+            if hook_overlay is not None:
+                overlays.append(hook_overlay)
+            for overlay in overlays:
+                is_hook = overlay.overlay_id == HOOK_STYLE_ROW_ID
                 row = self.table.rowCount()
                 self.table.insertRow(row)
                 values = (
@@ -638,17 +713,23 @@ class TextOverlayEditorPanel(QWidget):
                     f"{overlay.start_seconds:.3f}",
                     f"{overlay.duration_seconds:.3f}",
                     f"{overlay.end_seconds:.3f}",
+                    ("Hook (shared style)" if is_hook else "Animated text"),
                 )
                 for column, value in enumerate(values):
                     cell = QTableWidgetItem(value)
                     if column == 0:
                         cell.setData(Qt.ItemDataRole.UserRole, overlay.overlay_id)
+                    if is_hook:
+                        font = cell.font()
+                        font.setBold(True)
+                        cell.setFont(font)
+                        cell.setToolTip("Representative hook sample; edit hook templates in Hooks.")
                     self.table.setItem(row, column, cell)
         self.table.resizeColumnsToContents()
         self.table.blockSignals(False)
         has_overlays = bool(self.timeline and self.timeline.text_overlays)
         self.edit_all_button.setEnabled(has_overlays)
-        self.apply_style_all_button.setEnabled(has_overlays)
+        self._update_bulk_style_enabled()
         self.clear_all_button.setEnabled(has_overlays)
 
     def edit_all_texts(self) -> None:
@@ -705,7 +786,8 @@ class TextOverlayEditorPanel(QWidget):
 
     def apply_current_style_to_all(self) -> bool:
         """Apply the current editor formatting to every overlay, preserving text and timing."""
-        if self.timeline is None or not self.timeline.text_overlays:
+        include_hook = self.include_hook_style.isChecked() and self._hook_overlay() is not None
+        if self.timeline is None or (not self.timeline.text_overlays and not include_hook):
             self.status.setText("There are no text layers to update.")
             return False
         draft = self._draft_overlay()
@@ -727,10 +809,11 @@ class TextOverlayEditorPanel(QWidget):
         )
         values = {name: getattr(draft, name) for name in style_fields}
         selected_id = self._selected_overlay_id
-        updated_overlays = [
-            replace(overlay, **values) for overlay in self.timeline.text_overlays
-        ]
         try:
+            updated_overlays = [
+                replace(overlay, **values) for overlay in self.timeline.text_overlays
+            ]
+            hook_style = replace(self.hook_library.style, **values) if include_hook else None
             updated = self._with_overlays(updated_overlays)
         except (TimelineValidationError, ValueError) as exc:
             self.status.setText(f"Could not apply style to all text layers: {exc}")
@@ -745,6 +828,10 @@ class TextOverlayEditorPanel(QWidget):
             f"{len(updated_overlays)} text layer(s). Text and timing were preserved."
         )
         self.timeline_changed.emit(updated)
+        if hook_style is not None:
+            self.hook_library.style = hook_style
+            self.hook_style_changed.emit(hook_style)
+            self.status.setText("Applied style to animated text and the shared hook style.")
         return True
 
     def apply_bulk_texts(self, texts: list[str]) -> bool:
@@ -787,24 +874,26 @@ class TextOverlayEditorPanel(QWidget):
         rows = self.table.selectionModel().selectedRows()
         if not rows or self.timeline is None:
             self._selected_overlay_id = None
+            self.text.setReadOnly(False)
+            self.add_button.setEnabled(bool(self.timeline and self.timeline.items))
             self.update_button.setEnabled(False)
             self.remove_button.setEnabled(False)
             self._refresh_preview()
             return
         row = rows[0].row()
         overlay_id = self.table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-        overlay = next(
-            (
-                item
-                for item in self.timeline.text_overlays
-                if item.overlay_id == overlay_id
-            ),
+        is_hook = overlay_id == HOOK_STYLE_ROW_ID
+        overlay = self._hook_overlay() if is_hook else next(
+            (item for item in self.timeline.text_overlays if item.overlay_id == overlay_id),
             None,
         )
         if overlay is None:
             return
         self._selected_overlay_id = overlay_id
-        self.overlay_focus_requested.emit(overlay_id)
+        if not is_hook:
+            self.overlay_focus_requested.emit(overlay_id)
+        self.text.setReadOnly(is_hook)
+        self.add_button.setEnabled(not is_hook and bool(self.timeline.items))
         self.text.setText(overlay.text)
         self.start.setValue(overlay.start_seconds)
         self.duration.setValue(overlay.duration_seconds)
@@ -857,7 +946,7 @@ class TextOverlayEditorPanel(QWidget):
         self.background_opacity.setValue(overlay.background_opacity)
         self.preview_time.setValue(overlay.start_seconds)
         self.update_button.setEnabled(True)
-        self.remove_button.setEnabled(True)
+        self.remove_button.setEnabled(not is_hook)
         self._refresh_preview()
 
     def _style_values(self) -> dict[str, object]:
@@ -1025,6 +1114,16 @@ class TextOverlayEditorPanel(QWidget):
         """Update the selected layer while preserving its stable identifier."""
         if self.timeline is None or self._selected_overlay_id is None:
             return
+        if self._selected_overlay_id == HOOK_STYLE_ROW_ID:
+            draft = self._draft_overlay()
+            if draft is None or self.hook_library is None:
+                self.status.setText("Enter valid hook timing and styling.")
+                return
+            style = replace(draft, text="", overlay_id=self.hook_library.style.overlay_id)
+            self.hook_library.style = style
+            self.hook_style_changed.emit(style)
+            self.status.setText("Saved shared hook style. Hook text is managed in Hooks.")
+            return
         try:
             overlay = self._read_overlay(overlay_id=self._selected_overlay_id)
             updated_overlays = [
@@ -1043,7 +1142,8 @@ class TextOverlayEditorPanel(QWidget):
 
     def remove_overlay(self) -> None:
         """Remove the selected text layer from the project."""
-        if self.timeline is None or self._selected_overlay_id is None:
+        if (self.timeline is None or self._selected_overlay_id is None
+                or self._selected_overlay_id == HOOK_STYLE_ROW_ID):
             return
         updated_overlays = [
             item
@@ -1102,3 +1202,4 @@ class TextOverlayEditorPanel(QWidget):
             if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == overlay_id:
                 self.table.selectRow(row)
                 return
+

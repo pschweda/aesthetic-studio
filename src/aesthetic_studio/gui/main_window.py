@@ -163,7 +163,7 @@ class MainWindow(QMainWindow):
         project_copy.addWidget(self.project_heading)
         header_top.addLayout(project_copy, 1)
 
-        self.active_workspace_label = QLabel("MEDIA LIBRARY", project_header)
+        self.active_workspace_label = QLabel("MUSIC", project_header)
         self.active_workspace_label.setObjectName("workspaceContext")
         self.active_workspace_label.setAlignment(
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -216,6 +216,7 @@ class MainWindow(QMainWindow):
         self.generation_panel.soundtrack_changed.connect(
             self.audio_sync_panel.set_source_audio
         )
+        self.audio_sync_panel.soundtrack_changed.connect(self.generation_panel.music_path.setText)
         self.audio_sync_panel.analysis_saved.connect(
             self.generation_panel.set_analysis_path
         )
@@ -239,18 +240,21 @@ class MainWindow(QMainWindow):
 
         self.hooks_panel = HookLibraryPanel(parent=self.tabs)
         self.hooks_panel.library_changed.connect(self.render_panel.set_hook_library)
+        self.hooks_panel.library_changed.connect(self.text_panel.set_hook_library)
+        self.text_panel.hook_style_changed.connect(self.hooks_panel.set_hook_style)
+        self.text_panel.hook_effects_changed.connect(self.hooks_panel.set_hook_effects)
         self.render_panel.set_hook_library(self.hooks_panel.library)
+        self.text_panel.set_hook_library(self.hooks_panel.library)
         self.publishing_panel = PublishingPanel(parent=self.tabs)
         navigation = (
-            ("Media library", self.media_browser, QStyle.StandardPixmap.SP_DirOpenIcon),
+            ("Music", self.audio_sync_panel, QStyle.StandardPixmap.SP_MediaVolume),
             ("Generate", self.generation_panel, QStyle.StandardPixmap.SP_ComputerIcon),
-            ("Audio sync", self.audio_sync_panel, QStyle.StandardPixmap.SP_MediaVolume),
-            ("Timeline", self.timeline_panel, QStyle.StandardPixmap.SP_FileDialogDetailedView),
-            ("Text", self.text_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
             ("Lyrics", self.lyrics_panel, QStyle.StandardPixmap.SP_FileDialogInfoView),
+            ("Hooks", self.hooks_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
+            ("Text", self.text_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
+            ("Timeline", self.timeline_panel, QStyle.StandardPixmap.SP_FileDialogDetailedView),
             ("Render", self.render_panel, QStyle.StandardPixmap.SP_MediaPlay),
             ("Publishing", self.publishing_panel, QStyle.StandardPixmap.SP_FileDialogListView),
-            ("Hook library", self.hooks_panel, QStyle.StandardPixmap.SP_FileDialogContentsView),
         )
         style = self.style()
         for label, panel, icon_name in navigation:
@@ -259,7 +263,16 @@ class MainWindow(QMainWindow):
             item.setToolTip(f"Open {label.lower()} workspace")
             self.navigation_list.addItem(item)
 
-        self.navigation_list.currentRowChanged.connect(self.tabs.setCurrentIndex)
+        self.media_tab_index = self.tabs.addTab(self.media_browser, "Media library")
+        self.media_library_button = QPushButton(
+            style.standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon), "Media library", self.sidebar
+        )
+        self.media_library_button.setCheckable(True)
+        self.media_library_button.clicked.connect(self._open_media_library)
+        sidebar_layout.insertWidget(sidebar_layout.count() - 1, self.media_library_button)
+        self.navigation_list.currentRowChanged.connect(
+            lambda row: self.tabs.setCurrentIndex(row) if row >= 0 else None
+        )
         self.tabs.currentChanged.connect(self._sync_navigation)
         self.navigation_list.setCurrentRow(0)
         workspace_layout.addWidget(self.tabs, 1)
@@ -282,14 +295,18 @@ class MainWindow(QMainWindow):
             else "Collapse the workspace navigation sidebar."
         )
 
+    def _open_media_library(self) -> None:
+        self.tabs.setCurrentIndex(self.media_tab_index)
+        self.media_library_button.setChecked(True)
+
     def _sync_navigation(self, index: int) -> None:
         """Keep the sidebar selection and workspace context aligned with the page."""
         if 0 <= index < self.tabs.count():
             self.active_workspace_label.setText(self.tabs.tabText(index).upper())
-        if self.navigation_list.currentRow() == index:
-            return
+        is_media = index == self.media_tab_index
+        self.media_library_button.setChecked(is_media)
         self.navigation_list.blockSignals(True)
-        self.navigation_list.setCurrentRow(index)
+        self.navigation_list.setCurrentRow(-1 if is_media else index)
         self.navigation_list.blockSignals(False)
 
     def _select_text_overlay_from_timeline(self, overlay_id: str) -> None:

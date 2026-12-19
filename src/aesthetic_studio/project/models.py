@@ -424,6 +424,7 @@ class Timeline:
     audio_reactive_saturation: float = 0.20
     visual_effect_layers: list[VisualEffectLayer] = field(default_factory=list)
     text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
+    hook_text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         _validate_non_empty_string(self.name, "name")
@@ -504,6 +505,13 @@ class Timeline:
         text_effect_ids = [layer.layer_id for layer in self.text_effect_layers]
         if len(text_effect_ids) != len(set(text_effect_ids)):
             raise TimelineValidationError("Text effect layer IDs must be unique.")
+        if not isinstance(self.hook_text_effect_layers, list) or not all(
+            isinstance(layer, TextEffectLayer) for layer in self.hook_text_effect_layers
+        ):
+            raise TimelineValidationError("Invalid hook text effect layer list.")
+        hook_ids = [layer.layer_id for layer in self.hook_text_effect_layers]
+        if len(hook_ids) != len(set(hook_ids)):
+            raise TimelineValidationError("Hook text effect layer IDs must be unique.")
         if self.lyrics is not None and not isinstance(self.lyrics, LyricDocument):
             raise TimelineValidationError("lyrics must be a LyricDocument instance or None.")
         identifiers = [item.item_id for item in self.items]
@@ -550,6 +558,7 @@ class Timeline:
             "text_overlays": [asdict(overlay) for overlay in self.text_overlays],
             "visual_effect_layers": [asdict(layer) for layer in self.visual_effect_layers],
             "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
+            "hook_text_effect_layers": [asdict(layer) for layer in self.hook_text_effect_layers],
             "lyrics": self.lyrics.to_dict() if self.lyrics is not None else None,
         }
 
@@ -650,6 +659,10 @@ class Timeline:
                 text_overlays=text_overlays,
                 visual_effect_layers=visual_effect_layers,
                 text_effect_layers=text_effect_layers,
+                hook_text_effect_layers=[
+                    TextEffectLayer(**dict(layer))
+                    for layer in data.get("hook_text_effect_layers", [])
+                ],
                 lyrics=(
                     LyricDocument.from_dict(data["lyrics"])
                     if data.get("lyrics") is not None
@@ -662,3 +675,4 @@ class Timeline:
             raise TimelineValidationError(f"Invalid lyric document data: {exc}") from exc
         except (KeyError, TypeError, ValueError) as exc:
             raise TimelineValidationError(f"Invalid timeline data: {exc}") from exc
+

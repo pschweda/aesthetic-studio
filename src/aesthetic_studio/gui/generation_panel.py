@@ -144,14 +144,9 @@ class GenerationSettingsPanel(QWidget):
         )
         form.addRow("", self.profile_default_checkbox)
 
-        music_row = QHBoxLayout()
+        # Music is owned by the Music workspace; retain the internal path for generation.
         self.music_path = QLineEdit(self)
-        self.music_path.setPlaceholderText("Optional soundtrack (MP3, WAV, …)")
-        music_row.addWidget(self.music_path, 1)
-        browse_music = QPushButton("Browse…", self)
-        browse_music.clicked.connect(self._choose_music)
-        music_row.addWidget(browse_music)
-        form.addRow("Music", music_row)
+        self.music_path.hide()
 
         self.duration = self._double_spin(0, 0, 86400, 1)
         self.duration.setSpecialValueText("Full song (default)")
@@ -1211,3 +1206,4 @@ class GenerationSettingsPanel(QWidget):
             thread.deleteLater()
             self._settings_content.setEnabled(True)
             self.generate_button.setEnabled(True)
+

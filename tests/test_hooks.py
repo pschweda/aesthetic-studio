@@ -310,3 +310,39 @@ def test_v2_library_enables_all_existing_values_and_import_preserves_explicit_ch
         hooks_model.HookLibrary(
             variables={"activity": ["studying"]}, variable_selections={"activity": ["driving"]},
         )
+
+
+def test_hook_effect_stack_is_persisted_and_rendered_in_its_own_scope(tmp_path, monkeypatch):
+    image = tmp_path / "background.jpg"
+    image.touch()
+    timeline = Timeline(
+        items=[TimelineItem(str(image), TimelineItemKind.IMAGE, 0, 2)],
+        text_overlays=[TextOverlay("Lyric", 0, 1)],
+        text_effect_layers=[
+            TextEffectLayer("soft-blur", 0.5),
+            TextEffectLayer("invert-brightness", 1),
+        ],
+    )
+    library = hooks_model.HookLibrary()
+    library.text_effect_layers = [
+        TextEffectLayer("soft-blur", 0.7),
+        TextEffectLayer("invert-colors", 1),
+    ]
+    path = tmp_path / "hooks.json"
+    library.save(path)
+    restored = hooks_model.HookLibrary.load(path)
+    assert restored.text_effect_layers == library.text_effect_layers
+    rendered = restored.apply(timeline, "Hook")
+    assert not timeline.hook_text_effect_layers
+    assert rendered.hook_text_effect_layers == library.text_effect_layers
+    assert rendered.text_effect_layers == timeline.text_effect_layers
+    paths = _create_text_overlay_files(rendered, tmp_path)
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.shutil.which", lambda _: "ffmpeg")
+    graph = build_ffmpeg_command(
+        rendered, tmp_path / "out.mp4", text_file_paths=paths
+    ).filter_complex
+    assert "[tinvertmaskbase]" in graph
+    assert "[hooktinvertmaskbase]" in graph
+    assert "[tglowmaskbase0]" in graph
+    assert "[hooktglowmaskbase0]" in graph
+    assert graph.count("maskedmerge") == 2
