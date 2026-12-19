@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field, replace
 from importlib.resources import files
 from pathlib import Path
 
-from aesthetic_studio.project.models import TextOverlay, Timeline
+from aesthetic_studio.project.models import TextEffectLayer, TextOverlay, Timeline
 
 VARIABLE_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_ -]*")
 VARIABLE_PATTERN = re.compile(r"\[([A-Za-z_][A-Za-z0-9_ -]*)\]")
@@ -224,6 +224,7 @@ class HookLibrary:
     style: TextOverlay = field(default_factory=default_style)
     variables: dict[str, list[str]] = field(default_factory=default_variables)
     variable_selections: dict[str, list[str]] = field(default_factory=dict)
+    text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
@@ -258,6 +259,13 @@ class HookLibrary:
                 raise ValueError(f"Selections for [{name}] must reference confirmed values.")
             normalized[name] = list(dict.fromkeys(checked))
         self.variable_selections = normalized
+        if not isinstance(self.text_effect_layers, list) or not all(
+            isinstance(layer, TextEffectLayer) for layer in self.text_effect_layers
+        ):
+            raise ValueError("Hook effects must contain text effect layers.")
+        effect_ids = {layer.layer_id for layer in self.text_effect_layers}
+        if len(effect_ids) != len(self.text_effect_layers):
+            raise ValueError("Hook effect IDs must be unique.")
 
     @property
     def active_variables(self) -> dict[str, list[str]]:
@@ -297,6 +305,7 @@ class HookLibrary:
             "variable_selections": self.variable_selections,
             "selected_ids": self.selected_ids, "enabled": self.enabled,
             "style": asdict(self.style),
+            "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
         }
 
     @classmethod
@@ -322,6 +331,9 @@ class HookLibrary:
             selected_ids=data.get("selected_ids", []),
             enabled=data.get("enabled", False),
             style=TextOverlay(**data["style"]) if "style" in data else default_style(),
+            text_effect_layers=[
+                TextEffectLayer(**layer) for layer in data.get("text_effect_layers", [])
+            ],
         )
 
     def save(self, path: str | Path) -> None:
@@ -417,10 +429,17 @@ class HookLibrary:
         duration = min(self.style.duration_seconds, end - start)
         if duration <= 0:
             return timeline
+        total_fade = self.style.fade_in_seconds + self.style.fade_out_seconds
+        fade_scale = min(1.0, duration / total_fade) if total_fade else 1.0
         overlay = replace(
             self.style, text=text, duration_seconds=duration,
             overlay_id=HOOK_OVERLAY_PREFIX + str(uuid.uuid4()),
-            fade_in_seconds=0, fade_out_seconds=0,
-            animation_in="none", animation_out="none",
+            fade_in_seconds=self.style.fade_in_seconds * fade_scale,
+            fade_out_seconds=self.style.fade_out_seconds * fade_scale,
+            animation_in_seconds=min(self.style.animation_in_seconds, duration),
+            animation_out_seconds=min(self.style.animation_out_seconds, duration),
         )
-        return replace(timeline, text_overlays=[*timeline.text_overlays, overlay])
+        return replace(
+            timeline, text_overlays=[*timeline.text_overlays, overlay],
+            hook_text_effect_layers=list(self.text_effect_layers),
+        )

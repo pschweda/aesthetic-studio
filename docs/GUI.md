@@ -12,7 +12,7 @@ Launch it with:
 aesthetic-studio-gui
 ```
 
-The application supports creating, opening and saving the existing versioned timeline JSON format. The main workspace also includes a media library browser:
+The application supports creating, opening and saving the existing versioned timeline JSON format. The sidebar follows the production workflow: **Music → Generate → Lyrics → Hooks → Text → Timeline → Render → Publishing**. **Media library** has its own button at the bottom of the sidebar, separate from the workflow. The media library browser:
 
 - By default it reads `.local/media-library.json` relative to the application's working directory.
 - Use **Choose library…** to select another media-library JSON file.
@@ -39,7 +39,7 @@ PySide6 is an optional dependency; installing or using the CLI does not require 
 
 The **Generate** tab exposes the existing deterministic sequence generator:
 
-- Select the soundtrack once in **Generate**. The target length defaults to the full song; enter a shorter duration only when you want to trim the project.
+- Select the soundtrack once in **Music** using **Browse…**; Generate uses that same selection. The target length defaults to the full song; enter a shorter duration only when you want to trim the project.
 - Choose a standard or custom output frame size: landscape 16:9 (1920×1080), portrait 9:16 (1080×1920), square 1:1 (1080×1080), classic 4:3 (1440×1080), classic portrait 3:4 (1080×1440), or custom dimensions. The selected width and height are stored in the generated timeline and generation profile and used for preview and export.\n- Set the target video share, separate video/image duration ranges, image motion and default asset fit mode (`cover`, `contain` or `stretch`).
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
 - Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
@@ -169,7 +169,7 @@ Lock state is saved with the project and is consumed by selected-range regenerat
 
 ## Audio synchronization event editing
 
-The **Audio sync** tab analyzes a soundtrack in the background or opens an existing audio-analysis JSON document. Review the event table, select an event to edit its timestamp, type, strength, confidence or label, and use **Apply correction** to update it. Corrections retain the event ID and original provenance. **Add manual event** creates an event marked with manual provenance; **Delete selected** removes an event. Save the corrected analysis as a standalone JSON file.
+The **Music** tab selects and analyzes a soundtrack in the background or opens an existing audio-analysis JSON document. Review the event table, select an event to edit its timestamp, type, strength, confidence or label, and use **Apply correction** to update it. Corrections retain the event ID and original provenance. **Add manual event** creates an event marked with manual provenance; **Delete selected** removes an event. Save the corrected analysis as a standalone JSON file.
 
 In the **Generate** tab, enable audio synchronization and select that corrected analysis under **Corrected sync analysis**. Generation verifies that the analysis belongs to the selected soundtrack and covers the requested duration, then uses its edited events instead of running analysis again. If no corrected analysis is selected, the existing automatic analysis workflow is unchanged. Imported lyric timestamps are still added from the selected lyric document.
 
@@ -186,7 +186,7 @@ Projects created before these fields existed remain compatible. Audio-reactive e
 
 ### Hook library
 
-The **Hook library** workspace is separate from the Text and Lyrics editors. Create
+The **Hooks** workspace manages the hook library, templates and variable selection separately from the Text and Lyrics editors. Create
 hooks manually or import UTF-8 JSON, CSV (comma or semicolon-separated, with a
 `template` column) or TXT files (one hook per non-empty line). JSON imports can
 also merge confirmed variable values. Imports preserve the active library's
@@ -233,6 +233,17 @@ for exact identifiers and copyable JSON/CSV examples.
   three-second hook near the top of the frame. Hooks are composed above the normal
   animated text and are unaffected by its text-only effects. Whole-composition
   visual effects still apply. The selected style is stored in the hook library.
+- In **Text**, a bold **Hook (shared style)** row appears below the Animated text
+  rows when hooks are selected. It shows a representative sample, not a fixed
+  render choice. Select it, change formatting or timing, and choose **Update selected**;
+  edit the actual templates in **Hooks**. The shared hook style applies to all
+  randomly selected hooks. **Apply current style to all** only modifies animated
+  text by default; check **Include hook in Apply current style to all** to explicitly
+  include the shared hook style without changing its text or timing.
+- **Animated text effects…** and **Hook text effects…** open independent ordered
+  effect stacks. Hook effects are saved in the hook library; animated text effects
+  stay with the project. Both stacks are applied to their own text in preview and
+  renders. Typewriter animation is limited to 200 characters per resolved text layer.
 - Enable **Include selected hooks in previews and renders** to use the pool. Preview
   and a single render each sample one hook. Bulk renders shuffle the selected hooks
   without replacement until each has been used, then reshuffle; variable values are

@@ -778,6 +778,14 @@ class HookLibraryPanel(QWidget):
             self._refresh()
             self._persist()
 
+    def set_hook_style(self, style: TextOverlay) -> None:
+        self.library.style = style
+        self._persist()
+
+    def set_hook_effects(self, layers: list) -> None:
+        self.library.text_effect_layers = list(layers)
+        self._persist()
+
     def _style(self) -> None:
         dialog = HookStyleEditor(self.library.style, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
