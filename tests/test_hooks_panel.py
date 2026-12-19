@@ -102,7 +102,8 @@ def test_render_thread_resolves_hooks_per_variant_without_mutating_project(
     first, second = Hook("First [similar artist]"), Hook("Second [similar artist]")
     library = HookLibrary(
         [first, second], [first.hook_id, second.hook_id], True,
-        variables={"similar artist": ["Tyler, The Creator"]},
+        variables={"similar artist": ["Tyler, The Creator", "Mac Miller"]},
+        variable_selections={"similar artist": ["Tyler, The Creator"]},
     )
     project = Timeline(
         items=[TimelineItem("image.jpg", TimelineItemKind.IMAGE, 0, 4)],
@@ -125,6 +126,7 @@ def test_render_thread_resolves_hooks_per_variant_without_mutating_project(
         timeout_seconds=None, variant_count=2, variant_seeds=(8, 9), hook_library=library,
     )
     library.selected_ids.clear()  # Running jobs use the snapshot of the selection.
+    library.variable_selections["similar artist"] = ["Mac Miller"]
     library.variables["similar artist"].clear()
     worker.run()
     assert len(worker.results) == 2
@@ -207,3 +209,93 @@ def test_explicit_saved_empty_library_is_not_reseeded(application, tmp_path):
     assert not panel.library.selected
     assert len(HookLibrary.load(path).hooks) == 48
     panel.close()
+
+
+def test_variable_checkboxes_single_selection_edits_and_render_readiness(
+    application, tmp_path, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    from aesthetic_studio.gui.hooks_panel import HookLibraryPanel, HookVariablesEditor
+
+    hook = Hook("For [similar artist] fans")
+    library = HookLibrary(
+        [hook], [hook.hook_id], True,
+        variables={"similar artist": ["Mac Miller", "Tyler, The Creator", "MF DOOM"]},
+    )
+    dialog = HookVariablesEditor(library)
+    assert all(
+        dialog.value_list.item(row).checkState() == Qt.CheckState.Checked
+        for row in range(3)
+    )
+    dialog.value_list.setCurrentRow(1)
+    dialog.only_value_button.click()
+    assert dialog.variable_selections["similar artist"] == ["Tyler, The Creator"]
+    assert dialog.value_list.item(0).checkState() == Qt.CheckState.Unchecked
+    assert dialog.value_list.item(1).checkState() == Qt.CheckState.Checked
+    assert "1/3" in dialog.pool_label.text()
+    dialog.value_list.item(2).setCheckState(Qt.CheckState.Checked)
+    assert dialog.variable_selections["similar artist"] == ["Tyler, The Creator", "MF DOOM"]
+    dialog.value_list.item(2).setCheckState(Qt.CheckState.Unchecked)
+    dialog.value_input.setText("Anderson .Paak")
+    dialog._add_value()
+    assert dialog.value_list.item(3).checkState() == Qt.CheckState.Unchecked
+    dialog.value_list.setCurrentRow(1)
+    dialog.value_input.setText("A, B & C")
+    dialog._replace_value()
+    assert dialog.variable_selections["similar artist"] == ["A, B & C"]
+    assert not library.variable_selections  # Uncommitted dialog edits are isolated.
+    dialog._save()
+    assert dialog.result() == widgets.QDialog.DialogCode.Accepted
+
+    path = tmp_path / "hooks.json"
+    library.save(path)
+    panel = HookLibraryPanel(path=path)
+
+    def confirm(editor):
+        editor.variables = dialog.variables
+        editor.variable_selections = dialog.variable_selections
+        return widgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(HookVariablesEditor, "exec", confirm)
+    panel.variables_button.click()
+    reloaded = HookLibrary.load(path)
+    assert reloaded.active_variables["similar artist"] == ["A, B & C"]
+    assert set(reloaded.resolve_batch(tuple(range(12)))) == {"For A, B & C fans"}
+    # Deselecting every candidate makes the hook unavailable, without deleting values.
+    dialog.deselect_all_button.click()
+    panel.variables_button.click()
+    panel.ready_only.setChecked(True)
+    assert panel.list.count() == 0
+    assert len(panel.library.variables["similar artist"]) == 4
+    dialog.select_all_button.click()
+    panel.variables_button.click()
+    assert panel.list.count() == 1
+    assert len(panel.library.active_variables["similar artist"]) == 4
+    panel.close()
+
+
+def test_variable_checks_follow_value_removal_and_pool_switch(application):
+    from PySide6.QtCore import Qt
+
+    from aesthetic_studio.gui.hooks_panel import HookVariablesEditor
+
+    library = HookLibrary(
+        variables={"similar artist": ["One", "Two"], "activity": ["Driving", "Studying"]},
+        variable_selections={"similar artist": ["One"], "activity": ["Studying"]},
+    )
+    dialog = HookVariablesEditor(library)
+    activity_row = next(
+        i for i in range(dialog.pool_list.count())
+        if dialog.pool_list.item(i).data(Qt.ItemDataRole.UserRole) == "activity"
+    )
+    dialog.pool_list.setCurrentRow(activity_row)
+    assert dialog.value_list.item(0).checkState() == Qt.CheckState.Unchecked
+    assert dialog.value_list.item(1).checkState() == Qt.CheckState.Checked
+    dialog.value_list.setCurrentRow(1)
+    dialog._remove_value()
+    assert dialog.variables["activity"] == ["Driving"]
+    assert dialog.variable_selections["activity"] == []
+    dialog.pool_list.setCurrentRow(0)
+    assert dialog.value_list.item(0).checkState() == Qt.CheckState.Checked
+    assert dialog.value_list.item(1).checkState() == Qt.CheckState.Unchecked

@@ -38,6 +38,7 @@ from aesthetic_studio.text.hooks import (
     DEFAULT_VARIABLE_NAMES,
     Hook,
     HookLibrary,
+    active_pool_values,
     normalize_variable_name,
     variable_names,
 )
@@ -52,13 +53,14 @@ class HookVariablesEditor(QDialog):
     def __init__(self, library: HookLibrary, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.variables = deepcopy(library.variables)
+        self.variable_selections = deepcopy(library.variable_selections)
         self.referenced = {name for hook in library.hooks for name in hook.references}
         self.setWindowTitle("Hook variables")
         self.resize(690, 480)
         layout = QVBoxLayout(self)
         hint = QLabel(
-            "Choose a variable. Type one complete value and press Add value or Enter. "
-            "Commas, ampersands and other punctuation are part of the value, not separators.",
+            "Check the values to use when rendering. One checked value stays fixed; several "
+            "are randomized. Add each new value separately; punctuation is preserved.",
             self,
         )
         hint.setWordWrap(True)
@@ -87,6 +89,18 @@ class HookVariablesEditor(QDialog):
             lambda item: self.value_input.setText(item.text())
         )
         right.addWidget(self.value_list, 1)
+        selection_actions = QHBoxLayout()
+        self.select_all_button = QPushButton("Select all", self)
+        self.select_all_button.clicked.connect(self._select_all_values)
+        selection_actions.addWidget(self.select_all_button)
+        self.deselect_all_button = QPushButton("Deselect all", self)
+        self.deselect_all_button.clicked.connect(self._deselect_all_values)
+        selection_actions.addWidget(self.deselect_all_button)
+        self.only_value_button = QPushButton("Only highlighted", self)
+        self.only_value_button.setToolTip("Use only the currently highlighted value.")
+        self.only_value_button.clicked.connect(self._select_only_value)
+        selection_actions.addWidget(self.only_value_button)
+        right.addLayout(selection_actions)
         self.value_input = QLineEdit(self)
         self.value_input.setPlaceholderText("One complete value, e.g. Tyler, The Creator")
         self.value_input.returnPressed.connect(self._add_value)
@@ -119,6 +133,7 @@ class HookVariablesEditor(QDialog):
             button.setDefault(False)
         self.pool_list.currentItemChanged.connect(self._pool_changed)
         self.value_list.currentRowChanged.connect(self._update_actions)
+        self.value_list.itemChanged.connect(self._toggle_value)
         self._refresh_pools()
 
     def _active_name(self) -> str | None:
@@ -130,8 +145,8 @@ class HookVariablesEditor(QDialog):
         self.pool_list.blockSignals(True)
         self.pool_list.clear()
         selected_row = 0
-        for row, (name, values) in enumerate(self.variables.items()):
-            item = QListWidgetItem(f"{name} ({len(values)})")
+        for row, name in enumerate(self.variables):
+            item = QListWidgetItem(self._pool_text(name))
             item.setData(Qt.ItemDataRole.UserRole, name)
             self.pool_list.addItem(item)
             if name == selected:
@@ -140,13 +155,69 @@ class HookVariablesEditor(QDialog):
         self.pool_list.blockSignals(False)
         self._show_values()
 
-    def _show_values(self) -> None:
+    def _pool_text(self, name: str) -> str:
+        checked = active_pool_values(name, self.variables, self.variable_selections)
+        return f"{name} ({len(checked)}/{len(self.variables[name])})"
+
+    def _update_pool_count(self) -> None:
         name = self._active_name()
+        if not name:
+            self.pool_label.setText("Confirmed values")
+            return
+        self.pool_list.currentItem().setText(self._pool_text(name))
+        count = len(active_pool_values(name, self.variables, self.variable_selections))
+        self.pool_label.setText(
+            f"[{name}] — {count}/{len(self.variables[name])} checked"
+        )
+
+    def _show_values(self, selected_row: int = -1) -> None:
+        name = self._active_name()
+        self.value_list.blockSignals(True)
         self.value_list.clear()
-        self.pool_label.setText(f"Confirmed values for [{name}]" if name else "Confirmed values")
         if name:
-            self.value_list.addItems(self.variables[name])
+            checked = set(active_pool_values(name, self.variables, self.variable_selections))
+            for value in self.variables[name]:
+                item = QListWidgetItem(value)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(
+                    Qt.CheckState.Checked if value in checked else Qt.CheckState.Unchecked
+                )
+                self.value_list.addItem(item)
+        self.value_list.setCurrentRow(selected_row)
+        self.value_list.blockSignals(False)
+        self._update_pool_count()
         self._update_actions()
+
+    def _toggle_value(self, item: QListWidgetItem) -> None:
+        name = self._active_name()
+        if not name:
+            return
+        self.variable_selections[name] = [
+            self.value_list.item(row).text()
+            for row in range(self.value_list.count())
+            if self.value_list.item(row).checkState() == Qt.CheckState.Checked
+        ]
+        self._update_pool_count()
+
+    def _select_all_values(self) -> None:
+        name = self._active_name()
+        if name:
+            # Remove the restriction so future confirmed values can participate too.
+            self.variable_selections.pop(name, None)
+            self._show_values(self.value_list.currentRow())
+
+    def _deselect_all_values(self) -> None:
+        name = self._active_name()
+        if name:
+            self.variable_selections[name] = []
+            self._show_values(self.value_list.currentRow())
+
+    def _select_only_value(self) -> None:
+        name = self._active_name()
+        row = self.value_list.currentRow()
+        if name and row >= 0:
+            self.variable_selections[name] = [self.variables[name][row]]
+            self._show_values(row)
 
     def _pool_changed(self, *_args) -> None:
         if self.value_input.text().strip():
@@ -163,6 +234,9 @@ class HookVariablesEditor(QDialog):
         selected = name is not None and self.value_list.currentRow() >= 0
         self.replace_value_button.setEnabled(selected)
         self.remove_value_button.setEnabled(selected)
+        self.only_value_button.setEnabled(selected)
+        self.select_all_button.setEnabled(bool(name and self.variables[name]))
+        self.deselect_all_button.setEnabled(bool(name and self.variables[name]))
 
     def _add_pool(self) -> None:
         try:
@@ -187,6 +261,7 @@ class HookVariablesEditor(QDialog):
         if answer != QMessageBox.StandardButton.Yes:
             return
         del self.variables[name]
+        self.variable_selections.pop(name, None)
         self.value_input.clear()
         self._refresh_pools()
         self.status.setText(f"Deleted [{name}].")
@@ -203,7 +278,10 @@ class HookVariablesEditor(QDialog):
         self.variables[name].append(value)
         self.value_input.clear()
         self._refresh_pools(name)
-        self.status.setText("Value added. Enter another value or save.")
+        self.status.setText(
+            "Value added unchecked. Check it to include it in renders."
+            if name in self.variable_selections else "Value added and checked."
+        )
 
     def _replace_value(self) -> None:
         name = self._active_name()
@@ -215,7 +293,13 @@ class HookVariablesEditor(QDialog):
         if value in self.variables[name] and value != self.variables[name][row]:
             self.status.setText("That exact value is already confirmed.")
             return
+        old_value = self.variables[name][row]
         self.variables[name][row] = value
+        if name in self.variable_selections:
+            self.variable_selections[name] = [
+                value if candidate == old_value else candidate
+                for candidate in self.variable_selections[name]
+            ]
         self.value_input.clear()
         self._refresh_pools(name)
         self.status.setText("Value replaced.")
@@ -224,7 +308,11 @@ class HookVariablesEditor(QDialog):
         name = self._active_name()
         row = self.value_list.currentRow()
         if name and row >= 0:
-            del self.variables[name][row]
+            removed = self.variables[name].pop(row)
+            if name in self.variable_selections:
+                self.variable_selections[name] = [
+                    value for value in self.variable_selections[name] if value != removed
+                ]
             self.value_input.clear()
             self._refresh_pools(name)
             self.status.setText("Value removed.")
@@ -300,7 +388,7 @@ class HookEditor(QDialog):
     def _update_references(self) -> None:
         names = variable_names(self.template.toPlainText())
         summary = [
-            f"[{name}]: {len(self.variables.get(name, []))} value(s)"
+            f"[{name}]: {len(self.variables.get(name, []))} checked"
             for name in names
         ]
         self.reference_status.setText(" · ".join(summary) if summary else "No variables referenced")
@@ -427,7 +515,7 @@ class HookLibraryPanel(QWidget):
         search_row = QHBoxLayout()
         search_row.addWidget(self.search, 1)
         self.ready_only = QCheckBox("Ready to render only", self)
-        self.ready_only.setToolTip("Show only hooks whose referenced variables have values.")
+        self.ready_only.setToolTip("Show only hooks whose variables have checked values.")
         self.ready_only.toggled.connect(self._populate)
         search_row.addWidget(self.ready_only)
         layout.addLayout(search_row)
@@ -504,10 +592,11 @@ class HookLibraryPanel(QWidget):
             return
         self._refreshing = True
         query = self.search.text().strip().casefold()
+        active = self.library.active_variables
         hooks = [
             hook for hook in self.library.hooks
             if (not self.ready_only.isChecked()
-                or not hook.missing_variables(self.library.variables))
+                or not hook.missing_variables(active))
             and all(combo.currentData() is None or getattr(hook, key) == combo.currentData()
                    for key, combo in self.filters.items())
             and query in " ".join(
@@ -525,9 +614,9 @@ class HookLibraryPanel(QWidget):
             metadata = " · ".join(
                 filter(None, (hook.category, hook.mood, hook.platform, hook.tags))
             )
-            missing = hook.missing_variables(self.library.variables)
+            missing = hook.missing_variables(active)
             if missing:
-                warning = "Needs values: " + ", ".join(f"[{name}]" for name in missing)
+                warning = "Needs values checked: " + ", ".join(f"[{name}]" for name in missing)
                 metadata = " · ".join(filter(None, (metadata, warning)))
             item = QListWidgetItem(hook.template + ("\n" + metadata if metadata else ""))
             item.setData(Qt.ItemDataRole.UserRole, hook.hook_id)
@@ -539,13 +628,14 @@ class HookLibraryPanel(QWidget):
         self._status()
 
     def _status(self, message: str = "") -> None:
+        active = self.library.active_variables
         missing = dict.fromkeys(
             name for hook in self.library.selected
-            for name in hook.missing_variables(self.library.variables)
+            for name in hook.missing_variables(active)
         )
         warnings = []
         if missing:
-            warnings.append("Needs values: " + ", ".join(f"[{name}]" for name in missing))
+            warnings.append("Needs values checked: " + ", ".join(f"[{name}]" for name in missing))
         if message:
             warnings.append(message)
         self.status.setText(
@@ -605,7 +695,7 @@ class HookLibraryPanel(QWidget):
             self._edit_hook(hook)
 
     def _edit_hook(self, hook: Hook | None) -> None:
-        dialog = HookEditor(hook, self, self.library.variables)
+        dialog = HookEditor(hook, self, self.library.active_variables)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.result_hook is None:
             return
         if hook is None:
@@ -683,6 +773,7 @@ class HookLibraryPanel(QWidget):
         dialog = HookVariablesEditor(self.library, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.library.variables = dialog.variables
+            self.library.variable_selections = dialog.variable_selections
             self.library.ensure_references()
             self._refresh()
             self._persist()

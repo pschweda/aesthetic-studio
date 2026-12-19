@@ -251,3 +251,62 @@ def test_lightweight_json_import_and_values_are_atomic(tmp_path):
         library.import_hooks(path)
     assert len(library.hooks) == 3
     assert library.variables["activity"] == ["driving, windows down"]
+
+
+def test_checked_values_lock_single_hook_and_filter_randomization(tmp_path):
+    one = hooks_model.Hook("For [similar artist] fans who are [activity]")
+    two = hooks_model.Hook("Other [similar artist] hook")
+    library = hooks_model.HookLibrary(
+        [one, two], [one.hook_id], True,
+        variables={"similar artist": ["Mac Miller", "Tyler, The Creator", "MF DOOM"],
+                   "activity": ["studying", "driving"]},
+        variable_selections={"similar artist": ["Tyler, The Creator"], "activity": ["driving"]},
+    )
+    seeds = tuple(range(30))
+    assert set(library.resolve_batch(seeds)) == {"For Tyler, The Creator fans who are driving"}
+    assert library.variables["similar artist"] == ["Mac Miller", "Tyler, The Creator", "MF DOOM"]
+    path = tmp_path / "hooks.json"
+    library.save(path)
+    restored = hooks_model.HookLibrary.load(path)
+    assert restored.to_dict() == library.to_dict()
+    assert restored.resolve_batch(seeds) == library.resolve_batch(seeds)
+
+    restored.variable_selections["similar artist"].append("MF DOOM")
+    assert set(restored.resolve_batch(seeds)) == {
+        "For Tyler, The Creator fans who are driving", "For MF DOOM fans who are driving",
+    }
+    restored.variable_selections["activity"] = []
+    with pytest.raises(ValueError, match=r"checked values.*\[activity\]"):
+        restored.resolve_batch(seeds)
+    restored.selected_ids = [two.hook_id]  # Unrelated empty pool does not block this hook.
+    assert set(restored.resolve_batch(seeds)) == {
+        "Other Tyler, The Creator hook", "Other MF DOOM hook",
+    }
+    restored.variable_selections["similar artist"] = []
+    restored.save(path)
+    assert hooks_model.HookLibrary.load(path).active_variables["similar artist"] == []
+
+
+def test_v2_library_enables_all_existing_values_and_import_preserves_explicit_choices(tmp_path):
+    original = {
+        "version": 2, "hooks": [], "variables": {"similar artist": ["One", "Two"]},
+    }
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(original), encoding="utf-8")
+    library = hooks_model.HookLibrary.load(path)
+    assert library.active_variables["similar artist"] == ["One", "Two"]
+    library.variable_selections["similar artist"] = ["Two"]
+    imported = tmp_path / "new.json"
+    imported.write_text(json.dumps({
+        "hooks": ["For [similar artist] fans"],
+        "variables": {"similar artist": ["Three", "One"], "activity": ["studying"]},
+    }), encoding="utf-8")
+    assert library.import_hooks(imported) == 1
+    assert library.variables["similar artist"] == ["One", "Two", "Three"]
+    assert library.active_variables["similar artist"] == ["Two"]
+    assert library.active_variables["activity"] == ["studying"]
+    assert library.to_dict()["version"] == 3
+    with pytest.raises(ValueError, match="confirmed values"):
+        hooks_model.HookLibrary(
+            variables={"activity": ["studying"]}, variable_selections={"activity": ["driving"]},
+        )

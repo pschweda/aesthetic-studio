@@ -62,6 +62,17 @@ def _merge_variables(
                 pool.append(value)
 
 
+def active_pool_values(
+    name: str, variables: dict[str, list[str]], selections: dict[str, list[str]],
+) -> list[str]:
+    """Absent selection means all values; an explicit empty list means none."""
+    values = variables.get(name, [])
+    if name not in selections:
+        return list(values)
+    checked = set(selections[name])
+    return [value for value in values if value in checked]
+
+
 @dataclass(frozen=True)
 class Hook:
     template: str
@@ -89,7 +100,7 @@ class Hook:
         missing = self.missing_variables(variables)
         if missing:
             labels = ", ".join(f"[{name}]" for name in missing)
-            raise ValueError(f"Add confirmed values in Variables for: {labels}.")
+            raise ValueError(f"Check at least one confirmed value in Variables for: {labels}.")
         # A repeated reference uses the same candidate throughout the hook.
         values = {name: rng.choice(variables[name]) for name in self.references}
         return VARIABLE_PATTERN.sub(
@@ -212,6 +223,7 @@ class HookLibrary:
     enabled: bool = False
     style: TextOverlay = field(default_factory=default_style)
     variables: dict[str, list[str]] = field(default_factory=default_variables)
+    variable_selections: dict[str, list[str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
@@ -233,6 +245,26 @@ class HookLibrary:
         _merge_variables(variables, self.variables)
         self.variables = variables
         self.ensure_references()
+        if not isinstance(self.variable_selections, dict):
+            raise ValueError("Variable selections must contain named lists of checked values.")
+        normalized = {}
+        for raw_name, checked in self.variable_selections.items():
+            name = normalize_variable_name(raw_name)
+            if name in normalized or name not in self.variables:
+                raise ValueError(f"Invalid or duplicate variable selection: [{name}].")
+            if not isinstance(checked, list) or not all(
+                isinstance(value, str) and value in self.variables[name] for value in checked
+            ):
+                raise ValueError(f"Selections for [{name}] must reference confirmed values.")
+            normalized[name] = list(dict.fromkeys(checked))
+        self.variable_selections = normalized
+
+    @property
+    def active_variables(self) -> dict[str, list[str]]:
+        return {
+            name: active_pool_values(name, self.variables, self.variable_selections)
+            for name in self.variables
+        }
 
     def ensure_references(self) -> None:
         """Register new placeholder names, leaving new pools empty until confirmed."""
@@ -243,15 +275,16 @@ class HookLibrary:
     def validate_selection(self) -> None:
         if not self.enabled:
             return
+        active = self.active_variables
         missing = dict.fromkeys(
-            name for hook in self.selected for name in hook.missing_variables(self.variables)
+            name for hook in self.selected for name in hook.missing_variables(active)
         )
         if missing:
             labels = ", ".join(f"[{name}]" for name in missing)
-            raise ValueError(f"Selected hooks need confirmed values in Variables for: {labels}.")
+            raise ValueError(f"Selected hooks need checked values in Variables for: {labels}.")
 
     def resolve_hook(self, hook: Hook, rng: random.Random) -> str:
-        return hook.resolve(rng, self.variables)
+        return hook.resolve(rng, self.active_variables)
 
     @property
     def selected(self) -> list[Hook]:
@@ -259,8 +292,9 @@ class HookLibrary:
 
     def to_dict(self) -> dict:
         return {
-            "version": 2, "hooks": [asdict(hook) for hook in self.hooks],
+            "version": 3, "hooks": [asdict(hook) for hook in self.hooks],
             "variables": self.variables,
+            "variable_selections": self.variable_selections,
             "selected_ids": self.selected_ids, "enabled": self.enabled,
             "style": asdict(self.style),
         }
@@ -272,7 +306,7 @@ class HookLibrary:
 
     @classmethod
     def from_dict(cls, data: dict) -> HookLibrary:
-        if not isinstance(data, dict) or data.get("version") not in (1, 2):
+        if not isinstance(data, dict) or data.get("version") not in (1, 2, 3):
             raise ValueError("Unsupported hook library format.")
         if not isinstance(data.get("hooks"), list):
             raise ValueError("Hook library hooks must be a list.")
@@ -284,6 +318,7 @@ class HookLibrary:
             hooks = [Hook(**entry) for entry in data["hooks"]]
         return cls(
             hooks=hooks, variables=variables,
+            variable_selections=data.get("variable_selections", {}) if data["version"] == 3 else {},
             selected_ids=data.get("selected_ids", []),
             enabled=data.get("enabled", False),
             style=TextOverlay(**data["style"]) if "style" in data else default_style(),
