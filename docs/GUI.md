@@ -22,7 +22,7 @@ The application supports creating, opening and saving the existing versioned tim
 - The category choices are derived from the loaded library and refreshed when the library is reloaded; the selected category is retained when it remains available.
 - Search across filenames, paths, categories, tags and stored technical metadata, including dimensions, duration, frame rate, codecs, format, audio properties and file size. Multiple search terms are combined with AND matching.
 - Combine media type, one primary collection and any number of additional collection filters, category, availability and text search. Collection matching can require an asset to belong to any or all selected collections; the visible asset count reflects the combined result.
-- Cached JPEG previews are read from `.local/thumbnails`; missing thumbnails do not prevent an asset from appearing.
+- Cached JPEG previews are read from `.local/thumbnails`. Missing image and video covers are generated automatically in the background when a library is opened, imported or refreshed. Existing covers are reused; failed covers can be retried with **Refresh**. Video covers require FFmpeg.
 - Each tile shows the source filename, media type, dimensions, duration, file size and enabled state.
 
 To populate the default library, run the existing CLI commands from the repository directory:
@@ -39,7 +39,7 @@ PySide6 is an optional dependency; installing or using the CLI does not require 
 
 The **Generate** tab exposes the existing deterministic sequence generator:
 
-- Select the soundtrack once in **Music** using **Browse…**; Generate uses that same selection. The target length defaults to the full song; enter a shorter duration only when you want to trim the project.
+- Select the soundtrack once in **Music** using **Browse…**, adjust the snippet and choose **Confirm music selection**; Generate uses the confirmed selection. The target length defaults to the full song; enter a shorter duration only when you want to trim the project.
 - Choose a standard or custom output frame size: landscape 16:9 (1920×1080), portrait 9:16 (1080×1920), square 1:1 (1080×1080), classic 4:3 (1440×1080), classic portrait 3:4 (1080×1440), or custom dimensions. The selected width and height are stored in the generated timeline and generation profile and used for preview and export.\n- Set the target video share, separate video/image duration ranges, image motion and default asset fit mode (`cover`, `contain` or `stretch`).
 - Configure the random seed, no-repeat window and optional per-asset reuse cap (zero means unlimited).
 - Restrict generation to a primary collection plus additional selected collections, matching assets that belong to any or all selected collections. These source filters and their match mode are saved in generation profiles.
@@ -167,7 +167,25 @@ Tick spacing adapts to the current zoom level to keep time labels readable.
 Lock state is saved with the project and is consumed by selected-range regeneration: locked items remain fixed while unlocked portions are regenerated. Graphical dragging respects the same lock boundaries as table-based reordering and ripple edits; an edit that would move or ripple a locked clip is rejected. This is an initial sequence editor, not a full nonlinear timeline. Playback preview is available in the Render tab; timeline seeking is enabled after a preview has been generated.
 
 
-## Audio synchronization event editing
+## Music trimming and audio synchronization
+
+- In **Music**, browse for the original soundtrack. The full-song waveform loads
+  in the background. Enter **Length** in seconds; drag the highlighted window
+  across the song to reposition it while keeping its length, or adjust either
+  edge to change the section and length. **Start** enables precise positioning.
+- Use **Replay snippet** to hear the current selection and **Stop** to interrupt
+  playback. **Full song** restores the entire recording.
+- Use **Confirm music selection** before analyzing beats or generating a new
+  timeline. A changed selection needs confirmation again. Confirming a shorter
+  section saves a lossless WAV in `.local/music-trims`; the original is never
+  modified. Keep the cached WAV if a saved project references it. A full-song
+  confirmation uses the original file. Generate defaults to the full confirmed
+  duration; beat analysis, lyrics transcription/alignment and exports use the
+  same confirmed asset, with timestamps relative to its start. Existing projects
+  are unchanged until regenerated; earlier corrected sync analyses are cleared
+  when the selected asset changes.
+
+### Audio synchronization event editing
 
 The **Music** tab selects and analyzes a soundtrack in the background or opens an existing audio-analysis JSON document. Review the event table, select an event to edit its timestamp, type, strength, confidence or label, and use **Apply correction** to update it. Corrections retain the event ID and original provenance. **Add manual event** creates an event marked with manual provenance; **Delete selected** removes an event. Save the corrected analysis as a standalone JSON file.
 

@@ -145,6 +145,7 @@ class GenerationSettingsPanel(QWidget):
         form.addRow("", self.profile_default_checkbox)
 
         # Music is owned by the Music workspace; retain the internal path for generation.
+        self.music_confirmation_required = False
         self.music_path = QLineEdit(self)
         self.music_path.hide()
 
@@ -453,6 +454,9 @@ class GenerationSettingsPanel(QWidget):
             )
         else:
             self.status_label.setText("Automatic generation-profile loading disabled.")
+
+    def set_music_confirmation_required(self, pending: bool) -> None:
+        self.music_confirmation_required = pending
 
     def set_analysis_path(self, path: str) -> None:
         """Use an analysis document saved from the Audio Sync workspace."""
@@ -938,6 +942,10 @@ class GenerationSettingsPanel(QWidget):
             return
         self.generate_button.setEnabled(False)
         try:
+            if self.music_confirmation_required:
+                raise MusicIntegrationError(
+                    "Confirm the music selection in Music before generating."
+                )
             music_path = self.music_path.text().strip()
             if (
                 self.sync_to_audio.isChecked() or self.beat_aware_durations.isChecked()

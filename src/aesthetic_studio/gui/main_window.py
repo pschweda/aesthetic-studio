@@ -217,6 +217,12 @@ class MainWindow(QMainWindow):
             self.audio_sync_panel.set_source_audio
         )
         self.audio_sync_panel.soundtrack_changed.connect(self.generation_panel.music_path.setText)
+        self.audio_sync_panel.trim_pending_changed.connect(
+            self.generation_panel.set_music_confirmation_required
+        )
+        self.audio_sync_panel.selection_confirmed.connect(
+            lambda: self.generation_panel.duration.setValue(0)
+        )
         self.audio_sync_panel.analysis_saved.connect(
             self.generation_panel.set_analysis_path
         )
@@ -476,6 +482,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._confirm_discard_changes():
+            self.media_browser.wait_for_scan()
             self.generation_panel.wait_for_analysis()
             self.audio_sync_panel.wait_for_analysis()
             self.lyrics_panel.wait_for_transcription()

@@ -32,6 +32,7 @@ from aesthetic_studio.media.library import (
 )
 from aesthetic_studio.media.models import MediaAsset, MediaKind
 from aesthetic_studio.media.scanner import ScanResult, scan_media
+from aesthetic_studio.media.thumbnails import create_thumbnail
 
 
 class MediaScanThread(QThread):
@@ -55,6 +56,32 @@ class MediaScanThread(QThread):
 
 
 
+class ThumbnailThread(QThread):
+    """Populate missing cover images without blocking the browser."""
+
+    ready = Signal(str, str)
+    progress = Signal(int, int, int)
+
+    def __init__(self, assets, thumbnail_dir, parent=None):
+        super().__init__(parent)
+        self.assets = assets
+        self.thumbnail_dir = thumbnail_dir
+
+    def run(self):
+        failed = 0
+        total = len(self.assets)
+        for index, asset in enumerate(self.assets, 1):
+            if self.isInterruptionRequested():
+                return
+            try:
+                path = create_thumbnail(asset, self.thumbnail_dir)
+            except Exception:
+                failed += 1
+            else:
+                self.ready.emit(asset.asset_id, str(path))
+            self.progress.emit(index, total, failed)
+
+
 class MediaLibraryBrowser(QWidget):
     """Display, search and organize image and video assets."""
 
@@ -74,6 +101,8 @@ class MediaLibraryBrowser(QWidget):
         self._assets: list[MediaAsset] = []
         self._collections: dict[str, str] = {}
         self._scan_thread: MediaScanThread | None = None
+        self._thumbnail_thread: ThumbnailThread | None = None
+        self._thumbnail_rescan = False
         self._build_layout()
         self.reload_library()
 
@@ -266,6 +295,9 @@ class MediaLibraryBrowser(QWidget):
         self.status_label = QLabel(self)
         self.status_label.setStyleSheet("color: palette(mid);")
         layout.addWidget(self.status_label)
+        self.thumbnail_status = QLabel(self)
+        self.thumbnail_status.setWordWrap(True)
+        layout.addWidget(self.thumbnail_status)
         self._update_collection_controls()
 
     def _choose_import_folder(self) -> None:
@@ -326,6 +358,11 @@ class MediaLibraryBrowser(QWidget):
         if thread is not None and thread.isRunning():
             thread.wait()
         self._scan_thread = None
+        if self._thumbnail_thread is not None:
+            self._thumbnail_rescan = False
+            self._thumbnail_thread.requestInterruption()
+            self._thumbnail_thread.wait()
+            self._thumbnail_thread = None
 
     def closeEvent(self, event) -> None:
         self.wait_for_scan()
@@ -371,6 +408,56 @@ class MediaLibraryBrowser(QWidget):
         self._populate_collection_filter_list(selected_filter_collections)
         self._populate_categories()
         self._populate_assets()
+        self._schedule_thumbnails()
+
+    def _schedule_thumbnails(self):
+        if self._thumbnail_thread is not None:
+            self._thumbnail_rescan = True
+            return
+        missing = [
+            asset for asset in self._assets
+            if (not self._thumbnail_path(asset).is_file()
+                or self._thumbnail_path(asset).stat().st_size == 0)
+            and Path(asset.path).expanduser().is_file()
+        ]
+        if not missing:
+            return
+        self.thumbnail_status.setText(f"Generating {len(missing)} missing cover images…")
+        thread = ThumbnailThread(missing, self.thumbnail_dir, self)
+        self._thumbnail_thread = thread
+        thread.ready.connect(self._thumbnail_ready)
+        thread.progress.connect(self._thumbnail_progress)
+        thread.finished.connect(self._thumbnail_finished)
+        thread.start()
+
+    @Slot(str, str)
+    def _thumbnail_ready(self, asset_id, path):
+        pixmap = QPixmap(path)
+        if pixmap.isNull():
+            return
+        for row in range(self.asset_list.count()):
+            item = self.asset_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == asset_id:
+                item.setIcon(QIcon(pixmap))
+                break
+
+    @Slot(int, int, int)
+    def _thumbnail_progress(self, done, total, failed):
+        self.thumbnail_status.setText(
+            f"Cover images: {done}/{total} processed"
+            + (f" · {failed} failed (check source files and FFmpeg; Refresh retries)" if failed
+               else "")
+        )
+
+    @Slot()
+    def _thumbnail_finished(self):
+        thread = self._thumbnail_thread
+        self._thumbnail_thread = None
+        if thread is not None:
+            thread.deleteLater()
+        if self._thumbnail_rescan:
+            self._thumbnail_rescan = False
+            self._schedule_thumbnails()
 
     def _populate_categories(self) -> None:
         """Refresh category filter options while preserving the active choice."""
@@ -873,3 +960,4 @@ class MediaLibraryBrowser(QWidget):
         self.library_path = Path(selected).expanduser()
         self.reload_library()
         self.library_path_changed.emit(str(self.library_path))
+
