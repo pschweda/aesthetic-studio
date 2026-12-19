@@ -11,13 +11,53 @@ from pathlib import Path
 
 from aesthetic_studio.project.models import TextOverlay, Timeline
 
-SLOT_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+VARIABLE_NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_ -]*")
+VARIABLE_PATTERN = re.compile(r"\[([A-Za-z_][A-Za-z0-9_ -]*)\]")
+LEGACY_SLOT_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+DEFAULT_VARIABLE_NAMES = (
+    "similar artist", "mood", "vibe", "activity", "genre", "subgenre",
+    "instrument", "time of day", "setting", "season", "occasion",
+    "listener type", "song title", "artist name",
+)
 HOOK_OVERLAY_PREFIX = "hook-render-"
 DEFAULT_HOOK_LIBRARY = Path(".local/hook-library.json")
 
 
-def slot_names(template: str) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(SLOT_PATTERN.findall(template)))
+def normalize_variable_name(name: str) -> str:
+    if not isinstance(name, str):
+        raise ValueError("Variable names must be text.")
+    name = " ".join(name.strip().lower().split())
+    if not VARIABLE_NAME_PATTERN.fullmatch(name):
+        raise ValueError("Use letters, numbers, spaces, underscores or hyphens for variable names.")
+    return name
+
+
+def variable_names(template: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(
+        normalize_variable_name(value) for value in VARIABLE_PATTERN.findall(template)
+    ))
+
+
+def default_variables() -> dict[str, list[str]]:
+    return {name: [] for name in DEFAULT_VARIABLE_NAMES}
+
+
+def _merge_variables(
+    target: dict[str, list[str]], incoming: dict[str, list[str]],
+) -> None:
+    """Merge confirmed values as opaque strings, never splitting on punctuation."""
+    if not isinstance(incoming, dict):
+        raise ValueError("Variables must be an object containing named value lists.")
+    for raw_name, values in incoming.items():
+        name = normalize_variable_name(raw_name)
+        if not isinstance(values, list) or not all(
+            isinstance(value, str) and value.strip() for value in values
+        ):
+            raise ValueError(f"Variable [{name}] must contain a list of non-empty text values.")
+        pool = target.setdefault(name, [])
+        for value in values:
+            if value not in pool:
+                pool.append(value)
 
 
 @dataclass(frozen=True)
@@ -27,7 +67,6 @@ class Hook:
     mood: str = ""
     platform: str = ""
     tags: str = ""
-    slots: dict[str, list[str]] = field(default_factory=dict)
     hook_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
     def __post_init__(self) -> None:
@@ -36,18 +75,55 @@ class Hook:
                 raise ValueError(f"{name} must be text.")
         if not self.template.strip() or not self.hook_id.strip():
             raise ValueError("A hook needs text and an ID.")
-        if not isinstance(self.slots, dict) or set(self.slots) != set(slot_names(self.template)):
-            raise ValueError("Provide a list of candidates for every {slot} in the hook.")
-        for name, candidates in self.slots.items():
-            if not isinstance(candidates, list) or not candidates or not all(
-                isinstance(value, str) and value.strip() for value in candidates
-            ):
-                raise ValueError(f"Slot {{{name}}} needs at least one non-empty candidate.")
 
-    def resolve(self, rng: random.Random) -> str:
-        # A repeated named slot uses the same value throughout this hook.
-        values = {name: rng.choice(self.slots[name]) for name in slot_names(self.template)}
-        return SLOT_PATTERN.sub(lambda match: values[match.group(1)], self.template)
+    @property
+    def references(self) -> tuple[str, ...]:
+        return variable_names(self.template)
+
+    def missing_variables(self, variables: dict[str, list[str]]) -> tuple[str, ...]:
+        return tuple(name for name in self.references if not variables.get(name))
+
+    def resolve(self, rng: random.Random, variables: dict[str, list[str]]) -> str:
+        missing = self.missing_variables(variables)
+        if missing:
+            labels = ", ".join(f"[{name}]" for name in missing)
+            raise ValueError(f"Add confirmed values in Variables for: {labels}.")
+        # A repeated reference uses the same candidate throughout the hook.
+        values = {name: rng.choice(variables[name]) for name in self.references}
+        return VARIABLE_PATTERN.sub(
+            lambda match: values[normalize_variable_name(match.group(1))], self.template
+        )
+
+
+def _migrate_legacy_hooks(
+    data: list[dict], variables: dict[str, list[str]]
+) -> list[Hook]:
+    """Convert v1 per-hook braces to reusable pools, preserving every candidate."""
+    hooks = []
+    for entry in data:
+        if not isinstance(entry, dict):
+            raise ValueError("Hook entries must be objects.")
+        fields = dict(entry)
+        slots = fields.pop("slots", {})
+        if not isinstance(slots, dict):
+            raise ValueError("Legacy hook slots must be an object.")
+
+        def shared_name(name: str) -> str:
+            raw = normalize_variable_name(name)
+            friendly = raw.replace("_", " ").strip()
+            name = normalize_variable_name(friendly) if VARIABLE_NAME_PATTERN.fullmatch(
+                friendly
+            ) else raw
+            return "similar artist" if name == "artist" else name
+
+        for name, candidates in slots.items():
+            _merge_variables(variables, {shared_name(name): candidates})
+        fields["template"] = LEGACY_SLOT_PATTERN.sub(
+            lambda match: f"[{shared_name(match.group(1))}]",
+            fields["template"],
+        )
+        hooks.append(Hook(**fields))
+    return hooks
 
 
 def default_style() -> TextOverlay:
@@ -63,6 +139,7 @@ class HookLibrary:
     selected_ids: list[str] = field(default_factory=list)
     enabled: bool = False
     style: TextOverlay = field(default_factory=default_style)
+    variables: dict[str, list[str]] = field(default_factory=default_variables)
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
@@ -80,6 +157,29 @@ class HookLibrary:
             raise ValueError("Selected hook IDs must be a list of strings.")
         if not set(self.selected_ids) <= set(ids):
             raise ValueError("Selected hooks must exist in the library.")
+        variables = default_variables()
+        _merge_variables(variables, self.variables)
+        self.variables = variables
+        self.ensure_references()
+
+    def ensure_references(self) -> None:
+        """Register new placeholder names, leaving new pools empty until confirmed."""
+        for hook in self.hooks:
+            for name in hook.references:
+                self.variables.setdefault(name, [])
+
+    def validate_selection(self) -> None:
+        if not self.enabled:
+            return
+        missing = dict.fromkeys(
+            name for hook in self.selected for name in hook.missing_variables(self.variables)
+        )
+        if missing:
+            labels = ", ".join(f"[{name}]" for name in missing)
+            raise ValueError(f"Selected hooks need confirmed values in Variables for: {labels}.")
+
+    def resolve_hook(self, hook: Hook, rng: random.Random) -> str:
+        return hook.resolve(rng, self.variables)
 
     @property
     def selected(self) -> list[Hook]:
@@ -87,7 +187,8 @@ class HookLibrary:
 
     def to_dict(self) -> dict:
         return {
-            "version": 1, "hooks": [asdict(hook) for hook in self.hooks],
+            "version": 2, "hooks": [asdict(hook) for hook in self.hooks],
+            "variables": self.variables,
             "selected_ids": self.selected_ids, "enabled": self.enabled,
             "style": asdict(self.style),
         }
@@ -95,12 +196,18 @@ class HookLibrary:
     @classmethod
     def load(cls, path: str | Path) -> HookLibrary:
         data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-        if not isinstance(data, dict) or data.get("version") != 1:
+        if not isinstance(data, dict) or data.get("version") not in (1, 2):
             raise ValueError("Unsupported hook library format.")
         if not isinstance(data.get("hooks"), list):
             raise ValueError("Hook library hooks must be a list.")
+        variables = default_variables()
+        if data["version"] == 1:
+            hooks = _migrate_legacy_hooks(data["hooks"], variables)
+        else:
+            _merge_variables(variables, data.get("variables", {}))
+            hooks = [Hook(**entry) for entry in data["hooks"]]
         return cls(
-            hooks=[Hook(**entry) for entry in data["hooks"]],
+            hooks=hooks, variables=variables,
             selected_ids=data.get("selected_ids", []),
             enabled=data.get("enabled", False),
             style=TextOverlay(**data["style"]) if "style" in data else default_style(),
@@ -117,7 +224,9 @@ class HookLibrary:
     def import_hooks(self, path: str | Path) -> int:
         source = Path(path)
         if source.suffix.lower() == ".json":
-            incoming = self.load(source).hooks
+            imported = self.load(source)
+            incoming = imported.hooks
+            _merge_variables(self.variables, imported.variables)
         else:
             incoming = [
                 Hook(template=line.strip())
@@ -140,11 +249,13 @@ class HookLibrary:
             signatures.add(signature)
             added.append(hook)
         self.hooks.extend(added)
+        self.ensure_references()
         return len(added)
 
     def resolve_batch(self, seeds: tuple[int, ...]) -> list[str | None]:
         if not self.enabled or not self.selected:
             return [None] * len(seeds)
+        self.validate_selection()
         pool = self.selected
         rng = random.Random(str(seeds))
         bag: list[Hook] = []
@@ -154,7 +265,7 @@ class HookLibrary:
                 bag = pool.copy()
                 rng.shuffle(bag)
             hook = bag.pop()
-            result.append(hook.resolve(random.Random(f"hook-slot:{seed}")))
+            result.append(self.resolve_hook(hook, random.Random(f"hook-slot:{seed}")))
         return result
 
     def apply(self, timeline: Timeline, text: str | None) -> Timeline:

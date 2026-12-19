@@ -279,6 +279,8 @@ class RenderThread(QThread):
 
     def run(self) -> None:
         try:
+            if self.hook_library is not None:
+                self.hook_library.validate_selection()
             if self.variant_count < 1:
                 raise ValueError("Variant count must be at least one.")
             if self._cancel_event.is_set():
@@ -664,10 +666,24 @@ class RenderSettingsPanel(QWidget):
         if self._thread_mode != "preview":
             self._clear_preview()
         count = len(library.selected)
+        try:
+            self.hook_library.validate_selection()
+        except ValueError as exc:
+            self.hook_note.setText(str(exc))
+            return
         self.hook_note.setText(
             f"{count} selected hook(s) — randomized per output"
             if library.enabled and count else "No hooks will be rendered"
         )
+
+    def _hooks_ready(self) -> bool:
+        if self.hook_library is not None:
+            try:
+                self.hook_library.validate_selection()
+            except ValueError as exc:
+                self.status_label.setText(str(exc))
+                return False
+        return True
 
     def set_project(self, timeline: Timeline, path: str | Path | None) -> None:
         """Set the project that the next render action will use."""
@@ -879,6 +895,9 @@ class RenderSettingsPanel(QWidget):
             self.status_label.setText("There is no active project to render.")
             return
 
+        if not self._hooks_ready():
+            return
+
         if not self.output_directory.text().strip():
             self.status_label.setText("Choose a save location before rendering.")
             return
@@ -1031,6 +1050,9 @@ class RenderSettingsPanel(QWidget):
             return
         if self.timeline is None or not self.timeline.items:
             self.status_label.setText("Add visual clips before generating a preview.")
+            return
+
+        if not self._hooks_ready():
             return
 
         self._clear_preview()

@@ -188,7 +188,7 @@ Projects created before these fields existed remain compatible. Audio-reactive e
 
 The **Hook library** workspace is separate from the Text and Lyrics editors. Create
 hooks manually or import a UTF-8 text file (one hook per non-empty line) or another
-hook-library JSON file. JSON imports merge entries without replacing the active
+hook-library JSON file. JSON imports merge hook entries and confirmed variable values without replacing the active
 library's settings or selection. Use **Open library** to switch to a complete saved
 library. The default library is `.local/hook-library.json`; edits and selection
 changes are saved automatically. **Save library as** writes a portable copy.
@@ -197,10 +197,26 @@ changes are saved automatically. **Save library as** writes a portable copy.
   filters and search, sort by any metadata field, and check as many hooks as needed.
   Selections stay checked when hidden by filters. Select/deselect visible affects
   only the currently filtered entries.
-- For a variable hook, write `You might like my music if you like {artist}`.
-  An editable candidate field is created for each named slot. Enter one possible
-  artist per line. Multiple named slots are supported; repeated occurrences of the
-  same slot share the same randomly chosen value within a hook.
+- Open **Variables…** to maintain reusable pools such as similar artist, mood,
+  vibe, activity, genre, subgenre, instrument, time of day, setting, season,
+  occasion, listener type, song title or artist name. Create custom variables as
+  needed. Type one complete value and click **Add value** (or press Enter); each
+  confirmed value is a separate list entry. Commas, slashes, ampersands,
+  apostrophes and other punctuation are never treated as delimiters. Select a
+  confirmed entry to replace or remove it, then click **Save**.
+- Write a hook such as `You might like my music if you like [similar artist]` or
+  `Music for [activity] with a [vibe] vibe`. Use the hook editor's variable picker
+  to insert references, or type the bracketed variable name directly. The same
+  pool is reused by every hook that references it; repeated use of a variable
+  within one hook always resolves to the same value. A new named reference
+  creates an empty pool if necessary. Fill empty pools before rendering selected
+  hooks, or deselect those hooks. All variables are stored in the library JSON.
+- Older v1 hook libraries retain their text, metadata, style and selection: their
+  per-hook `{slot}` templates are converted to bracketed references and
+  candidates for matching names are merged into shared pools (legacy
+  `{artist}` becomes `[similar artist]`). Existing files are updated only when
+  saved; libraries with different candidate lists for the same old slot now
+  deliberately share the combined pool.
 - Set **Appearance & timing** once for the hook layer (font, size, color, position,
   start, duration, opacity, outline and background box). The default is a static
   three-second hook near the top of the frame. Hooks are composed above the normal
@@ -208,7 +224,7 @@ changes are saved automatically. **Save library as** writes a portable copy.
   visual effects still apply. The selected style is stored in the hook library.
 - Enable **Include selected hooks in previews and renders** to use the pool. Preview
   and a single render each sample one hook. Bulk renders shuffle the selected hooks
-  without replacement until each has been used, then reshuffle; slot candidates are
+  without replacement until each has been used, then reshuffle; variable values are
   sampled separately for each output. A preview is a random sample, not a guarantee
   of the next render's hook. Hooks never modify the saved timeline or its lyrics.
   The chosen hook is clipped to the visual duration and omitted if its start is
