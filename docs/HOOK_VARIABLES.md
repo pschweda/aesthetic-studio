@@ -33,6 +33,47 @@ In the app, enter **one** complete value and click **Add value** (or press Enter
 For instance, `Tyler, The Creator` is one value, not two. Click **Save** to commit
 your confirmed entries. In JSON, each value is one string in an array.
 
+## Choosing active values
+
+Each confirmed value has an independent checkbox. Only checked values are chosen
+during previews and renders. Unchecked values remain in the library and can be
+reactivated later. The variable list shows the number checked out of the total.
+
+- Pick a hook in the Hook Library and check just one value per referenced
+  variable to keep its resolved text identical across every render.
+- Check several values to randomize only among those values.
+- **Only highlighted** quickly restricts the current pool to the highlighted
+  row. **Deselect all** checks none, and **Select all** enables the entire pool
+  (including newly added values).
+- Confirmed values added/imported into an explicitly restricted pool remain
+  unchecked. This preserves a fixed choice while growing the library. Existing
+  libraries from versions 1 and 2 start with all confirmed values checked.
+- If a selected hook references a pool with no checked values, it cannot render
+  until you check one or deselect that hook. Other unreferenced pools are irrelevant.
+- Click **Save** to persist the checkboxes together with the variable values.
+  Cancel discards unsaved edits.
+
+For example, the following saved library puts only Tyler, The Creator into the
+active artist pool while keeping the other artist stored:
+
+```json
+{
+  "version": 3,
+  "hooks": [],
+  "variables": {
+    "similar artist": ["Mac Miller", "Tyler, The Creator"]
+  },
+  "variable_selections": {
+    "similar artist": ["Tyler, The Creator"]
+  }
+}
+```
+
+A missing key in `variable_selections` means all values in that pool participate;
+an explicit empty array means none. Opening a full library restores these
+selections. Importing JSON merges its values but preserves the active library's
+own selection restrictions.
+
 ## Identifier rules
 
 - Names begin with a letter or underscore and can contain letters, numbers,
@@ -47,7 +88,7 @@ your confirmed entries. In JSON, each value is one string in an array.
 - Hook metadata such as category, mood, platform and tags is for sorting/filtering
   only. The metadata field **mood** does not populate the `[mood]` variable.
 - Empty pools are allowed when writing hooks. Selected variable hooks need
-  confirmed values before rendering. Use the **Ready to render only** filter
+  checked values before rendering. Use the **Ready to render only** filter
   to browse hooks with no unresolved references.
 - Use values with compatible grammar: e.g. `[activity]` = "studying", rather
   than "study", for a template containing "you're [activity]".
@@ -117,7 +158,7 @@ For shared values, import an object containing a `hooks` array and a
 }
 ```
 
-A saved version-2 library JSON is also supported. Use **Open library** rather
+Saved version-2 and version-3 library JSON files are also supported. Use **Open library** rather
 than Import if you want to restore the complete file, including its appearance,
 selected hooks and enabled state. Legacy v1 JSON is migrated on import/open.
 

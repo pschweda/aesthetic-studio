@@ -209,14 +209,19 @@ for exact identifiers and copyable JSON/CSV examples.
   needed. Type one complete value and click **Add value** (or press Enter); each
   confirmed value is a separate list entry. Commas, slashes, ampersands,
   apostrophes and other punctuation are never treated as delimiters. Select a
-  confirmed entry to replace or remove it, then click **Save**.
+  confirmed entry to replace or remove it. Check only the values that should
+  participate in randomization; **Only highlighted** fixes the pool to one value,
+  while **Select all** and **Deselect all** work on the whole pool. Unchecked
+  values stay saved. With one hook and one checked value per referenced variable,
+  the rendered text stays identical across variants. Save your changes to persist
+  both the values and the checkboxes.
 - Write a hook such as `You might like my music if you like [similar artist]` or
   `Music for [activity] with a [vibe] vibe`. Use the hook editor's variable picker
   to insert references, or type the bracketed variable name directly. The same
   pool is reused by every hook that references it; repeated use of a variable
   within one hook always resolves to the same value. A new named reference
-  creates an empty pool if necessary. Fill empty pools before rendering selected
-  hooks, or deselect those hooks. All variables are stored in the library JSON.
+  creates an empty pool if necessary. Check at least one value per referenced pool before rendering selected
+  hooks, or deselect those hooks. All variable values and selection restrictions are stored in the library JSON.
 - Older v1 hook libraries retain their text, metadata, style and selection: their
   per-hook `{slot}` templates are converted to bracketed references and
   candidates for matching names are merged into shared pools (legacy
