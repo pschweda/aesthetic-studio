@@ -31,6 +31,7 @@ from aesthetic_studio.audio import (
     SyncEventType,
     analyze_audio_file,
 )
+from aesthetic_studio.gui.music_trim import MusicTrimPanel
 
 
 class AudioSyncAnalysisThread(QThread):
@@ -57,12 +58,16 @@ class AudioSyncEventEditorPanel(QWidget):
 
     analysis_saved = Signal(str)
     soundtrack_changed = Signal(str)
+    trim_pending_changed = Signal(bool)
+    selection_confirmed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.analysis: AudioAnalysis | None = None
         self.analysis_path: Path | None = None
         self._analysis_thread: AudioSyncAnalysisThread | None = None
+        self._effective_audio = ""
+        self._trim_pending = False
         self._build_layout()
 
     def _build_layout(self) -> None:
@@ -85,14 +90,19 @@ class AudioSyncEventEditorPanel(QWidget):
         self.audio_path.setPlaceholderText("Choose soundtrack (MP3, WAV, …)")
         self.audio_path.setReadOnly(True)
         audio_row.addWidget(self.audio_path, 1)
-        self.audio_path.textChanged.connect(self.soundtrack_changed)
         self.browse_music_button = QPushButton("Browse…", self)
         self.browse_music_button.clicked.connect(self._choose_music)
         audio_row.addWidget(self.browse_music_button)
         self.clear_music_button = QPushButton("Clear", self)
-        self.clear_music_button.clicked.connect(lambda: self.set_source_audio(""))
+        self.clear_music_button.clicked.connect(lambda: self.choose_source_audio(""))
         audio_row.addWidget(self.clear_music_button)
         root.addLayout(audio_row)
+        self.trim_panel = MusicTrimPanel(self)
+        self.trim_panel.confirmed.connect(self._confirm_trim)
+        self.trim_panel.pending_changed.connect(self._pending_trim)
+        self.trim_panel.writing_changed.connect(self._trim_writing)
+        root.addWidget(self.trim_panel)
+        root.addWidget(QLabel("Beat synchronization", self))
 
         actions = QHBoxLayout()
         self.analyze_button = QPushButton("Analyze soundtrack", self)
@@ -160,7 +170,7 @@ class AudioSyncEventEditorPanel(QWidget):
         )
         self.status.setWordWrap(True)
         root.addWidget(self.status)
-        self._set_editor_enabled(False)
+        self._set_busy(False)
 
     @staticmethod
     def _spin(value: float, minimum: float, maximum: float, step: float, decimals: int):
@@ -179,27 +189,57 @@ class AudioSyncEventEditorPanel(QWidget):
             "Audio files (*.mp3 *.wav *.m4a *.aac *.flac *.ogg);;All files (*)",
         )
         if selected:
-            self.set_source_audio(selected)
+            self.choose_source_audio(selected)
+
+    def _set_effective_audio(self, path: str) -> None:
+        if path == self._effective_audio:
+            return
+        self._effective_audio = path
+        self.analysis = None
+        self.analysis_path = None
+        self._populate()
+        self.analysis_saved.emit("")
+        self.soundtrack_changed.emit(path)
+        self._set_busy(False)
+
+    def choose_source_audio(self, path: str) -> None:
+        """A new user choice is a draft until the trim is confirmed."""
+        if self.trim_panel.is_writing or self._analysis_thread is not None:
+            return
+        self.audio_path.setText(path)
+        self.trim_panel.load_source(path)
+        self._set_effective_audio("")
 
     def set_source_audio(self, path: str) -> None:
-        """Set the shared soundtrack selection."""
-        self.audio_path.setText(path.strip())
-        self.analyze_button.setEnabled(
-            bool(path.strip()) and self._analysis_thread is None
-        )
-        if self.analysis is not None and path.strip():
-            loaded = Path(self.analysis.source_path).expanduser().resolve()
-            selected = Path(path).expanduser().resolve()
-            if loaded != selected:
-                self.status.setText(
-                    "The open analysis belongs to a different soundtrack. "
-                    "Analyze the soundtrack currently selected in Music before editing it."
-                )
+        """Accept a programmatic soundtrack selection or the shared-path feedback."""
+        path = path.strip()
+        if path == self._effective_audio:
+            return
+        if self.trim_panel.is_writing or self._analysis_thread is not None:
+            return
+        self.audio_path.setText(path)
+        self.trim_panel.load_source(path, require_confirmation=False)
+        self._set_effective_audio(path)
+
+    def _confirm_trim(self, path: str):
+        self._set_effective_audio(path)
+        self.selection_confirmed.emit()
+
+    def _trim_writing(self, writing: bool):
+        self.browse_music_button.setEnabled(not writing)
+        self.clear_music_button.setEnabled(not writing)
+
+    def _pending_trim(self, pending: bool):
+        self._trim_pending = pending
+        self.trim_pending_changed.emit(pending)
+        self._set_busy(self._analysis_thread is not None)
 
     def analyze(self) -> None:
         if self._analysis_thread is not None:
             return
-        path = self.audio_path.text().strip()
+        path = self._effective_audio
+        if self._trim_pending:
+            return
         if not path:
             QMessageBox.warning(self, "Choose soundtrack", "Select an audio file first.")
             return
@@ -232,20 +272,19 @@ class AudioSyncEventEditorPanel(QWidget):
             thread.deleteLater()
 
     def _set_busy(self, busy: bool) -> None:
-        self.browse_music_button.setEnabled(not busy)
-        self.clear_music_button.setEnabled(not busy)
+        self.trim_panel.set_locked(busy)
+        self.browse_music_button.setEnabled(not busy and not self.trim_panel.is_writing)
+        self.clear_music_button.setEnabled(not busy and not self.trim_panel.is_writing)
         self.analyze_button.setEnabled(
-            not busy and bool(self.audio_path.text().strip())
+            not busy and not self._trim_pending and bool(self._effective_audio)
         )
-        self.open_button.setEnabled(not busy)
-        self.save_button.setEnabled(not busy and self.analysis is not None)
-        self.add_button.setEnabled(not busy and self.analysis is not None)
-        self.apply_button.setEnabled(
-            not busy and self.analysis is not None and self.table.currentRow() >= 0
-        )
-        self.delete_button.setEnabled(
-            not busy and self.analysis is not None and self.table.currentRow() >= 0
-        )
+        self.open_button.setEnabled(not busy and not self._trim_pending)
+        editable = not busy and not self._trim_pending and self.analysis is not None
+        self.save_button.setEnabled(editable)
+        self._set_editor_enabled(editable)
+        self.table.setEnabled(not busy and not self._trim_pending)
+        self.apply_button.setEnabled(editable and self.table.currentRow() >= 0)
+        self.delete_button.setEnabled(editable and self.table.currentRow() >= 0)
 
     def _set_editor_enabled(self, enabled: bool) -> None:
         self.event_time.setEnabled(enabled)
@@ -318,9 +357,9 @@ class AudioSyncEventEditorPanel(QWidget):
         self, row: int, _column: int, _previous_row: int, _previous_column: int
     ) -> None:
         event = self._selected_event() if row >= 0 else None
-        enabled = event is not None
-        self.apply_button.setEnabled(enabled and self._analysis_thread is None)
-        self.delete_button.setEnabled(enabled and self._analysis_thread is None)
+        enabled = event is not None and self._analysis_thread is None and not self._trim_pending
+        self.apply_button.setEnabled(enabled)
+        self.delete_button.setEnabled(enabled)
         if event is None:
             return
         self.event_time.setValue(event.time_seconds)
@@ -412,13 +451,13 @@ class AudioSyncEventEditorPanel(QWidget):
             return
         self.analysis_path = Path(selected).expanduser().resolve()
         self._populate()
-        selected_audio = self.audio_path.text().strip()
+        selected_audio = self._effective_audio
         if selected_audio and Path(selected_audio).expanduser().resolve() != Path(
             self.analysis.source_path
         ).expanduser().resolve():
             self.status.setText(
                 f"Loaded analysis from {self.analysis_path}, but it belongs to a different "
-                "soundtrack than the one selected in Generate."
+                "soundtrack than the confirmed selection in Music."
             )
         else:
             self.status.setText(f"Loaded analysis from {self.analysis_path}")
@@ -448,7 +487,12 @@ class AudioSyncEventEditorPanel(QWidget):
         self.analysis_saved.emit(str(self.analysis_path))
         self.status.setText(f"Saved {len(self.analysis.events)} event(s) to {destination}")
 
+    def closeEvent(self, event):
+        self.wait_for_analysis()
+        super().closeEvent(event)
+
     def wait_for_analysis(self) -> None:
+        self.trim_panel.wait_for_workers()
         thread = self._analysis_thread
         if thread is not None and thread.isRunning():
             thread.wait()

@@ -2477,3 +2477,35 @@ def test_render_thread_auto_numbers_existing_output_without_overwriting(
     assert rendered_paths[0].read_bytes() == b"new render"
     assert len(thread.results) == 1
 
+
+
+def test_fresh_library_generates_video_cover_in_background(application, tmp_path):
+    import shutil
+    import subprocess
+
+    from PySide6.QtTest import QTest
+
+    executable = shutil.which("ffmpeg")
+    if executable is None:
+        pytest.skip("FFmpeg unavailable")
+    video = tmp_path / "fresh.mp4"
+    subprocess.run(
+        [executable, "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)],
+        check=True, capture_output=True,
+    )
+    library_path = tmp_path / "fresh.json"
+    library = MediaLibrary()
+    library.add_assets([_asset("fresh", video, MediaKind.VIDEO, duration=1)])
+    library.save(library_path)
+    browser = MediaLibraryBrowser(library_path, tmp_path / "covers")
+    try:
+        for _ in range(250):
+            application.processEvents()
+            if not browser.asset_list.item(0).icon().isNull():
+                break
+            QTest.qWait(20)
+        assert not browser.asset_list.item(0).icon().isNull()
+        assert (tmp_path / "covers" / "fresh_320x320.jpg").is_file()
+    finally:
+        browser.close()
