@@ -187,16 +187,22 @@ Projects created before these fields existed remain compatible. Audio-reactive e
 ### Hook library
 
 The **Hook library** workspace is separate from the Text and Lyrics editors. Create
-hooks manually or import a UTF-8 text file (one hook per non-empty line) or another
-hook-library JSON file. JSON imports merge hook entries and confirmed variable values without replacing the active
-library's settings or selection. Use **Open library** to switch to a complete saved
+hooks manually or import UTF-8 JSON, CSV (comma or semicolon-separated, with a
+`template` column) or TXT files (one hook per non-empty line). JSON imports can
+also merge confirmed variable values. Imports preserve the active library's
+settings and selection. Use **Open library** to switch to a complete saved
 library. The default library is `.local/hook-library.json`; edits and selection
 changes are saved automatically. **Save library as** writes a portable copy.
+A missing default library is initialized with 48 editable starter hooks, none
+selected or enabled; use **Add starter hooks** to merge them into an existing
+library. See the [Hook variable reference and import formats](HOOK_VARIABLES.md)
+for exact identifiers and copyable JSON/CSV examples.
 
 - Add a category, mood, platform and tags to each hook. Browse using the combined
   filters and search, sort by any metadata field, and check as many hooks as needed.
   Selections stay checked when hidden by filters. Select/deselect visible affects
-  only the currently filtered entries.
+  only the currently filtered entries. Use **Ready to render only** to show hooks
+  without unresolved variables (particularly useful for the starter pack).
 - Open **Variables…** to maintain reusable pools such as similar artist, mood,
   vibe, activity, genre, subgenre, instrument, time of day, setting, season,
   occasion, listener type, song title or artist name. Create custom variables as

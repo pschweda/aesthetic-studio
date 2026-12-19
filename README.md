@@ -19,7 +19,9 @@ Start here:
 - [Product roadmap](docs/ROADMAP.md)
 - [Architecture overview](docs/ARCHITECTURE.md)
 - [Timeline project format](docs/TIMELINE_FORMAT.md)
-- [Sequence generation](docs/SEQUENCE_GENERATION.md)\n- [Desktop GUI](docs/GUI.md)
+- [Sequence generation](docs/SEQUENCE_GENERATION.md)
+- [Desktop GUI](docs/GUI.md)
+- [Hook variables and import formats](docs/HOOK_VARIABLES.md)
 - [Asset Source Finder](docs/ASSET_SOURCE_FINDER.md)
 
 ## Planned workflow
@@ -219,3 +221,4 @@ Missing or empty source files are errors. Changed file sizes and missing metadat
 ## Repository policy
 
 Do not commit personal media libraries, copyrighted stock assets, large generated renders, caches or local project data. Keep those files in local directories ignored by Git. Only use media that you have the rights to use, especially for public or commercial uploads.
+

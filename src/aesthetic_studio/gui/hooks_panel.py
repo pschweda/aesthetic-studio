@@ -406,6 +406,9 @@ class HookLibraryPanel(QWidget):
             button = QPushButton(label, self)
             button.clicked.connect(slot)
             toolbar.addWidget(button)
+        self.starter_button = QPushButton("Add starter hooks", self)
+        self.starter_button.clicked.connect(self._add_starter)
+        toolbar.addWidget(self.starter_button)
         layout.addLayout(toolbar)
         self.enabled = QCheckBox("Include selected hooks in previews and renders", self)
         self.enabled.toggled.connect(self._enable)
@@ -421,7 +424,13 @@ class HookLibraryPanel(QWidget):
         self.search = QLineEdit(self)
         self.search.setPlaceholderText("Search text, tags, categories or variable values")
         self.search.textChanged.connect(self._populate)
-        layout.addWidget(self.search)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search, 1)
+        self.ready_only = QCheckBox("Ready to render only", self)
+        self.ready_only.setToolTip("Show only hooks whose referenced variables have values.")
+        self.ready_only.toggled.connect(self._populate)
+        search_row.addWidget(self.ready_only)
+        layout.addLayout(search_row)
         filters = QHBoxLayout()
         self.filters = {}
         for name in ("category", "mood", "platform"):
@@ -466,6 +475,12 @@ class HookLibraryPanel(QWidget):
                 load_error = f"Could not load {self.path}: {exc}"
                 # Do not silently overwrite an unreadable library.
                 self.path = self.path.with_name("hook-library-recovery.json")
+        else:
+            try:
+                self.library = HookLibrary.starter()
+                self.library.save(self.path)
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                load_error = f"Could not initialize starter library: {exc}"
         self._refresh()
         if load_error:
             self._status(load_error)
@@ -491,7 +506,9 @@ class HookLibraryPanel(QWidget):
         query = self.search.text().strip().casefold()
         hooks = [
             hook for hook in self.library.hooks
-            if all(combo.currentData() is None or getattr(hook, key) == combo.currentData()
+            if (not self.ready_only.isChecked()
+                or not hook.missing_variables(self.library.variables))
+            and all(combo.currentData() is None or getattr(hook, key) == combo.currentData()
                    for key, combo in self.filters.items())
             and query in " ".join(
                 [hook.template, hook.category, hook.mood, hook.platform, hook.tags]
@@ -612,8 +629,21 @@ class HookLibraryPanel(QWidget):
         self._refresh()
         self._persist()
 
+    def _add_starter(self) -> None:
+        try:
+            count = self.library.add_starter_hooks()
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            QMessageBox.warning(self, "Could not load starter hooks", str(exc))
+            return
+        self._refresh()
+        self._persist()
+        self.sample.setText(f"Added {count} new starter hooks.")
+
     def _import(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Import hooks", "", "Hooks (*.txt *.json)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import hooks", "",
+            "All hook files (*.json *.csv *.txt);;JSON (*.json);;CSV (*.csv);;Text (*.txt)",
+        )
         if not path:
             return
         try:
