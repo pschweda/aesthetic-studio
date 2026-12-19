@@ -79,7 +79,9 @@ def _load_video_frame(
             command, check=False, capture_output=True, timeout=60
         )
     except subprocess.TimeoutExpired as exc:
-        raise VisualAnalysisError(f"FFmpeg timed out while sampling {Path(asset.path).name}.") from exc
+        raise VisualAnalysisError(
+            f"FFmpeg timed out while sampling {Path(asset.path).name}."
+        ) from exc
     except OSError as exc:
         raise VisualAnalysisError(f"Could not start FFmpeg: {exc}") from exc
     if completed.returncode != 0 or not completed.stdout:
@@ -157,7 +159,11 @@ def analyze_visual_asset(
         or any(not isinstance(value, int) or value <= 0 for value in sample_size)
     ):
         raise ValueError("sample_size must contain two positive integers.")
-    if not isinstance(color_count, int) or isinstance(color_count, bool) or not 1 <= color_count <= 16:
+    if (
+        not isinstance(color_count, int)
+        or isinstance(color_count, bool)
+        or not 1 <= color_count <= 16
+    ):
         raise ValueError("color_count must be an integer between 1 and 16.")
     if asset.kind is MediaKind.AUDIO:
         raise VisualAnalysisError("Visual analysis is not supported for audio assets.")
@@ -186,3 +192,4 @@ def analyze_visual_asset(
             raise
         raise VisualAnalysisError(f"Could not analyze visual asset {source.name}: {exc}") from exc
     raise VisualAnalysisError(f"Unsupported visual media kind: {asset.kind!r}")
+

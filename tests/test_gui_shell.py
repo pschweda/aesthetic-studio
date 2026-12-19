@@ -22,8 +22,8 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
 
     window = MainWindow()
 
-    assert window.navigation_list.count() == 8
-    assert window.tabs.count() == 8
+    assert window.navigation_list.count() == 9
+    assert window.tabs.count() == 9
     assert window.tabs.tabBar().isHidden()
     assert window.navigation_list.currentRow() == 0
     assert window.tabs.currentWidget() is window.media_browser
@@ -50,6 +50,10 @@ def test_main_window_uses_sidebar_navigation_for_existing_workspaces(application
     assert window.tabs.currentWidget() is window.publishing_panel
     assert window.active_workspace_label.text() == "PUBLISHING"
 
+    window.navigation_list.setCurrentRow(8)
+    assert window.tabs.currentWidget() is window.hooks_panel
+    assert window.active_workspace_label.text() == "HOOK LIBRARY"
+
     window.close()
 
 
@@ -68,3 +72,4 @@ def test_shell_uses_responsive_layout_and_centralized_theme(application) -> None
     assert window.save_button.isEnabled()
 
     window.close()
+
