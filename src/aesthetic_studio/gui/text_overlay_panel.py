@@ -42,9 +42,7 @@ from aesthetic_studio.project.models import (
     TimelineItemKind,
     TimelineValidationError,
 )
-from aesthetic_studio.text.hooks import HookLibrary
-
-HOOK_STYLE_ROW_ID = "hook-library-style"
+from aesthetic_studio.text.hooks import HOOK_STYLE_ROW_ID, HookLibrary
 
 
 class TextOverlayEditorPanel(QWidget):
@@ -877,6 +875,7 @@ class TextOverlayEditorPanel(QWidget):
             self.text.setReadOnly(False)
             self.add_button.setEnabled(bool(self.timeline and self.timeline.items))
             self.update_button.setEnabled(False)
+            self.update_button.setText("Update selected")
             self.remove_button.setEnabled(False)
             self._refresh_preview()
             return
@@ -945,6 +944,7 @@ class TextOverlayEditorPanel(QWidget):
         self.background_color.setText(overlay.background_color)
         self.background_opacity.setValue(overlay.background_opacity)
         self.preview_time.setValue(overlay.start_seconds)
+        self.update_button.setText("Save hook style" if is_hook else "Update selected")
         self.update_button.setEnabled(True)
         self.remove_button.setEnabled(not is_hook)
         self._refresh_preview()
@@ -974,6 +974,8 @@ class TextOverlayEditorPanel(QWidget):
         try:
             return TextOverlay(
                 text=self.text.text(),
+                **({"overlay_id": HOOK_STYLE_ROW_ID}
+                   if self._selected_overlay_id == HOOK_STYLE_ROW_ID else {}),
                 start_seconds=self.start.value(),
                 duration_seconds=self.duration.value(),
                 x=self.x.value(),
@@ -1110,19 +1112,27 @@ class TextOverlayEditorPanel(QWidget):
         self.status.setText("Text layer added. Save the project to keep this change.")
         self.timeline_changed.emit(updated)
 
+    def commit_hook_style(self) -> bool:
+        """Save the displayed hook draft before leaving the Text workspace."""
+        if self._selected_overlay_id != HOOK_STYLE_ROW_ID:
+            return True
+        draft = self._draft_overlay()
+        if draft is None or self.hook_library is None:
+            self.status.setText("Enter valid hook timing and styling before leaving Text.")
+            return False
+        style = replace(draft, text="", overlay_id=self.hook_library.style.overlay_id)
+        if style != self.hook_library.style:
+            self.hook_library.style = style
+            self.hook_style_changed.emit(style)
+        self.status.setText("Saved shared hook style. Hook text is managed in Hooks.")
+        return True
+
     def update_overlay(self) -> None:
         """Update the selected layer while preserving its stable identifier."""
         if self.timeline is None or self._selected_overlay_id is None:
             return
         if self._selected_overlay_id == HOOK_STYLE_ROW_ID:
-            draft = self._draft_overlay()
-            if draft is None or self.hook_library is None:
-                self.status.setText("Enter valid hook timing and styling.")
-                return
-            style = replace(draft, text="", overlay_id=self.hook_library.style.overlay_id)
-            self.hook_library.style = style
-            self.hook_style_changed.emit(style)
-            self.status.setText("Saved shared hook style. Hook text is managed in Hooks.")
+            self.commit_hook_style()
             return
         try:
             overlay = self._read_overlay(overlay_id=self._selected_overlay_id)

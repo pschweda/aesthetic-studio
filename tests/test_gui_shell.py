@@ -80,3 +80,35 @@ def test_shell_uses_responsive_layout_and_centralized_theme(application) -> None
 
     window.close()
 
+
+
+def test_leaving_text_saves_hook_style_to_render_library(application, tmp_path, monkeypatch):
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.gui.text_overlay_panel import HOOK_STYLE_ROW_ID
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    monkeypatch.chdir(tmp_path)
+    window = MainWindow()
+    window.project = Timeline(
+        items=[TimelineItem("clip.png", TimelineItemKind.IMAGE, 0, 4)]
+    )
+    window._refresh_project_summary()
+    hook = Hook("A hook with enough words to wrap")
+    window.hooks_panel.library = HookLibrary([hook], [hook.hook_id], True)
+    window.hooks_panel._persist()
+    window.tabs.setCurrentWidget(window.text_panel)
+    panel = window.text_panel
+    assert panel.select_overlay(HOOK_STYLE_ROW_ID)
+    panel.vertical_alignment.setCurrentIndex(panel.vertical_alignment.findData("top"))
+    panel.margin_top.setValue(15)
+    assert panel.preview._overlay.vertical_alignment == "top"
+
+    # No explicit Save hook style click.
+    window.tabs.setCurrentWidget(window.render_panel)
+    assert window.tabs.currentWidget() is window.render_panel
+    style = window.render_panel.hook_library.style
+    assert style.vertical_alignment == "top"
+    assert style.margin_top == 0.15
+    assert HookLibrary.load(window.hooks_panel.path).style == style
+    window.close()

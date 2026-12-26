@@ -23,6 +23,7 @@ from aesthetic_studio.rendering.fonts import (
     prepare_fontconfig_environment,
     resolve_font_file,
 )
+from aesthetic_studio.text.hook_layout import hook_text_layout, is_hook_overlay
 from aesthetic_studio.text.hooks import HOOK_OVERLAY_PREFIX
 
 
@@ -338,7 +339,12 @@ def _text_overlay_filter(
             scale_factors.append(f"(1+0.25*{strength}*{progress})")
         else:
             scale_factors.append(f"(1-0.35*{progress})")
-    base_font_size = overlay.resolved_font_size(timeline.width, timeline.height)
+    if is_hook_overlay(overlay):
+        base_font_size, text = hook_text_layout(
+            overlay, timeline.width, timeline.height, text=text,
+        )
+    else:
+        base_font_size = overlay.resolved_font_size(timeline.width, timeline.height)
     font_size_expression = str(base_font_size)
     if scale_factors:
         font_size_expression = f"round({base_font_size}*{'*'.join(scale_factors)})"
@@ -1016,6 +1022,10 @@ def _create_text_overlay_files(
             continue
 
         def render_text(value: str, *, current_overlay=overlay) -> str:
+            if is_hook_overlay(current_overlay):
+                return hook_text_layout(
+                    current_overlay, timeline.width, timeline.height, text=value,
+                )[1]
             if current_overlay.alignment != "justify" or not value.strip():
                 return value
             font_file = resolve_font_file(current_overlay.font_family)

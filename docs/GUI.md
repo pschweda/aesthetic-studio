@@ -253,11 +253,18 @@ for exact identifiers and copyable JSON/CSV examples.
   visual effects still apply. The selected style is stored in the hook library.
 - In **Text**, a bold **Hook (shared style)** row appears below the Animated text
   rows when hooks are selected. It shows a representative sample, not a fixed
-  render choice. Select it, change formatting or timing, and choose **Update selected**;
+  render choice. Select it, change formatting or timing, and choose **Save hook style**;
   edit the actual templates in **Hooks**. The shared hook style applies to all
   randomly selected hooks. **Apply current style to all** only modifies animated
   text by default; check **Include hook in Apply current style to all** to explicitly
   include the shared hook style without changing its text or timing.
+  **Save hook style** saves the current hook form immediately; leaving the Text
+  workspace while the hook row is selected also saves valid changes so the render
+  uses the displayed alignment.
+  Hooks wrap at the left/right margins, keeping manual line breaks and splitting
+  a single word if it cannot fit. Dynamic hook font size prefers the configured
+  size with wrapping and only reduces it if the wrapped text cannot fit the margin
+  box. Fixed font size remains fixed. This wrapping does not change lyric layers.
 - **Animated text effects…** and **Hook text effects…** open independent ordered
   effect stacks. Hook effects are saved in the hook library; animated text effects
   stay with the project. Both stacks are applied to their own text in preview and

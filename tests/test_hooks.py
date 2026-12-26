@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -346,3 +347,101 @@ def test_hook_effect_stack_is_persisted_and_rendered_in_its_own_scope(tmp_path, 
     assert "[tglowmaskbase0]" in graph
     assert "[hooktglowmaskbase0]" in graph
     assert graph.count("maskedmerge") == 2
+
+
+@pytest.mark.parametrize("alignment", ["left", "center", "right", "justify"])
+def test_hooks_wrap_at_current_margins_and_keep_manual_breaks(tmp_path, alignment):
+    from PIL import ImageFont
+
+    from aesthetic_studio.rendering.fonts import resolve_font_file
+    from aesthetic_studio.text.hook_layout import hook_text_layout
+
+    timeline = Timeline(
+        width=400, height=800,
+        items=[TimelineItem(str(tmp_path / "image.png"), TimelineItemKind.IMAGE, 0, 3)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(
+        library.style, font_size=64, dynamic_font_size=False, alignment=alignment,
+        margin_left=0.15, margin_right=0.15, vertical_alignment="top",
+    )
+    text = "Some words need wrapping\n\nAnother verylongunbrokenword"
+    rendered = library.apply(timeline, text)
+    overlay = rendered.text_overlays[0]
+    size, wrapped = hook_text_layout(overlay, timeline.width, timeline.height)
+    assert size == 64
+    assert "\n\n" in wrapped
+    assert len(wrapped.splitlines()) > 3
+    assert "".join(wrapped.split()) == "".join(text.split())
+    font_file = resolve_font_file(overlay.font_family)
+    font = (
+        ImageFont.truetype(font_file, size) if font_file else ImageFont.load_default(size=size)
+    )
+    assert all(font.getlength(line) <= 280.1 for line in wrapped.splitlines())
+    paths = _create_text_overlay_files(rendered, tmp_path)
+    assert Path(paths[(0, None)]).read_text(encoding="utf-8") == wrapped
+    assert overlay.text == text
+
+
+def test_dynamic_hook_prefers_wrapping_to_shrinking_and_prefix_matches(tmp_path):
+    from aesthetic_studio.text.hook_layout import hook_text_layout
+
+    timeline = Timeline(
+        width=400, height=1000,
+        items=[TimelineItem(str(tmp_path / "image.png"), TimelineItemKind.IMAGE, 0, 3)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(
+        library.style, font_size=72, dynamic_font_size=True, animation_in="typewriter",
+    )
+    rendered = library.apply(timeline, "A long hook with many words to wrap")
+    overlay = rendered.text_overlays[0]
+    size, wrapped = hook_text_layout(overlay, timeline.width, timeline.height)
+    assert size == 72
+    assert "\n" in wrapped
+    prefix_size, prefix = hook_text_layout(
+        overlay, timeline.width, timeline.height, text=overlay.text[:15],
+    )
+    assert prefix_size == size
+    paths = _create_text_overlay_files(rendered, tmp_path)
+    assert Path(paths[(0, 14)]).read_text(encoding="utf-8") == prefix
+    assert Path(paths[(0, len(overlay.text) - 1)]).read_text(encoding="utf-8") == wrapped
+
+
+def test_rendered_hook_stays_at_top_margin(tmp_path):
+    import shutil
+    import subprocess
+
+    from PIL import Image
+
+    from aesthetic_studio.rendering.ffmpeg import render_timeline
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg and FFprobe required")
+    source = tmp_path / "black.png"
+    Image.new("RGB", (400, 720), "black").save(source)
+    timeline = Timeline(
+        width=400, height=720, frame_rate=10,
+        items=[TimelineItem(str(source), TimelineItemKind.IMAGE, 0, 1)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(
+        library.style, font_size=60, dynamic_font_size=False,
+        margin_left=0.15, margin_right=0.15, margin_top=0.15,
+        vertical_alignment="top", outline_width=0,
+    )
+    rendered = library.apply(timeline, "A hook that wraps at the margins")
+    output = tmp_path / "out.mp4"
+    render_timeline(rendered, output, timeout_seconds=30)
+    frame = tmp_path / "frame.png"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(output), "-frames:v", "1", str(frame)],
+        check=True, timeout=15,
+    )
+    with Image.open(frame) as image:
+        bounds = image.convert("L").point(lambda value: 255 if value > 100 else 0).getbbox()
+    assert bounds is not None
+    left, top, right, bottom = bounds
+    assert 105 <= top <= 115
+    assert left >= 58 and right <= 342
+    assert bottom - top > 60  # Multiple visible lines, not merely a centered single line.
