@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from aesthetic_studio.project.models import TextOverlay
+from aesthetic_studio.text.hook_layout import hook_text_layout, is_hook_overlay
 
 
 def visible_text_at_time(overlay: TextOverlay, timestamp_seconds: float) -> str:
@@ -206,12 +207,21 @@ class TextOverlayPreview(QWidget):
                 else:
                     scale *= 1.0 - 0.35 * progress
             font = QFont(overlay.font_family or "")
-            base_font_size = overlay.resolved_font_size(self._width, self._height)
+            display_text = visible_text_at_time(overlay, timestamp)
+            if is_hook_overlay(overlay):
+                base_font_size, display_text = hook_text_layout(
+                    overlay, self._width, self._height, text=display_text,
+                )
+            else:
+                base_font_size = overlay.resolved_font_size(self._width, self._height)
             font.setPixelSize(max(1, round(base_font_size * scale)))
             painter.setFont(font)
             metrics = QFontMetricsF(font)
-            display_text = visible_text_at_time(overlay, timestamp)
-            if overlay.alignment == "justify" and display_text.strip():
+            if (
+                not is_hook_overlay(overlay)
+                and overlay.alignment == "justify"
+                and display_text.strip()
+            ):
                 try:
                     from aesthetic_studio.rendering.fonts import resolve_font_file
                     from aesthetic_studio.text.lyric_overlays import _fit_lyric_text
@@ -227,7 +237,7 @@ class TextOverlayPreview(QWidget):
                     )
                 except (OSError, ValueError):
                     pass
-            lines = display_text.splitlines() or [""]
+            lines = display_text.split("\n")
             text_width = max(
                 (metrics.horizontalAdvance(line) for line in lines), default=0.0
             )

@@ -22,6 +22,7 @@ DEFAULT_VARIABLE_NAMES = (
     "listener type", "song title", "artist name",
 )
 HOOK_OVERLAY_PREFIX = "hook-render-"
+HOOK_STYLE_ROW_ID = "hook-library-style"
 DEFAULT_HOOK_LIBRARY = Path(".local/hook-library.json")
 
 

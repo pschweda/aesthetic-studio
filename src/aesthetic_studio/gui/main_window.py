@@ -307,6 +307,15 @@ class MainWindow(QMainWindow):
 
     def _sync_navigation(self, index: int) -> None:
         """Keep the sidebar selection and workspace context aligned with the page."""
+        current = self.tabs.widget(index)
+        if (
+            getattr(self, "_last_workspace", None) is self.text_panel
+            and current is not self.text_panel
+        ):
+            if not self.text_panel.commit_hook_style():
+                self.tabs.setCurrentWidget(self.text_panel)
+                return
+        self._last_workspace = current
         if 0 <= index < self.tabs.count():
             self.active_workspace_label.setText(self.tabs.tabText(index).upper())
         is_media = index == self.media_tab_index
