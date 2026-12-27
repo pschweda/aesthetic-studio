@@ -834,3 +834,76 @@ def test_corrupt_preset_file_is_not_overwritten(application, tmp_path):
     panel = TextOverlayEditorPanel(style_presets_path=path)
     assert not panel.save_text_preset("new style")
     assert path.read_text(encoding="utf-8") == "invalid json"
+
+
+def test_presets_restore_effects_for_selected_group_only(application, tmp_path):
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    path = tmp_path / "presets.json"
+    hook = Hook("A hook")
+    hook_effects = [
+        TextEffectLayer("wobble", 0.2, enabled=False, radius=8),
+        TextEffectLayer("soft-blur", 0.9, radius=14),
+        TextEffectLayer("invert-brightness", 0.5),
+    ]
+    lyric_effects = [TextEffectLayer("drop-shadow", 0.4, radius=9)]
+    library = HookLibrary([hook], [hook.hook_id], True, text_effect_layers=hook_effects)
+    timeline = _timeline()
+    timeline.text_overlays = [TextOverlay("Lyric", 1, 2)]
+    timeline.text_effect_layers = lyric_effects
+    panel = TextOverlayEditorPanel(style_presets_path=path)
+    panel.set_timeline(timeline)
+    panel.set_hook_library(library)
+    panel.table.selectRow(1)
+    panel.font_size.setValue(88)
+    assert panel.save_text_preset("hook look")
+    panel.table.selectRow(0)
+    assert panel.save_text_preset("lyric look")
+
+    restarted = TextOverlayEditorPanel(style_presets_path=path)
+    restarted.set_timeline(_timeline())
+    restarted.set_hook_library(HookLibrary([hook], [hook.hook_id], True))
+    restarted.table.selectRow(0)
+    changes = QSignalSpy(restarted.hook_effects_changed)
+    # Simulate the synchronous library refresh in MainWindow.
+    restarted.hook_effects_changed.connect(
+        lambda layers: restarted.set_hook_library(restarted.hook_library)
+    )
+    assert restarted.apply_custom_preset("hook look")
+    assert restarted.hook_library.text_effect_layers == hook_effects
+    assert restarted.timeline.text_effect_layers == []
+    assert restarted.font_size.value() == 88
+    assert restarted.text.text() == hook.template
+    assert restarted.hook_library.full_video
+    assert changes.count() == 1
+
+    # A preset can also be reused on the other group, with no side effect on hooks.
+    restarted.table.clearSelection()
+    restarted.text.setText("New lyric")
+    assert restarted.apply_custom_preset("lyric look")
+    assert restarted.timeline.text_effect_layers == lyric_effects
+    assert restarted.hook_library.text_effect_layers == hook_effects
+    assert restarted.text.text() == "New lyric"
+
+
+def test_legacy_style_preset_leaves_existing_effects_unchanged(application, tmp_path):
+    import json
+
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.style_presets import style_values
+
+    path = tmp_path / "presets.json"
+    path.write_text(json.dumps({
+        "version": 1, "presets": {"old": style_values(TextOverlay("", 0, 1, font_size=77))},
+    }), encoding="utf-8")
+    timeline = _timeline()
+    timeline.text_effect_layers = [TextEffectLayer("soft-blur", 0.5)]
+    panel = TextOverlayEditorPanel(style_presets_path=path)
+    panel.set_timeline(timeline)
+    assert panel.apply_custom_preset("old")
+    assert panel.font_size.value() == 77
+    assert panel.timeline.text_effect_layers == timeline.text_effect_layers
+    assert panel.save_text_preset("new")
+    assert json.loads(path.read_text(encoding="utf-8"))["version"] == 2
+    assert json.loads(path.read_text(encoding="utf-8"))["presets"]["old"]["effects"] is None

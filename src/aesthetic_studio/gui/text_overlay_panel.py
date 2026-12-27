@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import re
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -150,8 +150,8 @@ class TextOverlayEditorPanel(QWidget):
         preset_row.addWidget(self.apply_preset_button)
         self.save_preset_button = QPushButton("Save as preset…", self)
         self.save_preset_button.setToolTip(
-            "Save the current formatting, including animations; excludes text, timing and "
-            "the separate group effects."
+            "Save current formatting, animations and the selected group's effect stack. "
+            "Select the Hook row to capture hook effects; otherwise captures animated text effects."
         )
         self.save_preset_button.clicked.connect(self.prompt_save_text_preset)
         preset_row.addWidget(self.save_preset_button)
@@ -646,7 +646,15 @@ class TextOverlayEditorPanel(QWidget):
             self.status.setText("Enter valid text formatting before saving a preset.")
             return False
         name = existing or name
-        updated = {**self.custom_presets, name: style_values(draft)}
+        is_hook = self._selected_overlay_id == HOOK_STYLE_ROW_ID and self.hook_library is not None
+        effects = (
+            self.hook_library.text_effect_layers if is_hook
+            else self.timeline.text_effect_layers if self.timeline is not None else []
+        )
+        updated = {
+            **self.custom_presets,
+            name: {"style": style_values(draft), "effects": [asdict(layer) for layer in effects]},
+        }
         try:
             save_style_presets(self.style_presets_path, updated)
         except (OSError, ValueError, TypeError) as exc:
@@ -656,7 +664,8 @@ class TextOverlayEditorPanel(QWidget):
         if self.preset.findText(name) < 0:
             self.preset.addItem(name)
         self.preset.setCurrentText(name)
-        self.status.setText(f"Saved text preset '{name}' for future projects.")
+        scope = "hook" if is_hook else "animated text"
+        self.status.setText(f"Saved '{name}' with {len(effects)} {scope} effect(s).")
         return True
 
     def apply_custom_preset(self, name: str) -> bool:
@@ -669,13 +678,34 @@ class TextOverlayEditorPanel(QWidget):
             duration = self.hook_library.style.duration_seconds
         try:
             target = TextOverlay(self.text.text(), self.start.value(), max(0.001, duration))
-            styled = apply_style(target, self.custom_presets[name])
+            preset = self.custom_presets[name]
+            styled = apply_style(target, preset["style"])
+            layers = (
+                [TextEffectLayer(**effect) for effect in preset["effects"]]
+                if preset["effects"] is not None else None
+            )
         except (ValueError, TypeError, KeyError) as exc:
             self.status.setText(f"Could not apply text preset: {exc}")
             return False
+        is_hook = self._selected_overlay_id == HOOK_STYLE_ROW_ID and self.hook_library is not None
+        effect_note = "Legacy preset: existing effects unchanged."
+        if layers is not None:
+            # Effects are group-wide settings, just as in the effect-stack dialog.
+            # Emit before restoring the form because hook-library updates can refresh the row.
+            if is_hook:
+                self.hook_library.text_effect_layers = layers
+                self.hook_effects_changed.emit(layers)
+                effect_note = f"Replaced hook effects ({len(layers)} layers)."
+            elif self.timeline is not None:
+                self.timeline = replace(self.timeline, text_effect_layers=layers)
+                self.timeline_changed.emit(self.timeline)
+                effect_note = f"Replaced animated text effects ({len(layers)} layers)."
+            else:
+                effect_note = "No active timeline; effects were not applied."
         self._load_style_into_form(styled)
         self.status.setText(
-            f"Applied '{name}' to the form. Update the selected layer or apply to all to save."
+            f"Applied '{name}'. {effect_note} Update the selected layer or apply to all to save "
+            "its formatting."
         )
         self._refresh_preview()
         return True
