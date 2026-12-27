@@ -35,6 +35,7 @@ def main() -> int:
     parser.add_argument("--hook-library", type=Path, default=None)
     parser.add_argument("--hook-text", help="Optional exact text instead of a seeded selected hook")
     parser.add_argument("--timeout", type=float, default=120, help="Seconds per comparison")
+    parser.add_argument("--compatibility", action="store_true", help="Use one-worker hook mode")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
@@ -89,6 +90,7 @@ def main() -> int:
                 render_timeline(
                     project, Path(folder) / f"case-{index}.mp4",
                     timeout_seconds=args.timeout,
+                    hook_compatibility=args.compatibility,
                     progress_callback=lambda status: print(status, flush=True),
                 )
             except FFmpegRenderError as exc:

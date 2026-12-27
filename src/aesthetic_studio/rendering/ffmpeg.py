@@ -35,6 +35,14 @@ class FFmpegRenderCancelled(FFmpegRenderError):
     """Raised when the user cancels an active FFmpeg render."""
 
 
+class _FirstFrameStall(FFmpegRenderError):
+    """The startup watchdog terminated a render before its first frame."""
+
+
+_HOOK_STARTUP_SECONDS = 35.0
+_HOOK_RETRY_STARTUP_SECONDS = 60.0
+
+
 _MAX_DIRECT_INPUT_COMMAND_LENGTH = 24000
 
 
@@ -269,6 +277,7 @@ def _text_overlay_filter(
     include_glow: bool = True,
     include_soft_blur: bool = True,
     draw_sharp_text: bool = True,
+    cache_static_hooks: bool = True,
 ) -> str:
     """Append one timed drawtext layer to the current video stream."""
     content_left = overlay.margin_left * timeline.width
@@ -530,7 +539,7 @@ def _text_overlay_filter(
             box_enabled=False,
             background_enabled=False,
         )
-        static_shadow = _static_full_length_text(
+        static_shadow = cache_static_hooks and _static_full_length_text(
             overlay, timeline, timeline.duration_seconds,
         ) and enable_expression is None
         first_frame = ",trim=end_frame=1" if static_shadow else ""
@@ -642,7 +651,7 @@ def _append_shared_text_glow(
     video_label: str,
     duration: float,
     text_file_paths: Mapping[tuple[int, int | None], str] | None,
-    *, hook_scope: bool = False,
+    *, hook_scope: bool = False, cache_static_hooks: bool = True,
 ) -> tuple[list[str], str]:
     """Blur a combined glyph mask once per text color, not once per overlay."""
     prefix = "hook" if hook_scope else ""
@@ -675,7 +684,7 @@ def _append_shared_text_glow(
 
     for group_index, (text_color, group_overlays) in enumerate(grouped.items()):
         current_mask = f"{prefix}tglowmaskbase{group_index}"
-        static_mask = len(group_overlays) == 1 and _static_full_length_text(
+        static_mask = cache_static_hooks and len(group_overlays) == 1 and _static_full_length_text(
             group_overlays[0][1], timeline, duration,
         )
         first_frame = ",trim=end_frame=1" if static_mask else ""
@@ -1183,7 +1192,7 @@ def _append_typewriter_shadow(
 def _append_text_scope(
     filters: list[str], timeline: Timeline, video_label: str, duration: float,
     text_file_paths: Mapping[tuple[int, int | None], str] | None,
-    *, hook_scope: bool = False,
+    *, hook_scope: bool = False, cache_static_hooks: bool = True,
 ) -> tuple[list[str], str]:
     """Compose one text group, isolating masks and effect settings from the other."""
     prefix = "hook" if hook_scope else ""
@@ -1212,7 +1221,7 @@ def _append_text_scope(
             overlay for overlay in timeline.text_overlays
             if overlay.text and is_hook_overlay(overlay) == hook_scope
         ]
-        static_mask = len(scoped_overlays) == 1 and _static_full_length_text(
+        static_mask = cache_static_hooks and len(scoped_overlays) == 1 and _static_full_length_text(
             scoped_overlays[0], timeline, duration,
         )
         first_frame = ",trim=end_frame=1" if static_mask else ""
@@ -1320,7 +1329,8 @@ def _append_text_scope(
             video_label = output_label
 
     filters, video_label = _append_shared_text_glow(
-        filters, timeline, video_label, duration, text_file_paths, hook_scope=hook_scope
+        filters, timeline, video_label, duration, text_file_paths, hook_scope=hook_scope,
+        cache_static_hooks=cache_static_hooks,
     )
 
     if has_inversion:
@@ -1352,6 +1362,7 @@ def _append_text_scope(
                         output_label=shadow_label,
                         include_soft_blur=False,
                         draw_sharp_text=False,
+                        cache_static_hooks=cache_static_hooks,
                     )
                     if shadow_graph:
                         filters.append(shadow_graph)
@@ -1370,6 +1381,7 @@ def _append_text_scope(
                         video_label,
                         text_file_path=text_path,
                         include_soft_blur=False,
+                        cache_static_hooks=cache_static_hooks,
                     )
                 )
                 video_label = f"vtext{index}"
@@ -1420,6 +1432,8 @@ def build_ffmpeg_command(
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
     text_file_paths: Mapping[tuple[int, int | None], str] | None = None,
+    thread_budget: int | None = None,
+    cache_static_hooks: bool = True,
 ) -> FFmpegCommand:
     """Build an FFmpeg command for contiguous image/video items and one soundtrack.
 
@@ -1458,6 +1472,15 @@ def build_ffmpeg_command(
         raise FFmpegRenderError("The output file must use the .mp4 extension.")
 
     arguments = [str(executable), "-hide_banner", "-y"]
+    if thread_budget is not None:
+        if (
+            isinstance(thread_budget, bool) or not isinstance(thread_budget, int)
+            or thread_budget < 1
+        ):
+            raise FFmpegRenderError("thread_budget must be a positive integer.")
+        arguments.extend(["-filter_complex_threads", str(thread_budget)])
+    decoder_threads = min(thread_budget, 2) if thread_budget is not None else None
+    decoder_args = ["-threads", str(decoder_threads)] if decoder_threads is not None else []
     transition_durations = [0.0]
     for index in range(1, len(timeline.items)):
         transition_durations.append(
@@ -1502,6 +1525,8 @@ def build_ffmpeg_command(
         ):
             source = _escape_filter_path(source_path)
             source_options = f"filename='{source}':streams=v"
+            if decoder_threads is not None:
+                source_options += f":dec_threads={decoder_threads}"
             if item.kind is TimelineItemKind.IMAGE:
                 source_options += ":loop=0"
             elif item.source_in_seconds > 0:
@@ -1520,8 +1545,9 @@ def build_ffmpeg_command(
                 if soundtrack.source_in_seconds > 0
                 else ""
             )
+            audio_threads = f":dec_threads={decoder_threads}" if decoder_threads else ""
             source_filters.append(
-                f"amovie=filename='{audio_source}'{audio_seek}[audio]"
+                f"amovie=filename='{audio_source}'{audio_seek}{audio_threads}[audio]"
             )
             audio_input_label = "audio"
     else:
@@ -1534,7 +1560,7 @@ def build_ffmpeg_command(
                         "-loop", "1",
                         "-framerate", _number(timeline.frame_rate),
                         "-t", _number(render_duration),
-                        "-i", source_path,
+                        *decoder_args, "-i", source_path,
                     ]
                 )
             else:
@@ -1542,7 +1568,7 @@ def build_ffmpeg_command(
                     [
                         "-ss", _number(item.source_in_seconds),
                         "-t", _number(render_duration),
-                        "-i", source_path,
+                        *decoder_args, "-i", source_path,
                     ]
                 )
             source_labels.append(f"{index}:v")
@@ -1552,7 +1578,7 @@ def build_ffmpeg_command(
                 [
                     "-ss", _number(soundtrack.source_in_seconds),
                     "-t", _number(soundtrack.duration_seconds),
-                    "-i", source_paths[-1],
+                    *decoder_args, "-i", source_paths[-1],
                 ]
             )
             audio_input_label = f"{len(timeline.items)}:a"
@@ -1632,7 +1658,8 @@ def build_ffmpeg_command(
     ):
         hook_timeline = replace(timeline, text_effect_layers=timeline.hook_text_effect_layers)
         filters, video_label = _append_text_scope(
-            filters, hook_timeline, video_label, duration, text_file_paths, hook_scope=True
+            filters, hook_timeline, video_label, duration, text_file_paths, hook_scope=True,
+            cache_static_hooks=cache_static_hooks,
         )
 
     filters, video_label = _apply_visual_effect_scope(
@@ -1670,6 +1697,7 @@ def build_ffmpeg_command(
             _number(duration),
             "-c:v",
             "libx264",
+            *(["-threads", str(thread_budget)] if thread_budget is not None else []),
             "-pix_fmt",
             "yuv420p",
             "-movflags",
@@ -1696,10 +1724,11 @@ class FFmpegRenderResult:
     height: int
     has_audio: bool
     command: tuple[str, ...]
+    startup_recovered: bool = False
 
 
 
-def _render_progress_text(path: Path, elapsed: float, duration: float) -> str:
+def _progress_record(path: Path) -> dict[str, str]:
     """Read only the latest completed FFmpeg progress record, even while it writes."""
     try:
         with path.open("rb") as stream:
@@ -1717,6 +1746,32 @@ def _render_progress_text(path: Path, elapsed: float, duration: float) -> str:
         if key == "progress" and value in {"continue", "end"}:
             latest = pending
             pending = {}
+    return latest
+
+
+def _progress_frame(path: Path) -> int:
+    try:
+        return max(0, int(_progress_record(path).get("frame", "0")))
+    except ValueError:
+        return 0
+
+
+def _awaiting_first_frame(progress_path: Path, output_path: Path) -> bool:
+    """Avoid a false retry if the monitor is unavailable but output is growing."""
+    record = _progress_record(progress_path)
+    if record:
+        try:
+            return int(record.get("frame", "0")) == 0
+        except ValueError:
+            pass
+    try:
+        return output_path.stat().st_size < 262144
+    except OSError:
+        return True
+
+
+def _render_progress_text(path: Path, elapsed: float, duration: float) -> str:
+    latest = _progress_record(path)
     try:
         frame = max(0, int(latest.get("frame", "0")))
     except ValueError:
@@ -1733,6 +1788,17 @@ def _render_progress_text(path: Path, elapsed: float, duration: float) -> str:
     )
 
 
+def _read_log_tail(path: Path, maximum: int = 65536) -> str:
+    """Read bounded diagnostics from stderr, even while FFmpeg is writing."""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, 2)
+            stream.seek(max(0, stream.tell() - maximum))
+            return stream.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 def render_timeline(
     timeline: Timeline,
     output_path: str | Path,
@@ -1747,6 +1813,7 @@ def render_timeline(
     saturation_amount: float = 0.20,
     cancel_check: Callable[[], bool] | None = None,
     progress_callback: Callable[[str], None] | None = None,
+    hook_compatibility: bool = False,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -1784,8 +1851,15 @@ def render_timeline(
     fontconfig_directory: Path | None = None
     text_file_directory: str | None = None
     progress_path: Path | None = None
+    stderr_path: Path | None = None
     preserve_text_file_directory = False
     process_environment: dict[str, str] | None = None
+    has_hook = any(
+        overlay.text and is_hook_overlay(overlay) for overlay in timeline.text_overlays
+    )
+    compatibility_requested = hook_compatibility and has_hook
+    guarded_hook = has_hook and (sys.platform == "win32" or compatibility_requested)
+    monitor = progress_callback is not None or guarded_hook
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if progress_callback is not None:
@@ -1796,16 +1870,19 @@ def render_timeline(
             text_file_paths = _create_text_overlay_files(
                 timeline, Path(text_file_directory)
             )
-        base_command = build_ffmpeg_command(
-            timeline,
-            destination,
-            ffmpeg_path=ffmpeg_path,
-            image_motion_curves=image_motion_curves,
-            visual_effect_curves=visual_effect_curves,
-            brightness_amount=brightness_amount,
-            saturation_amount=saturation_amount,
-            text_file_paths=text_file_paths,
-        )
+        def build_attempt(*, compatibility: bool = False) -> FFmpegCommand:
+            return build_ffmpeg_command(
+                timeline, destination, ffmpeg_path=ffmpeg_path,
+                image_motion_curves=image_motion_curves,
+                visual_effect_curves=visual_effect_curves,
+                brightness_amount=brightness_amount,
+                saturation_amount=saturation_amount,
+                text_file_paths=text_file_paths,
+                thread_budget=(1 if compatibility else 4) if guarded_hook else None,
+                cache_static_hooks=not compatibility,
+            )
+
+        base_command = build_attempt(compatibility=compatibility_requested)
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{destination.stem}.",
             suffix=".mp4",
@@ -1831,26 +1908,65 @@ def render_timeline(
         ) as filter_file:
             filter_file.write(base_command.filter_complex)
 
-        command_arguments = list(base_command.arguments)
-        filter_index = command_arguments.index("-filter_complex")
-        command_arguments[filter_index : filter_index + 2] = [
-            "-/filter_complex",
-            str(filter_script_path),
-        ]
-        command_arguments[-1] = str(temporary_path)
-        if progress_callback is not None:
+        if monitor:
             progress_descriptor, progress_name = tempfile.mkstemp(
                 prefix="as_progress_", suffix=".txt",
             )
             os.close(progress_descriptor)
             progress_path = Path(progress_name)
-            command_arguments[1:1] = [
-                "-nostats", "-stats_period", "1", "-progress", str(progress_path),
-            ]
-        arguments = tuple(command_arguments)
+            stderr_descriptor, stderr_name = tempfile.mkstemp(
+                prefix="as_stderr_", suffix=".txt",
+            )
+            os.close(stderr_descriptor)
+            stderr_path = Path(stderr_name)
 
-        def execute(command: tuple[str, ...]) -> subprocess.CompletedProcess:
-            if cancel_check is None and progress_callback is None:
+        def make_arguments(command: FFmpegCommand) -> tuple[str, ...]:
+            command_arguments = list(command.arguments)
+            filter_index = command_arguments.index("-filter_complex")
+            command_arguments[filter_index : filter_index + 2] = [
+                "-/filter_complex", str(filter_script_path),
+            ]
+            command_arguments[-1] = str(temporary_path)
+            if monitor:
+                # The OS passes the stdout handle to FFmpeg. Avoid opening a
+                # second path/protocol from FFmpeg on Windows.
+                command_arguments[1:1] = [
+                    "-nostdin", "-nostats", "-stats_period", "1", "-progress", "pipe:1",
+                ]
+                if guarded_hook:
+                    command_arguments[1:1] = ["-loglevel", "verbose"]
+            return tuple(command_arguments)
+
+        arguments = make_arguments(base_command)
+        render_started = time.monotonic()
+        startup_recovered = False
+
+        def retain_diagnostics(command: tuple[str, ...], reason: str) -> str:
+            """Keep bounded local startup evidence even on cancellation/timeout."""
+            if not monitor or stderr_path is None or progress_path is None:
+                return ""
+            try:
+                folder = Path(".local/render-diagnostics").resolve()
+                folder.mkdir(parents=True, exist_ok=True)
+                descriptor, name = tempfile.mkstemp(
+                    prefix="hook-startup-", suffix=".txt", dir=folder,
+                )
+                path = Path(name)
+                with os.fdopen(descriptor, "w", encoding="utf-8") as report:
+                    report.write(f"{reason}\n")
+                    report.write(f"Platform: {sys.platform}; threads: {os.cpu_count()}\n")
+                    report.write(f"Command: {command!r}\n\n")
+                    report.write(f"Progress:\n{_read_log_tail(progress_path)}\n")
+                    report.write(f"FFmpeg stderr:\n{_read_log_tail(stderr_path)}\n")
+                    report.write(f"Filter graph:\n{base_command.filter_complex}\n")
+                return f" Diagnostic: {path}"
+            except OSError:
+                return " Could not save startup diagnostics."
+
+        def execute(
+            command: tuple[str, ...], startup_limit: float | None = None,
+        ) -> subprocess.CompletedProcess:
+            if cancel_check is None and not monitor:
                 try:
                     return subprocess.run(
                         command,
@@ -1876,76 +1992,127 @@ def render_timeline(
 
             if cancel_check is not None and cancel_check():
                 raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
-            if progress_path is not None:
-                progress_path.write_text("", encoding="utf-8")
-            try:
-                process = subprocess.Popen(
-                    command,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    env=process_environment,
+            import contextlib
+
+            with contextlib.ExitStack() as stack:
+                stdout_handle = (
+                    stack.enter_context(progress_path.open("wb"))
+                    if progress_path is not None else subprocess.PIPE
                 )
-            except OSError as exc:
-                raise FFmpegRenderError(
-                    f"Could not start FFmpeg: {exc}"
-                ) from exc
-            started_at = time.monotonic()
-            last_report = -1.0
-            while True:
-                if cancel_check is not None and cancel_check():
-                    process.terminate()
+                stderr_handle = (
+                    stack.enter_context(stderr_path.open("wb"))
+                    if stderr_path is not None else subprocess.PIPE
+                )
+                try:
+                    process = subprocess.Popen(
+                        command, stdout=stdout_handle, stderr=stderr_handle,
+                        text=True, env=process_environment,
+                    )
+                except OSError as exc:
+                    raise FFmpegRenderError(f"Could not start FFmpeg: {exc}") from exc
+                started_at = time.monotonic()
+                last_report = -1.0
+
+                def finish_process(*, force: bool = False) -> None:
+                    if force:
+                        process.kill()
+                    else:
+                        process.terminate()
                     try:
                         process.communicate(timeout=5)
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.communicate()
-                    raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
-                elapsed = time.monotonic() - started_at
-                if progress_callback is not None and progress_path is not None:
-                    if elapsed - last_report >= 1:
-                        progress_callback(_render_progress_text(
-                            progress_path, elapsed, base_command.duration_seconds,
-                        ))
-                        last_report = elapsed
-                if timeout_seconds is not None and elapsed >= timeout_seconds:
-                    process.kill()
-                    process.communicate()
-                    detail = (
-                        " " + _render_progress_text(
-                            progress_path, elapsed, base_command.duration_seconds,
-                        ) if progress_path is not None else ""
-                    )
-                    raise FFmpegRenderError(
-                        f"FFmpeg render timed out after {timeout_seconds} seconds.{detail}"
-                    )
-                try:
-                    stdout, stderr = process.communicate(timeout=0.1)
-                    if progress_callback is not None and progress_path is not None:
-                        progress_callback(_render_progress_text(
-                            progress_path, time.monotonic() - started_at,
-                            base_command.duration_seconds,
-                        ))
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
-            return subprocess.CompletedProcess(
-                command, process.returncode, stdout=stdout, stderr=stderr
-            )
 
-        completed = execute(arguments)
-        if completed.returncode != 0 and _is_unsupported_filter_file_option(
-            completed.stderr or ""
-        ):
-            # FFmpeg 7.0 and older predate the generic option-file syntax.
-            # Retry only when FFmpeg explicitly rejects that option; do not
-            # mask real filter-graph, codec, or media errors.
-            legacy_arguments = list(arguments)
-            legacy_arguments[legacy_arguments.index("-/filter_complex")] = (
-                "-filter_complex_script"
+                def status(elapsed: float) -> str:
+                    if progress_path is None:
+                        return f"{elapsed:.0f} s elapsed"
+                    message = _render_progress_text(
+                        progress_path, elapsed, base_command.duration_seconds,
+                    )
+                    if _progress_frame(progress_path) == 0 and stderr_path is not None:
+                        recent = _read_log_tail(stderr_path, 4096).strip().splitlines()
+                        if recent:
+                            message += f" · FFmpeg: {recent[-1][:240]}"
+                    return message
+
+                while True:
+                    elapsed = time.monotonic() - started_at
+                    if cancel_check is not None and cancel_check():
+                        finish_process()
+                        detail = retain_diagnostics(command, "Cancelled by user")
+                        if progress_callback is not None:
+                            progress_callback(status(elapsed) + detail)
+                        raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
+                    if progress_callback is not None and elapsed - last_report >= 1:
+                        progress_callback(status(elapsed))
+                        last_report = elapsed
+                    if (
+                        timeout_seconds is not None
+                        and time.monotonic() - render_started >= timeout_seconds
+                    ):
+                        finish_process(force=True)
+                        detail = retain_diagnostics(command, "Render timeout")
+                        raise FFmpegRenderError(
+                            f"FFmpeg render timed out after {timeout_seconds} seconds. "
+                            f"{status(elapsed)}{detail}"
+                        )
+                    try:
+                        stdout, stderr = process.communicate(timeout=0.1)
+                        if progress_callback is not None:
+                            progress_callback(status(time.monotonic() - started_at))
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    if (
+                        startup_limit is not None and elapsed >= startup_limit
+                        and progress_path is not None
+                        and _awaiting_first_frame(progress_path, temporary_path)
+                    ):
+                        finish_process(force=True)
+                        detail = retain_diagnostics(command, "First-frame startup watchdog")
+                        raise _FirstFrameStall(
+                            f"No encoded frame after {startup_limit:g} seconds. "
+                            f"{status(elapsed)}{detail}"
+                        )
+                if stderr_path is not None:
+                    stderr = _read_log_tail(stderr_path)
+                return subprocess.CompletedProcess(
+                    command, process.returncode, stdout=stdout or "", stderr=stderr or "",
+                )
+
+        def run_attempt(command: tuple[str, ...], startup_limit: float | None):
+            completed = execute(command, startup_limit)
+            if completed.returncode != 0 and _is_unsupported_filter_file_option(
+                completed.stderr or ""
+            ):
+                legacy_arguments = list(command)
+                legacy_arguments[legacy_arguments.index("-/filter_complex")] = (
+                    "-filter_complex_script"
+                )
+                command = tuple(legacy_arguments)
+                completed = execute(command, startup_limit)
+            return completed, command
+
+        try:
+            completed, arguments = run_attempt(
+                arguments,
+                (_HOOK_RETRY_STARTUP_SECONDS if compatibility_requested else _HOOK_STARTUP_SECONDS)
+                if guarded_hook else None,
             )
-            arguments = tuple(legacy_arguments)
-            completed = execute(arguments)
+        except _FirstFrameStall as exc:
+            if compatibility_requested:
+                raise
+            # Retry exactly once, abandoning only the incomplete temporary output.
+            # The same hook, layout, effects and quality settings are retained.
+            temporary_path.unlink(missing_ok=True)
+            if progress_callback is not None:
+                progress_callback(f"{exc} Retrying with a single filter worker and uncached masks…")
+            base_command = build_attempt(compatibility=True)
+            filter_script_path.write_text(base_command.filter_complex, encoding="utf-8")
+            arguments = make_arguments(base_command)
+            completed, arguments = run_attempt(arguments, _HOOK_RETRY_STARTUP_SECONDS)
+            startup_recovered = completed.returncode == 0
 
         if completed.returncode != 0:
             detail = (completed.stderr or "").strip()
@@ -1976,6 +2143,7 @@ def render_timeline(
                 diagnostic_note += (
                     f" Text overlay files retained at: {text_file_directory}"
                 )
+            diagnostic_note += retain_diagnostics(arguments, "FFmpeg process failed")
             raise FFmpegRenderError(
                 f"FFmpeg exited with code {completed.returncode}: "
                 f"{message}{diagnostic_note}"
@@ -2032,6 +2200,7 @@ def render_timeline(
             height=asset.height,
             has_audio=asset.has_audio,
             command=arguments,
+            startup_recovered=startup_recovered,
         )
     except Exception:
         if temporary_path is not None:
@@ -2041,11 +2210,12 @@ def render_timeline(
                 pass
         raise
     finally:
-        if progress_path is not None:
-            try:
-                progress_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+        for path in (progress_path, stderr_path):
+            if path is not None:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         if filter_script_path is not None:
             try:
                 filter_script_path.unlink(missing_ok=True)
