@@ -322,3 +322,75 @@ to repeat a particular hook. This isolates text-rendering overhead, not extra
 GUI-only audio-reactive analysis or seeded visual-variant generation. Each case
 has its own timeout. Use `--compatibility` to benchmark the one-worker path
 directly for hook cases. The temporary MP4 exports are removed afterward.
+
+## Publishing a weekly campaign without a server
+
+The **Publishing** workspace uses platform-hosted release schedules rather than a local
+timer. The computer must be online while uploading and scheduling, not at release time.
+Native platform eligibility, account limits and processing still apply.
+
+1. Import the rendered MP4/MOV files. Choose a unique campaign name (for example
+   `nuv.paul — release week 01`), start date, days, weekdays, posting times and caption
+   variations. The time zone defaults to Europe/Berlin; planned times are stored in UTC.
+2. **Preview campaign**, then **Save preview to queue**. Two posts daily for seven days
+   require 14 distinct videos and create 42 rows for three platforms.
+3. Choose that campaign and the **YouTube** platform filter, then **Select all visible rows**.
+   Connect the channel (see below), select **Schedule selected YouTube…**, review the actual
+   titles, target channel, audience and other disclosure settings, and approve the upload.
+   Aesthetic Studio uploads privately, receives a video ID, then sets the scheduled UTC
+   publication time. It reads the schedule back from YouTube before marking the record complete.
+   The title uses the first caption line (up to 100 characters), optionally prefixed by your
+   artist name. Category is Music. Only approve a batch with shared audience/disclosure settings;
+   split into smaller selections if the settings differ.
+4. Choose **Native (IG/TikTok)**, select the visible rows, then **Native scheduling guide…**.
+   The guide provides each file path, caption, exact time/time zone, and the platform scheduler
+   link. It groups posts by platform. Use the site to upload, paste the caption, choose the
+   account, set the date/time and confirm **Schedule**. Inspect the native calendar, then
+   confirm the row and proceed to the next. Copy controls reduce repetitive entry.
+   This is assisted scheduling, not automatic browser clicking or unofficial APIs. TikTok's
+   documented native scheduling window is 15 minutes to 10 days ahead; availability can vary.
+   Instagram uses Meta Business Suite. YouTube Studio can also be used manually via the guide.
+5. The campaign summary counts hand-offs across all platforms. Only when every desired row
+   is **Scheduled — API verified** or **Scheduled — user confirmed** is the hand-off complete.
+   Verify each platform's calendar and processing before switching off. A hand-off is not a
+   guarantee of eventual publication; claims, processing failures, or platform changes may
+   prevent it. The app does not poll after shutdown.
+
+### One-time YouTube setup
+
+Use your own Google Cloud project, enable **YouTube Data API v3**, configure the OAuth consent
+screen and create an OAuth client ID of type **Desktop app**. When using an external app in
+testing mode, add your own Google account as an allowed test user. Download the credentials JSON
+to a private location outside the repository. Never commit or share it.
+
+After a normal Aesthetic Studio launch has created the Windows virtual environment, install
+the optional dependencies once from the repository directory:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[publishing]"
+```
+
+Open Publishing → **Connect YouTube…**, choose the JSON, and authorize the intended channel
+in the browser. The connector uses the YouTube permission needed for uploads, schedule edits,
+and channel verification. Access/refresh tokens stay in memory only; reconnect after an app
+restart or when switching brands. The OAuth flow starts a temporary loopback listener for login
+only; no hosting or persistent server is needed.
+
+Official documentation:
+- https://developers.google.com/youtube/data/guides/uploading_a_video
+- https://developers.google.com/youtube/data/reference/rest/v3/videos
+- https://developers.google.com/identity/protocols/oauth2/native-app
+- https://ads.tiktok.com/business/de/blog/introducing-video-scheduler-now-you-can-plan-tiktoks-in-advance
+
+### Resuming interrupted sessions
+
+The existing local SQLite queue migrates automatically. **Local only** means nothing was sent.
+**Upload outcome unknown** means an upload may exist in YouTube Studio: inspect the correct
+channel, never blindly re-upload. **Private — not scheduled** retains its remote video ID;
+select that row and retry scheduling the existing upload, not a new upload. **Verify in platform**
+means a manual scheduling step was opened but not confirmed. Inspect the calendar before
+continuing. The reset action requires explicit confirmation that no remote upload or schedule
+exists and is unavailable for rows with known remote IDs. Only local unsent rows can be removed;
+manage/cancel scheduled publications directly in the platform. API batches stop after the first
+failure or on request after the current video. No past YouTube date is sent to the scheduling API,
+which could otherwise publish immediately.

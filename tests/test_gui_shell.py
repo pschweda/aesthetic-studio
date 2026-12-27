@@ -171,3 +171,30 @@ def test_full_video_and_default_libraries_survive_restart(application, tmp_path,
     panel.preview_time.setValue(12)
     assert panel.preview._overlay is None
     restarted.close()
+
+
+def test_publishing_filters_and_confirmation_summary(application, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from aesthetic_studio.gui.publishing_panel import PublishingPanel
+
+    panel = PublishingPanel(queue_path=tmp_path / "publishing.sqlite3")
+    release = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    video = tmp_path / "video.mp4"
+    video.touch()
+    panel.queue.add([
+        ("ig", "Release", str(video), "Instagram", release, "Caption"),
+        ("yt", "Release", str(video), "YouTube", release, "Caption"),
+        ("tt", "Release", str(video), "TikTok", release, "Caption"),
+    ])
+    panel.refresh()
+    assert "0/3" in panel.summary.text()
+    panel.platform_filter.setCurrentText("Native (IG/TikTok)")
+    panel.select_visible()
+    assert {post.platform for post in panel.selected_posts()} == {"Instagram", "TikTok"}
+    panel.queue.start_manual("ig")
+    panel.queue.confirm_manual("ig", "nuv.paul")
+    panel.refresh()
+    assert "1/3" in panel.summary.text()
+    assert not panel.queue.get("tt").handed_off
+    panel.close()
