@@ -724,6 +724,9 @@ def test_very_long_aggregate_source_arguments_use_filter_inputs(
     assert "-i" not in command.arguments
     assert "movie=filename=" in command.filter_complex
     assert str(source_path.resolve()) in command.filter_complex
+    assert ":loop=0" not in command.filter_complex
+    assert command.filter_complex.count("loop=loop=59:size=1:start=0") == 200
+    assert command.filter_complex.count("settb=1/30,setpts=N[src") == 200
 
 
 def test_filter_input_paths_are_escaped_when_command_length_requires_them(
@@ -753,3 +756,25 @@ def test_filter_input_paths_are_escaped_when_command_length_requires_them(
     assert _escape_filter_path(
         r"C:\Users\Paul\Footage\clip,one.mp4"
     ) == r"C\:\\Users\\Paul\\Footage\\clip\,one.mp4"
+
+
+def test_movie_hard_cuts_allocate_cumulative_frame_boundaries(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg._MAX_DIRECT_INPUT_COMMAND_LENGTH", 0
+    )
+    source = tmp_path / "short.jpg"
+    items = []
+    for index in range(10):
+        item = make_image(source)
+        item.start_seconds = index * 0.08
+        item.duration_seconds = 0.08
+        items.append(item)
+    command = build_ffmpeg_command(
+        Timeline(items=items, frame_rate=30), tmp_path / "output.mp4"
+    )
+    # Ten 2.4-frame cuts need 24 frames, not ten independently rounded
+    # two-frame cuts. No changes are made to the editable timeline.
+    assert command.filter_complex.count("trim=end_frame=2") == 6
+    assert command.filter_complex.count("trim=end_frame=3") == 4
+    assert "[vout]settb=1/30,setpts=N[vclock]" in command.filter_complex
+    assert all(item.duration_seconds == 0.08 for item in items)

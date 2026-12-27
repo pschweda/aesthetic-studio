@@ -907,6 +907,7 @@ def _visual_filter(
     saturation_amount: float = 0.20,
     render_duration_seconds: float | None = None,
     source_label: str | None = None,
+    output_frame_count: int | None = None,
 ) -> str:
     width = timeline.width
     height = timeline.height
@@ -1012,6 +1013,10 @@ def _visual_filter(
             f"fade=t=out:st={_number(fade_start)}:"
             f"d={_number(item.fade_out_seconds)}"
         )
+    if output_frame_count is not None:
+        # A video may end between output frames. Keep the allocated frame count
+        # exact so that short cuts cannot shift subsequent lyrics and hooks.
+        filters.append(f"trim=end_frame={output_frame_count}")
     return ",".join(filters) + ",settb=AVTB" + f"[v{index}]"
 
 def _visual_effect_filter(layer) -> str:
@@ -1516,26 +1521,83 @@ def build_ffmpeg_command(
         estimated_input_command_length >= _MAX_DIRECT_INPUT_COMMAND_LENGTH
     )
 
+    visual_items = timeline.items
+    frame_counts: list[int] | None = None
+    if use_movie_sources and timeline.transition_duration_seconds == 0:
+        # Quantize cumulative cut boundaries, not independent clip lengths:
+        # otherwise rounding hundreds of sub-second clips accumulates drift.
+        # When possible reserve at least one output frame for every cut.
+        total_frames = max(1, round(duration * timeline.frame_rate))
+        minimum = int(total_frames >= len(timeline.items))
+        visual_items = []
+        frame_counts = []
+        render_durations = []
+        previous = 0
+        for index, item in enumerate(timeline.items):
+            remaining = len(timeline.items) - index - 1
+            boundary = min(
+                total_frames - remaining * minimum,
+                max(previous + minimum, round(item.end_seconds * timeline.frame_rate)),
+            )
+            frames = boundary - previous
+            previous = boundary
+            if frames == 0:
+                continue
+            seconds = frames / timeline.frame_rate
+            fade_scale = min(1.0, seconds / item.duration_seconds)
+            visual_items.append(replace(
+                item,
+                duration_seconds=seconds,
+                fade_in_seconds=item.fade_in_seconds * fade_scale,
+                fade_out_seconds=item.fade_out_seconds * fade_scale,
+            ))
+            frame_counts.append(frames)
+            render_durations.append(seconds)
+        source_paths = [
+            str(Path(item.source_path).expanduser().resolve()) for item in visual_items
+        ] + (source_paths[-1:] if soundtrack is not None else [])
+
     source_filters: list[str] = []
     source_labels: list[str] = []
     audio_input_label: str | None = None
     if use_movie_sources:
         for index, (item, render_duration, source_path) in enumerate(
-            zip(timeline.items, render_durations, source_paths, strict=False)
+            zip(visual_items, render_durations, source_paths, strict=False)
         ):
             source = _escape_filter_path(source_path)
             source_options = f"filename='{source}':streams=v"
             if decoder_threads is not None:
                 source_options += f":dec_threads={decoder_threads}"
             if item.kind is TimelineItemKind.IMAGE:
-                source_options += ":loop=0"
-            elif item.source_in_seconds > 0:
-                source_options += f":seek_point={_number(item.source_in_seconds)}"
-            source_filters.append(
-                f"movie={source_options},"
-                f"trim=duration={_number(render_duration)},"
-                f"setpts=PTS-STARTPTS[src{index}]"
-            )
+                # The movie demuxer's infinite loop can repeat a still image
+                # with the same PTS forever. A duration-based trim downstream
+                # then never reaches EOF (and concat cannot finish startup).
+                # Decode once and repeat a finite number of frames on the
+                # project's frame clock instead.
+                frame_count = (
+                    frame_counts[index] if frame_counts is not None
+                    else max(1, round(render_duration * timeline.frame_rate))
+                )
+                repeat = (
+                    f",loop=loop={frame_count - 1}:size=1:start=0"
+                    if frame_count > 1 else ""
+                )
+                source_filters.append(
+                    f"movie={source_options}{repeat},"
+                    f"settb=1/{_number(timeline.frame_rate)},setpts=N[src{index}]"
+                )
+            else:
+                if item.source_in_seconds > 0:
+                    source_options += f":seek_point={_number(item.source_in_seconds)}"
+                pad = (
+                    f",tpad=stop_mode=clone:stop_duration={_number(render_duration)}"
+                    if frame_counts is not None else ""
+                )
+                source_filters.append(
+                    f"movie={source_options},"
+                    f"trim=duration={_number(render_duration)},"
+                    f"setpts=PTS-STARTPTS{pad}[src{index}]"
+                )
             source_labels.append(f"src{index}")
 
         if soundtrack is not None:
@@ -1594,8 +1656,9 @@ def build_ffmpeg_command(
             saturation_amount,
             render_durations[index],
             source_labels[index],
+            frame_counts[index] if frame_counts is not None else None,
         )
-        for index, item in enumerate(timeline.items)
+        for index, item in enumerate(visual_items)
     ]
     if timeline.transition_duration_seconds > 0 and len(timeline.items) > 1:
         video_label = "v0"
@@ -1612,11 +1675,19 @@ def build_ffmpeg_command(
             )
             video_label = next_label
     else:
-        video_inputs = "".join(f"[v{index}]" for index in range(len(timeline.items)))
+        video_inputs = "".join(f"[v{index}]" for index in range(len(visual_items)))
         filters.append(
-            f"{video_inputs}concat=n={len(timeline.items)}:v=1:a=0[vout]"
+            f"{video_inputs}concat=n={len(visual_items)}:v=1:a=0[vout]"
         )
         video_label = "vout"
+        if frame_counts is not None:
+            # concat can assign zero elapsed time to single-frame segments
+            # (there is no second PTS from which to infer their duration).
+            # Rebuild a strictly increasing project clock before text/effects.
+            filters.append(
+                f"[vout]settb=1/{_number(timeline.frame_rate)},setpts=N[vclock]"
+            )
+            video_label = "vclock"
     # Project-wide treatments belong after clip assembly. Applying them to
     # every source chain duplicates expensive filters (especially blur and
     # temporal grain) for every visual item in dense timelines.
@@ -1697,6 +1768,7 @@ def build_ffmpeg_command(
             _number(duration),
             "-c:v",
             "libx264",
+            *(["-r", _number(timeline.frame_rate)] if frame_counts is not None else []),
             *(["-threads", str(thread_budget)] if thread_budget is not None else []),
             "-pix_fmt",
             "yuv420p",

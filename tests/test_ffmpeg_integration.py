@@ -131,3 +131,74 @@ def test_renders_mixed_video_image_and_soundtrack(tmp_path: Path) -> None:
     assert result.height == 180
     assert result.duration_seconds == pytest.approx(2, abs=0.5)
     assert result.has_audio is True
+
+
+def test_movie_stills_render_finite_frames_with_full_length_hook(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The long-command fallback must never re-open a still indefinitely."""
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.hooks import HOOK_OVERLAY_PREFIX
+
+    # Short stills, including exactly one output frame, exercise the same
+    # fallback as a dense beat-synced sequence on Windows.
+    monkeypatch.setattr(
+        "aesthetic_studio.rendering.ffmpeg._MAX_DIRECT_INPUT_COMMAND_LENGTH", 0
+    )
+    image = tmp_path / "still.jpg"
+    Image.new("RGB", (160, 90), color=(220, 80, 40)).save(image)
+    frame_rate = 30
+    frame_counts = [1, 2, 3, 5] * 8
+    video = tmp_path / "clip.mp4"
+    subprocess.run(
+        [
+            FFMPEG, "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+            "-i", "color=c=blue:s=160x90:r=10:d=1",
+            "-an", "-c:v", "libx264", str(video),
+        ],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    items = []
+    cursor = 0
+    for index, frames in enumerate(frame_counts):
+        is_video = index % 4 == 2
+        items.append(
+            TimelineItem(
+                source_path=str(video if is_video else image),
+                kind=TimelineItemKind.VIDEO if is_video else TimelineItemKind.IMAGE,
+                start_seconds=cursor / frame_rate,
+                duration_seconds=frames / frame_rate,
+            )
+        )
+        cursor += frames
+    duration = cursor / frame_rate
+    timeline = Timeline(
+        width=160,
+        height=90,
+        frame_rate=frame_rate,
+        items=items,
+        text_overlays=[
+            TextOverlay(
+                overlay_id=f"{HOOK_OVERLAY_PREFIX}integration",
+                text="Hook",
+                font_size=20,
+                start_seconds=0,
+                duration_seconds=duration,
+            )
+        ],
+    )
+    output = tmp_path / "movie-stills.mp4"
+    result = render_timeline(
+        timeline, output, ffmpeg_path=FFMPEG, ffprobe_path=FFPROBE,
+        timeout_seconds=30,
+    )
+    assert result.duration_seconds == pytest.approx(duration, abs=1 / frame_rate)
+    probe = subprocess.run(
+        [
+            FFPROBE, "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=nb_frames",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(output),
+        ],
+        check=True, capture_output=True, text=True, timeout=10,
+    )
+    assert int(probe.stdout.strip()) == cursor
