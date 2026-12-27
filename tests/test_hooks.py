@@ -494,3 +494,72 @@ def test_hook_default_library_path_is_persisted_and_missing_file_falls_back(
     assert hooks_model.get_default_hook_library_path() == library_path
     library_path.unlink()
     assert hooks_model.get_default_hook_library_path() == tmp_path / "fallback.json"
+
+
+def test_static_full_video_hook_effects_hold_cached_frame(tmp_path):
+    (tmp_path / "image.png").touch()
+    timeline = Timeline(
+        width=320, height=640, frame_rate=10,
+        items=[TimelineItem(str(tmp_path / "image.png"), TimelineItemKind.IMAGE, 0, 10)],
+    )
+    library = hooks_model.HookLibrary()
+    library.text_effect_layers = [
+        TextEffectLayer("soft-blur", 0.7),
+        TextEffectLayer("drop-shadow", 0.6),
+        TextEffectLayer("invert-brightness", 1),
+    ]
+    rendered = library.apply(timeline, "A static hook")
+    graph = build_ffmpeg_command(rendered, tmp_path / "out.mp4", ffmpeg_path="ffmpeg")
+    assert graph.filter_complex.count("tpad=stop_mode=clone") == 3
+    assert graph.filter_complex.count("trim=end_frame=1") == 3
+    library.style = replace(library.style, fade_in_seconds=0.2)
+    animated = library.apply(timeline, "A fading hook")
+    graph = build_ffmpeg_command(animated, tmp_path / "out.mp4", ffmpeg_path="ffmpeg")
+    assert "tpad=stop_mode=clone" not in graph.filter_complex
+
+
+@pytest.mark.parametrize("inverted", [False, True])
+def test_typewriter_hook_with_shadow_uses_one_blur_and_renders_to_end(tmp_path, inverted):
+    import shutil
+    import subprocess
+
+    from PIL import Image
+
+    from aesthetic_studio.rendering.ffmpeg import render_timeline
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg and FFprobe required")
+    source = tmp_path / "black.png"
+    Image.new("RGB", (240, 400), "black").save(source)
+    timeline = Timeline(
+        width=240, height=400, frame_rate=10,
+        items=[TimelineItem(str(source), TimelineItemKind.IMAGE, 0, 4)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(
+        library.style, font_size=32, animation_in="typewriter", animation_in_seconds=1,
+    )
+    library.text_effect_layers = [TextEffectLayer("drop-shadow", 0.6, radius=8)]
+    if inverted:
+        library.text_effect_layers.append(TextEffectLayer("invert-brightness", 1))
+    rendered = library.apply(timeline, "Music for late nights")
+    graph = build_ffmpeg_command(rendered, tmp_path / "out.mp4", ffmpeg_path="ffmpeg")
+    assert graph.filter_complex.count("gblur=sigma=8:steps=2") == 1
+    assert graph.filter_complex.count("overlay=eof_action=pass:shortest=1") == (
+        1 if inverted else 2
+    )
+    output = tmp_path / "out.mp4"
+    render_timeline(rendered, output, timeout_seconds=30)
+    for position in ("0.1", "3.5"):
+        frame = tmp_path / f"frame-{position}.png"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-ss", position, "-i", str(output),
+             "-frames:v", "1", str(frame)], check=True, timeout=15,
+        )
+        with Image.open(frame) as image:
+            mask = image.convert("L").point(lambda value: 255 if value > 100 else 0)
+            assert mask.getbbox() is not None
+            if position == "0.1":
+                early_pixels = mask.histogram()[255]
+            else:
+                assert mask.histogram()[255] > early_pixels
