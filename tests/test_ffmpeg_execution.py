@@ -522,12 +522,11 @@ def test_progress_callback_uses_ffmpeg_progress_file_and_cleans_up(tmp_path, mon
         returncode = 0
 
         def __init__(self, arguments, **kwargs):
-            path = Path(arguments[arguments.index("-progress") + 1])
-            captured["path"] = path
-            path.write_text(
-                "frame=50\nout_time_us=2000000\nspeed=1.0x\nprogress=end\n",
-                encoding="utf-8",
-            )
+            assert arguments[arguments.index("-progress") + 1] == "pipe:1"
+            stream = kwargs["stdout"]
+            captured["path"] = Path(stream.name)
+            stream.write(b"frame=50\nout_time_us=2000000\nspeed=1.0x\nprogress=end\n")
+            stream.flush()
             Path(arguments[-1]).write_bytes(b"rendered")
 
         def communicate(self, timeout=None):
@@ -543,3 +542,140 @@ def test_progress_callback_uses_ffmpeg_progress_file_and_cleans_up(tmp_path, mon
     assert any("frame 50" in update and "2.0/2.0" in update for update in updates)
     assert "verifying output" in updates[-1]
     assert not captured["path"].exists()
+
+
+def test_windows_hook_startup_retry_preserves_style_and_reports_diagnostics(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from aesthetic_studio.project.models import TextEffectLayer
+    from aesthetic_studio.rendering import ffmpeg
+    from aesthetic_studio.text.hooks import HookLibrary
+
+    monkeypatch.chdir(tmp_path)
+    timeline = make_timeline(tmp_path)
+    library = HookLibrary(text_effect_layers=[
+        TextEffectLayer("soft-blur", 0.6),
+        TextEffectLayer("drop-shadow", 0.4),
+        TextEffectLayer("invert-brightness", 0.8),
+    ])
+    timeline = library.apply(timeline, "A hook visible throughout")
+    # Keep real platform-dependent font resolution out of the fake Windows run.
+    monkeypatch.setattr(ffmpeg.sys, "platform", "win32")
+    monkeypatch.setattr(ffmpeg, "resolve_font_file", lambda _: None)
+    monkeypatch.setattr("aesthetic_studio.rendering.fonts.resolve_font_file", lambda _: None)
+    monkeypatch.setattr(ffmpeg, "_HOOK_STARTUP_SECONDS", 0)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+    output = tmp_path / "recovered.mp4"
+    output.write_bytes(b"old output")
+    attempts = []
+    statuses = []
+
+    class FakeProcess:
+        returncode = None
+
+        def __init__(self, arguments, **kwargs):
+            self.arguments = arguments
+            self.stdout = kwargs["stdout"]
+            self.stderr = kwargs["stderr"]
+            script = Path(arguments[arguments.index("-/filter_complex") + 1])
+            attempts.append((arguments, script.read_text(encoding="utf-8")))
+            self.attempt = len(attempts)
+            self.stderr.write(b"FFmpeg initializing filter graph\n")
+            self.stderr.flush()
+
+        def communicate(self, timeout=None):
+            if self.attempt == 1 and self.returncode is None:
+                raise subprocess.TimeoutExpired(self.arguments, timeout)
+            if self.attempt == 2:
+                self.stdout.write(b"frame=50\nout_time_us=2000000\nprogress=end\n")
+                self.stdout.flush()
+                Path(self.arguments[-1]).write_bytes(b"new output")
+                self.returncode = 0
+            return None, None
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", FakeProcess)
+    # Use a configured custom duration despite full-video mode.
+    timeline = replace(timeline, name="startup recovery")
+    result = render_timeline(
+        timeline, output, ffmpeg_path="ffmpeg.exe", overwrite=True,
+        progress_callback=statuses.append,
+    )
+    assert result.startup_recovered
+    assert output.read_bytes() == b"new output"
+    assert len(attempts) == 2
+    first, first_graph = attempts[0]
+    second, second_graph = attempts[1]
+    assert first[first.index("-filter_complex_threads") + 1] == "4"
+    assert second[second.index("-filter_complex_threads") + 1] == "1"
+    assert "tpad=stop_mode=clone" in first_graph
+    assert "tpad=stop_mode=clone" not in second_graph
+    for graph in (first_graph, second_graph):
+        assert "maskedmerge" in graph
+        assert "gblur=" in graph
+        assert "enable='between(t,0,2)'" in graph
+    assert any("Retrying" in status for status in statuses)
+    reports = list((tmp_path / ".local/render-diagnostics").glob("*.txt"))
+    assert len(reports) == 1
+    assert "FFmpeg initializing filter graph" in reports[0].read_text(encoding="utf-8")
+    assert list(tmp_path.glob(".recovered.*.mp4")) == []
+
+
+def test_windows_hook_two_startup_stalls_stop_and_preserve_existing_output(tmp_path, monkeypatch):
+    from aesthetic_studio.rendering import ffmpeg
+    from aesthetic_studio.text.hooks import HookLibrary
+
+    monkeypatch.chdir(tmp_path)
+    timeline = HookLibrary().apply(make_timeline(tmp_path), "Hook")
+    monkeypatch.setattr(ffmpeg.sys, "platform", "win32")
+    monkeypatch.setattr(ffmpeg, "resolve_font_file", lambda _: None)
+    monkeypatch.setattr("aesthetic_studio.rendering.fonts.resolve_font_file", lambda _: None)
+    monkeypatch.setattr(ffmpeg, "_HOOK_STARTUP_SECONDS", 0)
+    monkeypatch.setattr(ffmpeg, "_HOOK_RETRY_STARTUP_SECONDS", 0)
+    output = tmp_path / "existing.mp4"
+    output.write_bytes(b"existing export")
+    attempts = []
+
+    class StuckProcess:
+        returncode = None
+
+        def __init__(self, arguments, **kwargs):
+            attempts.append(arguments)
+            Path(arguments[-1]).write_bytes(b"partial output")
+            kwargs["stderr"].write(b"stuck at filter initialization\n")
+            kwargs["stderr"].flush()
+
+        def communicate(self, timeout=None):
+            if self.returncode is None:
+                raise subprocess.TimeoutExpired("ffmpeg", timeout)
+            return None, None
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", StuckProcess)
+    with pytest.raises(FFmpegRenderError, match="No encoded frame.*Diagnostic:"):
+        render_timeline(timeline, output, ffmpeg_path="ffmpeg.exe", overwrite=True)
+    assert len(attempts) == 2
+    assert output.read_bytes() == b"existing export"
+    assert len(list((tmp_path / ".local/render-diagnostics").glob("*.txt"))) == 2
+    assert list(tmp_path.glob(".existing.*.mp4")) == []
+
+
+def test_startup_watchdog_does_not_retry_when_frames_exist(tmp_path):
+    from aesthetic_studio.rendering.ffmpeg import _awaiting_first_frame
+
+    log = tmp_path / "progress.txt"
+    output = tmp_path / "out.mp4"
+    assert _awaiting_first_frame(log, output)
+    output.write_bytes(b"x" * 300000)
+    assert not _awaiting_first_frame(log, output)
+    log.write_text("frame=0\nprogress=continue\n", encoding="utf-8")
+    assert _awaiting_first_frame(log, output)
+    log.write_text("frame=1\nprogress=continue\n", encoding="utf-8")
+    assert not _awaiting_first_frame(log, output)

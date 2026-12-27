@@ -248,6 +248,7 @@ class RenderThread(QThread):
         variant_count: int = 1,
         variant_seeds: tuple[int, ...] | None = None,
         hook_library: HookLibrary | None = None,
+        hook_compatibility: bool = False,
         library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
     ) -> None:
@@ -267,6 +268,7 @@ class RenderThread(QThread):
         self.variant_count = variant_count
         self.variant_seeds = variant_seeds
         self.hook_library = deepcopy(hook_library)
+        self.hook_compatibility = hook_compatibility
         self.library_path = Path(library_path)
         self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
@@ -380,9 +382,13 @@ class RenderThread(QThread):
                     render_options["saturation_amount"] = self.saturation_amount
                 if self.hook_library is not None:
                     timeline = self.hook_library.apply(timeline, hook_texts[index - 1])
-                results.append(
-                    render_timeline(timeline, str(output), **render_options)
-                )
+                if self.hook_compatibility:
+                    render_options["hook_compatibility"] = True
+                rendered = render_timeline(timeline, str(output), **render_options)
+                results.append(rendered)
+                if rendered.startup_recovered:
+                    # Avoid paying the startup watchdog cost again for every variant.
+                    self.hook_compatibility = True
             self.results = tuple(results)
             self.result = results[0] if results else None
         except FFmpegRenderCancelled:
@@ -572,6 +578,12 @@ class RenderSettingsPanel(QWidget):
         self.timeout.setSpecialValueText("No time limit")
         self.timeout.setSuffix(" s")
         form.addRow("Render timeout", self.timeout)
+        self.hook_compatibility = QCheckBox("Hook compatibility mode", self)
+        self.hook_compatibility.setToolTip(
+            "Use one worker and uncached hook masks from the start. "
+            "Preserves text and effects; use when the first frame stalls."
+        )
+        form.addRow(self.hook_compatibility)
 
         self.variant_count = QSpinBox(self)
         self.variant_count.setRange(1, 100)
@@ -981,6 +993,7 @@ class RenderSettingsPanel(QWidget):
             variant_count=self.variant_count.value(),
             variant_seeds=variant_seeds,
             hook_library=self.hook_library,
+            hook_compatibility=self.hook_compatibility.isChecked(),
             library_path=self.library_path,
             parent=self,
         )
@@ -1105,6 +1118,7 @@ class RenderSettingsPanel(QWidget):
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
             hook_library=self.hook_library,
+            hook_compatibility=self.hook_compatibility.isChecked(),
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_preview_render_succeeded)
@@ -1136,8 +1150,11 @@ class RenderSettingsPanel(QWidget):
         self.play_button.setEnabled(True)
         self.stop_button.setEnabled(True)
         self.player.play()
+        if result.startup_recovered:
+            self.hook_compatibility.setChecked(True)
         self.status_label.setText(
             "Preview ready. This temporary video is not saved to the export destination."
+            + (" Recovered using hook compatibility mode." if result.startup_recovered else "")
         )
         self.preview_ready.emit(result.output_path)
 
@@ -1179,6 +1196,9 @@ class RenderSettingsPanel(QWidget):
                 f"{result.duration_seconds:.2f} s · {result.width} × {result.height} · "
                 f"{total_mib:.1f} MiB total · soundtrack preserved\n{output_lines}"
             )
+        if any(item.startup_recovered for item in results):
+            self.hook_compatibility.setChecked(True)
+            summary += "\nRecovered from hook initialization stall using compatibility mode."
         self.status_label.setText(summary)
         self.render_completed.emit(result)
 

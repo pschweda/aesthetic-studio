@@ -289,6 +289,24 @@ and elapsed wall time while rendering. It distinguishes filter-graph preparation
 waiting for the first frame, active encoding and final FFprobe validation. If a
 render is cancelled, the last status stays visible and can be copied.
 
+On Windows, hook exports start with at most four filter/encoder workers and
+two decoder workers per input. If FFmpeg has not produced a first frame after
+35 seconds, the renderer terminates that attempt and retries once using a single
+worker and uncached hook masks. The same text, timing, effects, dimensions and
+encoding quality settings are retained. The retry has a 60-second first-frame
+watchdog; an explicit shorter Render timeout still takes precedence. Once
+encoding is underway, the startup watchdog no longer applies.
+
+Use **Hook compatibility mode** in Render to start with the one-worker path
+directly (also available on other OSes). It is selected automatically for the
+rest of the session if a startup retry succeeds, including subsequent bulk
+variants. The latest FFmpeg diagnostic line is shown while waiting for the first
+frame. Cancellation, timeout and failed startup attempts preserve a local
+diagnostic text file under `.local/render-diagnostics/` with the command,
+filter graph, progress and last stderr lines. Review the file before sharing:
+it contains local paths and filter settings. Existing exports are not replaced
+unless the new render succeeds.
+
 To compare the same local saved project without changing source files or exporting
 permanent videos, run this from the repository root:
 
@@ -302,4 +320,5 @@ hook library unless you provide `--hook-library "path-to-library.json"`. A
 selected hook is chosen with a fixed seed; supply `--hook-text "exact hook text"`
 to repeat a particular hook. This isolates text-rendering overhead, not extra
 GUI-only audio-reactive analysis or seeded visual-variant generation. Each case
-has its own timeout. The temporary MP4 exports are removed afterward.
+has its own timeout. Use `--compatibility` to benchmark the one-worker path
+directly for hook cases. The temporary MP4 exports are removed afterward.

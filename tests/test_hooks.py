@@ -563,3 +563,48 @@ def test_typewriter_hook_with_shadow_uses_one_blur_and_renders_to_end(tmp_path, 
                 early_pixels = mask.histogram()[255]
             else:
                 assert mask.histogram()[255] > early_pixels
+
+
+def test_real_compatibility_render_keeps_full_video_hook_and_effects(tmp_path):
+    import shutil
+    import subprocess
+
+    from PIL import Image
+
+    from aesthetic_studio.rendering.ffmpeg import render_timeline
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg and FFprobe required")
+    source = tmp_path / "black.png"
+    Image.new("RGB", (240, 400), "black").save(source)
+    timeline = Timeline(
+        width=240, height=400, frame_rate=10,
+        items=[TimelineItem(str(source), TimelineItemKind.IMAGE, 0, 4)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(
+        library.style, font_size=36, vertical_alignment="top",
+    )
+    library.text_effect_layers = [
+        TextEffectLayer("soft-blur", 0.6, radius=8),
+        TextEffectLayer("drop-shadow", 0.6, radius=8),
+        TextEffectLayer("invert-brightness", 1),
+    ]
+    rendered = library.apply(timeline, "Full video hook")
+    output = tmp_path / "compat.mp4"
+    updates = []
+    result = render_timeline(
+        rendered, output, timeout_seconds=30, hook_compatibility=True,
+        progress_callback=updates.append,
+    )
+    assert result.duration_seconds == pytest.approx(4, abs=0.2)
+    assert result.command[result.command.index("-filter_complex_threads") + 1] == "1"
+    assert not result.startup_recovered
+    assert any("frame " in update for update in updates)
+    frame = tmp_path / "late.png"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-ss", "3.5", "-i", str(output),
+         "-frames:v", "1", str(frame)], check=True, timeout=15,
+    )
+    with Image.open(frame) as image:
+        assert image.convert("L").point(lambda value: 255 if value > 100 else 0).getbbox()
