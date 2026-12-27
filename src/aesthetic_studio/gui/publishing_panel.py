@@ -46,7 +46,6 @@ from aesthetic_studio.youtube_publishing import (
     youtube_title,
 )
 
-
 STATUS_LABELS = {
     "queued": "Local only",
     "manual_review": "Verify in platform",
