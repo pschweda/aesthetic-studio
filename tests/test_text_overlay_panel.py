@@ -790,3 +790,47 @@ def test_hook_row_has_independent_style_and_effects(application, monkeypatch) ->
     assert panel.hook_library.text_effect_layers[0].effect == "drop-shadow"
     assert not panel.timeline.text_effect_layers
     panel.close()
+
+
+def test_custom_preset_persists_and_preserves_layer_content_and_timing(application, tmp_path):
+    path = tmp_path / "text-style-presets.json"
+    panel = TextOverlayEditorPanel(style_presets_path=path)
+    panel.set_timeline(_timeline())
+    panel.font_size.setValue(87)
+    panel.color.setText("#AABBDD")
+    panel.margin_top.setValue(17)
+    panel.vertical_alignment.setCurrentIndex(panel.vertical_alignment.findData("top"))
+    panel.animation_in.setCurrentText("scale")
+    panel.animation_in_seconds.setValue(0.9)
+    panel.advanced_group.setChecked(True)
+    panel.outline_width.setValue(3)
+    assert panel.save_text_preset("nuv. style")
+    assert not panel.save_text_preset("NUV. STYLE")
+    assert not panel.save_text_preset("Centered title")
+    restarted = TextOverlayEditorPanel(style_presets_path=path)
+    restarted.set_timeline(_timeline())
+    restarted.text.setText("Different lyric")
+    restarted.start.setValue(2)
+    restarted.duration.setValue(0.5)
+    restarted.preset.setCurrentText("nuv. style")
+    restarted.apply_text_preset()
+    assert restarted.text.text() == "Different lyric"
+    assert restarted.start.value() == 2
+    assert restarted.duration.value() == 0.5
+    assert restarted.font_size.value() == 87
+    assert restarted.color.text() == "#AABBDD"
+    assert restarted.margin_top.value() == 17
+    assert restarted.vertical_alignment.currentData() == "top"
+    assert restarted.animation_in.currentText() == "scale"
+    assert restarted.animation_in_seconds.value() == 0.5
+    assert restarted.outline_width.value() == 3
+    assert restarted._draft_overlay() is not None
+    assert restarted.timeline.text_overlays == []
+
+
+def test_corrupt_preset_file_is_not_overwritten(application, tmp_path):
+    path = tmp_path / "text-style-presets.json"
+    path.write_text("invalid json", encoding="utf-8")
+    panel = TextOverlayEditorPanel(style_presets_path=path)
+    assert not panel.save_text_preset("new style")
+    assert path.read_text(encoding="utf-8") == "invalid json"

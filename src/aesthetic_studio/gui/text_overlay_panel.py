@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -43,6 +44,13 @@ from aesthetic_studio.project.models import (
     TimelineValidationError,
 )
 from aesthetic_studio.text.hooks import HOOK_STYLE_ROW_ID, HookLibrary
+from aesthetic_studio.text.style_presets import (
+    DEFAULT_STYLE_PRESETS,
+    apply_style,
+    load_style_presets,
+    save_style_presets,
+    style_values,
+)
 
 
 class TextOverlayEditorPanel(QWidget):
@@ -57,13 +65,23 @@ class TextOverlayEditorPanel(QWidget):
         self,
         parent: QWidget | None = None,
         thumbnail_dir: str | Path = ".local/thumbnails",
+        style_presets_path: str | Path = DEFAULT_STYLE_PRESETS,
     ) -> None:
         super().__init__(parent)
         self.timeline: Timeline | None = None
         self.hook_library: HookLibrary | None = None
         self.thumbnail_dir = Path(thumbnail_dir).expanduser()
         self._selected_overlay_id: str | None = None
+        self.style_presets_path = Path(style_presets_path).expanduser()
+        self.custom_presets: dict[str, dict] = {}
+        self._preset_load_error: str | None = None
+        try:
+            self.custom_presets = load_style_presets(self.style_presets_path)
+        except (OSError, ValueError, TypeError) as exc:
+            self._preset_load_error = str(exc)
         self._build_layout()
+        if self._preset_load_error:
+            self.status.setText(f"Could not load custom presets: {self._preset_load_error}")
         self._connect_preview_inputs()
 
     def _build_layout(self) -> None:
@@ -120,10 +138,23 @@ class TextOverlayEditorPanel(QWidget):
                 "Depth focus",
             ]
         )
+        self.builtin_preset_names = {
+            self.preset.itemText(index).casefold() for index in range(self.preset.count())
+        }
+        for name in self.custom_presets:
+            if name.casefold() not in self.builtin_preset_names:
+                self.preset.addItem(name)
         preset_row.addWidget(self.preset, 1)
         self.apply_preset_button = QPushButton("Apply preset", self)
         self.apply_preset_button.clicked.connect(self.apply_text_preset)
         preset_row.addWidget(self.apply_preset_button)
+        self.save_preset_button = QPushButton("Save as preset…", self)
+        self.save_preset_button.setToolTip(
+            "Save the current formatting, including animations; excludes text, timing and "
+            "the separate group effects."
+        )
+        self.save_preset_button.clicked.connect(self.prompt_save_text_preset)
+        preset_row.addWidget(self.save_preset_button)
         self.text_effects_button = QPushButton("Animated text effects…", self)
         self.text_effects_button.clicked.connect(self.edit_text_effects)
         preset_row.addWidget(self.text_effects_button)
@@ -470,6 +501,9 @@ class TextOverlayEditorPanel(QWidget):
             },
         }
         name = self.preset.currentText()
+        if name in self.custom_presets and name.casefold() not in self.builtin_preset_names:
+            self.apply_custom_preset(name)
+            return
         values = presets[name]
         self.x.setValue(values["x"])
         self.y.setValue(values["y"])
@@ -578,6 +612,73 @@ class TextOverlayEditorPanel(QWidget):
             "Style preset applied to the form. Add or update the text layer to save it."
         )
         self._refresh_preview()
+
+    def prompt_save_text_preset(self) -> None:
+        name, accepted = QInputDialog.getText(self, "Save text preset", "Preset name:")
+        if not accepted:
+            return
+        name = name.strip()
+        existing = next(
+            (key for key in self.custom_presets if key.casefold() == name.casefold()), None,
+        )
+        if existing and QMessageBox.question(
+            self, "Replace text preset?", f"Replace the existing preset '{existing}'?",
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self.save_text_preset(name, overwrite=existing is not None)
+
+    def save_text_preset(self, name: str, *, overwrite: bool = False) -> bool:
+        name = name.strip()
+        if not name or name.casefold() in self.builtin_preset_names:
+            self.status.setText("Enter a new name different from the built-in presets.")
+            return False
+        if self._preset_load_error:
+            self.status.setText("Custom preset file could not be read; refusing to overwrite it.")
+            return False
+        existing = next(
+            (key for key in self.custom_presets if key.casefold() == name.casefold()), None,
+        )
+        if existing and not overwrite:
+            self.status.setText("A preset with that name already exists.")
+            return False
+        draft = self._draft_overlay(style_only=True)
+        if draft is None:
+            self.status.setText("Enter valid text formatting before saving a preset.")
+            return False
+        name = existing or name
+        updated = {**self.custom_presets, name: style_values(draft)}
+        try:
+            save_style_presets(self.style_presets_path, updated)
+        except (OSError, ValueError, TypeError) as exc:
+            self.status.setText(f"Could not save text preset: {exc}")
+            return False
+        self.custom_presets = updated
+        if self.preset.findText(name) < 0:
+            self.preset.addItem(name)
+        self.preset.setCurrentText(name)
+        self.status.setText(f"Saved text preset '{name}' for future projects.")
+        return True
+
+    def apply_custom_preset(self, name: str) -> bool:
+        # Validate against the actual layer duration without changing its text or timing.
+        duration = self.duration.value()
+        if (
+            self._selected_overlay_id == HOOK_STYLE_ROW_ID
+            and self.hook_library is not None and self.hook_library.full_video
+        ):
+            duration = self.hook_library.style.duration_seconds
+        try:
+            target = TextOverlay(self.text.text(), self.start.value(), max(0.001, duration))
+            styled = apply_style(target, self.custom_presets[name])
+        except (ValueError, TypeError, KeyError) as exc:
+            self.status.setText(f"Could not apply text preset: {exc}")
+            return False
+        self._load_style_into_form(styled)
+        self.status.setText(
+            f"Applied '{name}' to the form. Update the selected layer or apply to all to save."
+        )
+        self._refresh_preview()
+        return True
 
     def choose_color(self) -> None:
         """Open the native color dialog and update the draft color when accepted."""
@@ -800,25 +901,13 @@ class TextOverlayEditorPanel(QWidget):
             self.status.setText("Enter valid text and timing before applying the style.")
             return False
 
-        style_fields = (
-            "x", "y", "font_family", "font_size", "dynamic_font_size",
-            "margin_left", "margin_right", "margin_top", "margin_bottom",
-            "color", "opacity",
-            "fade_in_seconds", "fade_out_seconds", "animation_in",
-            "animation_out", "animation_in_seconds", "animation_out_seconds",
-            "animation_distance", "animation_strength", "alignment",
-            "vertical_alignment", "outline_width", "outline_color", "shadow_x", "shadow_y",
-            "shadow_color", "box_enabled", "box_color", "box_opacity",
-            "box_padding", "background_enabled", "background_color",
-            "background_opacity",
-        )
-        values = {name: getattr(draft, name) for name in style_fields}
+        values = style_values(draft)
         selected_id = self._selected_overlay_id
         try:
             updated_overlays = [
-                replace(overlay, **values) for overlay in self.timeline.text_overlays
+                apply_style(overlay, values) for overlay in self.timeline.text_overlays
             ]
-            hook_style = replace(self.hook_library.style, **values) if include_hook else None
+            hook_style = apply_style(self.hook_library.style, values) if include_hook else None
             updated = self._with_overlays(updated_overlays)
         except (TimelineValidationError, ValueError) as exc:
             self.status.setText(f"Could not apply style to all text layers: {exc}")
@@ -922,6 +1011,15 @@ class TextOverlayEditorPanel(QWidget):
         self.text.setText(overlay.text)
         self.start.setValue(0 if full_hook else overlay.start_seconds)
         self.duration.setValue(self._visual_duration() if full_hook else overlay.duration_seconds)
+        self._load_style_into_form(overlay)
+        self.preview_time.setValue(0 if full_hook else overlay.start_seconds)
+        self.update_button.setText("Save hook style" if is_hook else "Update selected")
+        self.update_button.setEnabled(True)
+        self.remove_button.setEnabled(not is_hook)
+        self._refresh_preview()
+
+    def _load_style_into_form(self, overlay: TextOverlay) -> None:
+        """Load formatting only; content, layer selection and timing stay untouched."""
         self.x.setValue(overlay.x)
         self.y.setValue(overlay.y)
         font_index = self.font_family.findText(overlay.font_family or "System default")
@@ -969,11 +1067,6 @@ class TextOverlayEditorPanel(QWidget):
         self.background_enabled.setChecked(overlay.background_enabled)
         self.background_color.setText(overlay.background_color)
         self.background_opacity.setValue(overlay.background_opacity)
-        self.preview_time.setValue(0 if full_hook else overlay.start_seconds)
-        self.update_button.setText("Save hook style" if is_hook else "Update selected")
-        self.update_button.setEnabled(True)
-        self.remove_button.setEnabled(not is_hook)
-        self._refresh_preview()
 
     def _style_values(self) -> dict[str, object]:
         """Return optional style settings, or neutral defaults when disabled."""
@@ -994,8 +1087,8 @@ class TextOverlayEditorPanel(QWidget):
             "background_opacity": self.background_opacity.value(),
         }
 
-    def _draft_overlay(self) -> TextOverlay | None:
-        if not self.text.text().strip() or self.duration.value() <= 0:
+    def _draft_overlay(self, *, style_only: bool = False) -> TextOverlay | None:
+        if not style_only and (not self.text.text().strip() or self.duration.value() <= 0):
             return None
         # Full-video mode displays the effective timing but retains the saved
         # custom duration/start for when the user switches back.
@@ -1006,9 +1099,14 @@ class TextOverlayEditorPanel(QWidget):
         )
         start = self.hook_library.style.start_seconds if full_hook else self.start.value()
         duration = self.hook_library.style.duration_seconds if full_hook else self.duration.value()
+        if style_only:
+            duration = max(
+                1.0, self.fade_in.value() + self.fade_out.value(),
+                self.animation_in_seconds.value(), self.animation_out_seconds.value(),
+            )
         try:
             return TextOverlay(
-                text=self.text.text(),
+                text="" if style_only else self.text.text(),
                 **({"overlay_id": HOOK_STYLE_ROW_ID}
                    if self._selected_overlay_id == HOOK_STYLE_ROW_ID else {}),
                 start_seconds=start,
