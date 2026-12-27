@@ -246,6 +246,7 @@ class MainWindow(QMainWindow):
 
         self.hooks_panel = HookLibraryPanel(parent=self.tabs)
         self.hooks_panel.library_changed.connect(self.render_panel.set_hook_library)
+        self.render_panel.hooks_enabled_changed.connect(self.hooks_panel.set_hooks_enabled)
         self.hooks_panel.library_changed.connect(self.text_panel.set_hook_library)
         self.text_panel.hook_style_changed.connect(self.hooks_panel.set_hook_style)
         self.text_panel.hook_effects_changed.connect(self.hooks_panel.set_hook_effects)

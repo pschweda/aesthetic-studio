@@ -40,6 +40,7 @@ def set_default_media_library_path(path: str | Path) -> None:
     destination = Path(path).expanduser().resolve()
     if not destination.is_file():
         raise MediaLibraryError(f"Media library does not exist: {destination}")
+    MediaLibrary.load(destination)  # Reject corrupt or incompatible libraries.
     settings_path = MEDIA_LIBRARY_SETTINGS_PATH
     temporary_path: str | None = None
     try:

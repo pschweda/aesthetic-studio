@@ -34,12 +34,13 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.text.hooks import (
-    DEFAULT_HOOK_LIBRARY,
     DEFAULT_VARIABLE_NAMES,
     Hook,
     HookLibrary,
     active_pool_values,
+    get_default_hook_library_path,
     normalize_variable_name,
+    set_default_hook_library_path,
     variable_names,
 )
 
@@ -407,7 +408,7 @@ class HookEditor(QDialog):
 
 
 class HookStyleEditor(QDialog):
-    def __init__(self, style: TextOverlay, parent: QWidget) -> None:
+    def __init__(self, style: TextOverlay, parent: QWidget, *, full_video: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("Hook appearance and timing")
         self.style = style
@@ -430,6 +431,9 @@ class HookStyleEditor(QDialog):
             control.setValue(getattr(style, key))
             layout.addRow(label, control)
             self.numbers[key] = control
+            if key in {"start_seconds", "duration_seconds"} and full_video:
+                control.setEnabled(False)
+                control.setToolTip("Turn off Full video in Hooks to set custom timing.")
         self.font = QComboBox(self)
         self.font.addItem("System default", None)
         for family in sorted(QFontDatabase.families(), key=str.casefold):
@@ -480,9 +484,11 @@ class HookLibraryPanel(QWidget):
     library_changed = Signal(object)
 
     def __init__(self, parent: QWidget | None = None,
-                 path: str | Path = DEFAULT_HOOK_LIBRARY) -> None:
+                 path: str | Path | None = None) -> None:
         super().__init__(parent)
-        self.path = Path(path)
+        self.path = (
+            Path(path).expanduser() if path is not None else get_default_hook_library_path()
+        )
         self.library = HookLibrary()
         self._refreshing = False
         layout = QVBoxLayout(self)
@@ -494,6 +500,9 @@ class HookLibraryPanel(QWidget):
             button = QPushButton(label, self)
             button.clicked.connect(slot)
             toolbar.addWidget(button)
+        self.default_library_button = QPushButton("Set as startup default", self)
+        self.default_library_button.clicked.connect(self._set_current_library_as_default)
+        toolbar.addWidget(self.default_library_button)
         self.starter_button = QPushButton("Add starter hooks", self)
         self.starter_button.clicked.connect(self._add_starter)
         toolbar.addWidget(self.starter_button)
@@ -502,6 +511,10 @@ class HookLibraryPanel(QWidget):
         self.enabled.toggled.connect(self._enable)
         configuration = QHBoxLayout()
         configuration.addWidget(self.enabled, 1)
+        self.full_video = QCheckBox("Full video", self)
+        self.full_video.setToolTip("Show the selected hook from the first to the last frame.")
+        self.full_video.toggled.connect(self._set_full_video)
+        configuration.addWidget(self.full_video)
         self.variables_button = QPushButton("Variables…", self)
         self.variables_button.clicked.connect(self._variables)
         configuration.addWidget(self.variables_button)
@@ -576,6 +589,7 @@ class HookLibraryPanel(QWidget):
     def _refresh(self) -> None:
         self._refreshing = True
         self.enabled.setChecked(self.library.enabled)
+        self.full_video.setChecked(self.library.full_video)
         for name, combo in self.filters.items():
             previous = combo.currentData()
             combo.clear()
@@ -586,6 +600,7 @@ class HookLibraryPanel(QWidget):
             combo.setCurrentIndex(max(0, combo.findData(previous)))
         self._refreshing = False
         self._populate()
+        self._sync_default_button()
 
     def _populate(self, *_args) -> None:
         if self._refreshing:
@@ -638,11 +653,38 @@ class HookLibraryPanel(QWidget):
             warnings.append("Needs values checked: " + ", ".join(f"[{name}]" for name in missing))
         if message:
             warnings.append(message)
+        if self.library.selected and not self.library.enabled:
+            warnings.append("Selected hooks are disabled for rendering")
         self.status.setText(
             f"{len(self.library.hooks)} hooks · {len(self.library.selected)} selected · "
             f"{self.list.count()} visible | {self.path}"
             + (" — " + " · ".join(warnings) if warnings else "")
         )
+
+    def _sync_default_button(self) -> None:
+        is_default = self.path.resolve() == get_default_hook_library_path().resolve()
+        self.default_library_button.setText(
+            "Startup default" if is_default else "Set as startup default"
+        )
+        self.default_library_button.setEnabled(not is_default and self.path.is_file())
+
+    def _set_current_library_as_default(self) -> None:
+        try:
+            set_default_hook_library_path(self.path)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            self._status(f"Could not set default hook library: {exc}")
+            return
+        self._sync_default_button()
+        self._status("This hook library will load automatically at startup.")
+
+    def _set_full_video(self, enabled: bool) -> None:
+        if not self._refreshing:
+            self.library.full_video = enabled
+            self._persist()
+
+    def set_hooks_enabled(self, enabled: bool) -> None:
+        """Synchronize the master render toggle from the Render workspace."""
+        self.enabled.setChecked(enabled)
 
     def _persist(self) -> None:
         try:
@@ -651,6 +693,7 @@ class HookLibraryPanel(QWidget):
             self._status(f"Not saved: {exc}")
         else:
             self._status("Saved")
+        self._sync_default_button()
         self.library_changed.emit(self.library)
 
     def _enable(self, enabled: bool) -> None:
@@ -787,7 +830,7 @@ class HookLibraryPanel(QWidget):
         self._persist()
 
     def _style(self) -> None:
-        dialog = HookStyleEditor(self.library.style, self)
+        dialog = HookStyleEditor(self.library.style, self, full_video=self.library.full_video)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.library.style = dialog.style
             self._persist()

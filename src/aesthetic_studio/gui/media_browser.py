@@ -144,9 +144,8 @@ class MediaLibraryBrowser(QWidget):
         self.save_library_button.clicked.connect(self._save_library_copy)
         toolbar.addWidget(self.save_library_button)
 
-        self.default_library_button = QPushButton("Set as default", self)
+        self.default_library_button = QPushButton("Set as startup default", self)
         self.default_library_button.clicked.connect(self._set_current_library_as_default)
-        toolbar.addWidget(self.default_library_button)
 
         self.import_button = QPushButton("Import folder…", self)
         self.import_button.setToolTip(
@@ -219,7 +218,11 @@ class MediaLibraryBrowser(QWidget):
         self.library_label = QLabel(self)
         self.library_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.library_label.setStyleSheet("color: palette(mid);")
-        layout.addWidget(self.library_label)
+        self.library_label.setWordWrap(True)
+        library_row = QHBoxLayout()
+        library_row.addWidget(self.library_label, 1)
+        library_row.addWidget(self.default_library_button)
+        layout.addLayout(library_row)
 
         self.asset_list = QListWidget(self)
         self.asset_list.setViewMode(QListWidget.ViewMode.IconMode)
@@ -382,6 +385,7 @@ class MediaLibraryBrowser(QWidget):
             self._populate_categories()
             self._populate_assets()
             self.status_label.setText(f"Could not load media library: {exc}")
+            self.default_library_button.setEnabled(False)
             return
 
         self._assets = sorted(
@@ -403,7 +407,10 @@ class MediaLibraryBrowser(QWidget):
             is_default = self.library_path.resolve() == get_default_media_library_path().resolve()
         except OSError:
             is_default = False
-        self.default_library_button.setEnabled(not is_default)
+        self.default_library_button.setText(
+            "Startup default" if is_default else "Set as startup default"
+        )
+        self.default_library_button.setEnabled(not is_default and self.library_path.is_file())
         self._populate_collections(previous_collection)
         self._populate_collection_filter_list(selected_filter_collections)
         self._populate_categories()
@@ -943,6 +950,7 @@ class MediaLibraryBrowser(QWidget):
         except MediaLibraryError as exc:
             self.status_label.setText(f"Could not set default library: {exc}")
             return
+        self.default_library_button.setText("Startup default")
         self.default_library_button.setEnabled(False)
         self.status_label.setText(
             f"'{self.library_path.name}' will load automatically on startup."

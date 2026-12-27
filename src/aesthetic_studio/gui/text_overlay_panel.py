@@ -144,6 +144,10 @@ class TextOverlayEditorPanel(QWidget):
         self.duration = self._time_spin()
         self.duration.setMinimum(0.001)
         form.addRow("Duration", self.duration)
+        self.hook_timing_note = QLabel("", self)
+        self.hook_timing_note.setWordWrap(True)
+        self.hook_timing_note.hide()
+        form.addRow(self.hook_timing_note)
 
         self.x = self._normalized_spin()
         self.x.setValue(0.5)
@@ -640,7 +644,7 @@ class TextOverlayEditorPanel(QWidget):
                 return
             self._selection_changed()
 
-    def _hook_overlay(self) -> TextOverlay | None:
+    def _hook_overlay(self, *, effective: bool = False) -> TextOverlay | None:
         """One representative editor row for the shared hook style, never a project layer."""
         if self.hook_library is None or not self.hook_library.selected:
             return None
@@ -653,7 +657,10 @@ class TextOverlayEditorPanel(QWidget):
         # user can change its animation. The renderer still validates full text.
         if self.hook_library.style.animation_in == "typewriter" and len(sample) > 200:
             sample = sample[:199] + "…"
-        return replace(self.hook_library.style, text=sample, overlay_id=HOOK_STYLE_ROW_ID)
+        overlay = replace(self.hook_library.style, text=sample, overlay_id=HOOK_STYLE_ROW_ID)
+        if effective:
+            return self.hook_library.effective_overlay(overlay, self._visual_duration()) or overlay
+        return overlay
 
     def _update_bulk_style_enabled(self, *_args) -> None:
         self.apply_style_all_button.setEnabled(bool(
@@ -698,7 +705,7 @@ class TextOverlayEditorPanel(QWidget):
                 f"{self.timeline.name} · {len(self.timeline.text_overlays)} text layer(s) · "
                 f"{self._visual_duration():.2f} s visual duration"
             )
-            hook_overlay = self._hook_overlay()
+            hook_overlay = self._hook_overlay(effective=True)
             overlays = [*self.timeline.text_overlays]
             if hook_overlay is not None:
                 overlays.append(hook_overlay)
@@ -873,6 +880,9 @@ class TextOverlayEditorPanel(QWidget):
         if not rows or self.timeline is None:
             self._selected_overlay_id = None
             self.text.setReadOnly(False)
+            self.start.setEnabled(True)
+            self.duration.setEnabled(True)
+            self.hook_timing_note.hide()
             self.add_button.setEnabled(bool(self.timeline and self.timeline.items))
             self.update_button.setEnabled(False)
             self.update_button.setText("Update selected")
@@ -892,10 +902,26 @@ class TextOverlayEditorPanel(QWidget):
         if not is_hook:
             self.overlay_focus_requested.emit(overlay_id)
         self.text.setReadOnly(is_hook)
+        full_hook = is_hook and self.hook_library is not None and self.hook_library.full_video
+        self.start.setEnabled(not full_hook)
+        self.duration.setEnabled(not full_hook)
+        self.hook_timing_note.setVisible(is_hook)
+        if full_hook:
+            self.hook_timing_note.setText(
+                f"Full video: 0–{self._visual_duration():.3f} s. "
+                "For custom timing, uncheck Full video in Hooks."
+            )
+        elif is_hook:
+            self.hook_timing_note.setText("Custom hook timing (configured in Hooks).")
+        if is_hook and self.hook_library is not None and not self.hook_library.enabled:
+            self.hook_timing_note.setText(
+                self.hook_timing_note.text()
+                + " Hooks are disabled for rendering; enable them in Hooks or Render."
+            )
         self.add_button.setEnabled(not is_hook and bool(self.timeline.items))
         self.text.setText(overlay.text)
-        self.start.setValue(overlay.start_seconds)
-        self.duration.setValue(overlay.duration_seconds)
+        self.start.setValue(0 if full_hook else overlay.start_seconds)
+        self.duration.setValue(self._visual_duration() if full_hook else overlay.duration_seconds)
         self.x.setValue(overlay.x)
         self.y.setValue(overlay.y)
         font_index = self.font_family.findText(overlay.font_family or "System default")
@@ -943,7 +969,7 @@ class TextOverlayEditorPanel(QWidget):
         self.background_enabled.setChecked(overlay.background_enabled)
         self.background_color.setText(overlay.background_color)
         self.background_opacity.setValue(overlay.background_opacity)
-        self.preview_time.setValue(overlay.start_seconds)
+        self.preview_time.setValue(0 if full_hook else overlay.start_seconds)
         self.update_button.setText("Save hook style" if is_hook else "Update selected")
         self.update_button.setEnabled(True)
         self.remove_button.setEnabled(not is_hook)
@@ -971,13 +997,22 @@ class TextOverlayEditorPanel(QWidget):
     def _draft_overlay(self) -> TextOverlay | None:
         if not self.text.text().strip() or self.duration.value() <= 0:
             return None
+        # Full-video mode displays the effective timing but retains the saved
+        # custom duration/start for when the user switches back.
+        full_hook = (
+            self._selected_overlay_id == HOOK_STYLE_ROW_ID
+            and self.hook_library is not None
+            and self.hook_library.full_video
+        )
+        start = self.hook_library.style.start_seconds if full_hook else self.start.value()
+        duration = self.hook_library.style.duration_seconds if full_hook else self.duration.value()
         try:
             return TextOverlay(
                 text=self.text.text(),
                 **({"overlay_id": HOOK_STYLE_ROW_ID}
                    if self._selected_overlay_id == HOOK_STYLE_ROW_ID else {}),
-                start_seconds=self.start.value(),
-                duration_seconds=self.duration.value(),
+                start_seconds=start,
+                duration_seconds=duration,
                 x=self.x.value(),
                 y=self.y.value(),
                 font_family=self.font_family.currentData(),
@@ -1039,6 +1074,12 @@ class TextOverlayEditorPanel(QWidget):
         )
         pixmap, label = self._preview_frame(item)
         overlay = self._draft_overlay()
+        if (
+            overlay is not None
+            and self._selected_overlay_id == HOOK_STYLE_ROW_ID
+            and self.hook_library is not None
+        ):
+            overlay = self.hook_library.effective_overlay(overlay, self._visual_duration())
         if overlay is not None and not (
             overlay.start_seconds <= timestamp < overlay.end_seconds
         ):

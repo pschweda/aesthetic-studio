@@ -154,6 +154,7 @@ def test_render_only_hook_is_bounded_and_independent(tmp_path, monkeypatch):
     assert "maskedmerge" in graph
     assert graph.count("overlay-0001.txt") == 1  # Not part of the inversion mask.
     assert "vtext1" in graph
+    library.full_video = False
     library.style = replace(library.style, start_seconds=3)
     assert library.apply(timeline, "Not visible") is timeline
 
@@ -421,8 +422,8 @@ def test_rendered_hook_stays_at_top_margin(tmp_path):
     source = tmp_path / "black.png"
     Image.new("RGB", (400, 720), "black").save(source)
     timeline = Timeline(
-        width=400, height=720, frame_rate=10,
-        items=[TimelineItem(str(source), TimelineItemKind.IMAGE, 0, 1)],
+        width=400, height=720, frame_rate=5,
+        items=[TimelineItem(str(source), TimelineItemKind.IMAGE, 0, 4)],
     )
     library = hooks_model.HookLibrary()
     library.style = replace(
@@ -435,7 +436,7 @@ def test_rendered_hook_stays_at_top_margin(tmp_path):
     render_timeline(rendered, output, timeout_seconds=30)
     frame = tmp_path / "frame.png"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(output), "-frames:v", "1", str(frame)],
+        ["ffmpeg", "-v", "error", "-ss", "3.5", "-i", str(output), "-frames:v", "1", str(frame)],
         check=True, timeout=15,
     )
     with Image.open(frame) as image:
@@ -445,3 +446,51 @@ def test_rendered_hook_stays_at_top_margin(tmp_path):
     assert 105 <= top <= 115
     assert left >= 58 and right <= 342
     assert bottom - top > 60  # Multiple visible lines, not merely a centered single line.
+
+
+def test_full_video_default_ignores_saved_fixed_timing_and_round_trips(tmp_path):
+    timeline = Timeline(
+        items=[TimelineItem("clip.png", TimelineItemKind.IMAGE, 0, 15)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(library.style, start_seconds=20)
+    # Legacy files without a timing mode become full-video by default.
+    payload = library.to_dict()
+    del payload["full_video"]
+    library = hooks_model.HookLibrary.from_dict(payload)
+    assert library.full_video
+    rendered = library.apply(timeline, "A hook")
+    overlay = rendered.text_overlays[0]
+    assert overlay.start_seconds == 0
+    assert overlay.end_seconds == 15
+    assert library.style.start_seconds == 20
+    assert library.style.duration_seconds == 3
+    assert not timeline.text_overlays
+    shorter = replace(timeline, items=[replace(timeline.items[0], duration_seconds=1)])
+    assert library.apply(shorter, "Hook").text_overlays[0].duration_seconds == 1
+    library.full_video = False
+    library.style = replace(library.style, start_seconds=4)
+    path = tmp_path / "hooks.json"
+    library.save(path)
+    restored = hooks_model.HookLibrary.load(path)
+    assert restored.full_video is False
+    fixed = restored.apply(timeline, "A hook").text_overlays[0]
+    assert (fixed.start_seconds, fixed.duration_seconds) == (4, 3)
+
+
+def test_hook_default_library_path_is_persisted_and_missing_file_falls_back(
+    tmp_path, monkeypatch,
+):
+    monkeypatch.setattr(hooks_model, "HOOK_LIBRARY_SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(hooks_model, "DEFAULT_HOOK_LIBRARY", tmp_path / "fallback.json")
+    library_path = tmp_path / "custom.json"
+    hooks_model.HookLibrary().save(library_path)
+    hooks_model.set_default_hook_library_path(library_path)
+    assert hooks_model.get_default_hook_library_path() == library_path
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{}")
+    with pytest.raises(ValueError):
+        hooks_model.set_default_hook_library_path(invalid)
+    assert hooks_model.get_default_hook_library_path() == library_path
+    library_path.unlink()
+    assert hooks_model.get_default_hook_library_path() == tmp_path / "fallback.json"
