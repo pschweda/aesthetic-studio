@@ -272,6 +272,7 @@ class RenderThread(QThread):
         self.motion_curve_count = 0
         self.effect_curve_count = 0
         self._cancel_event = threading.Event()
+        self.last_render_progress = ""
 
     def cancel(self) -> None:
         """Request cancellation of soundtrack preparation or FFmpeg rendering."""
@@ -361,10 +362,15 @@ class RenderThread(QThread):
                     f"Rendering variant {index}/{len(variants)}"
                     + (f" (seed {seed})…" if seed is not None else "…")
                 )
+                def report_progress(message: str, *, variant=index) -> None:
+                    self.last_render_progress = message
+                    self.status_changed.emit(f"Variant {variant}/{len(variants)} · {message}")
+
                 render_options = {
                     "overwrite": self.overwrite,
                     "timeout_seconds": self.timeout_seconds,
                     "cancel_check": self._cancel_event.is_set,
+                    "progress_callback": report_progress,
                 }
                 if motion_curves is not None:
                     render_options["image_motion_curves"] = motion_curves
@@ -661,6 +667,7 @@ class RenderSettingsPanel(QWidget):
             self,
         )
         self.status_label.setWordWrap(True)
+        self.status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         root.addWidget(self.status_label)
         root.addStretch(1)
 
@@ -1186,10 +1193,12 @@ class RenderSettingsPanel(QWidget):
         if was_preview and self._preview_directory is not None:
             self._preview_directory.cleanup()
             self._preview_directory = None
+        last_progress = self._thread.last_render_progress if self._thread is not None else ""
         self.status_label.setText(
-            "Preview generation cancelled. No export file was created."
-            if was_preview
-            else "Render cancelled. Any previous output file was left unchanged."
+            ("Preview generation cancelled. No export file was created."
+             if was_preview
+             else "Render cancelled. Any previous output file was left unchanged.")
+            + (f"\nLast status: {last_progress}" if last_progress else "")
         )
         self.render_cancelled.emit()
 

@@ -671,8 +671,11 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
     render_calls = []
 
     def fake_render(
-        received_timeline, output_path, *, overwrite, timeout_seconds, cancel_check=None
+        received_timeline, output_path, *, overwrite, timeout_seconds, cancel_check=None,
+        progress_callback=None,
     ):
+        assert callable(progress_callback)
+        progress_callback("FFmpeg frame 10")
         render_calls.append(
             (received_timeline, output_path, overwrite, timeout_seconds)
         )
@@ -1088,6 +1091,7 @@ def test_render_panel_passes_audio_reactive_curves_from_background_worker(
         timeout_seconds,
         image_motion_curves,
         cancel_check=None,
+        progress_callback=None,
     ):
         render_calls.append(
             (received_timeline, output_path, overwrite, timeout_seconds, image_motion_curves)
@@ -1205,6 +1209,7 @@ def test_render_panel_combines_motion_and_color_effects_from_one_audio_analysis(
         brightness_amount,
         saturation_amount,
         cancel_check=None,
+        progress_callback=None,
     ):
         render_calls.append(
             (image_motion_curves, visual_effect_curves, brightness_amount, saturation_amount)

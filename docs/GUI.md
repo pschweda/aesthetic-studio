@@ -98,7 +98,7 @@ The **Text** tab manages timed text layers on the active project:
 - Set text content, start time and duration in seconds.
 - Set normalized horizontal/vertical position (0 is the left/top edge; 1 is the right/bottom edge).
 - Choose from the installed font families in the font dropdown, or use **System default**. FFmpeg resolves the selected family to a concrete font file for export, including a deterministic system-font fallback when no family is selected. Configure font size, color, opacity and left/center/right alignment. Set independent fade-in and fade-out durations; their sum cannot exceed the text layer duration. The live preview reflects the selected timestamp within those fades. Use the native color picker instead of entering a hex value manually.
-- Apply editable presets for centered titles, lower thirds, top-left labels, soft captions, brat-inspired lime cards, bold karaoke, TikTok captions, minimal subtitles, retro monospace, kinetic word slam, editorial collage, dreamy scroll and depth focus. Presets configure typography and optional animation without changing lyric timing. Use **Save as preset…** to name the current formatting and reuse it across projects and restarts. Saved presets include font, position, margins, colors, opacity, outline, box, fades and animations; they do not store the layer text, start/duration or the separate group effect stacks. Applying a custom preset fits animations and fades to shorter target layers. Update the selected layer (or save hook style) to commit it. The preset file is `.local/text-style-presets.json`.
+- Apply editable presets for centered titles, lower thirds, top-left labels, soft captions, brat-inspired lime cards, bold karaoke, TikTok captions, minimal subtitles, retro monospace, kinetic word slam, editorial collage, dreamy scroll and depth focus. Presets configure typography and optional animation without changing lyric timing. Use **Save as preset…** to name the current formatting and reuse it across projects and restarts. Saved presets include font, position, margins, colors, opacity, outline, box, fades, animations and the current group's ordered text effects (including enabled state, intensity and radius). Select the hook row to save or apply hook effects; otherwise the preset uses the animated text group. Applying a preset replaces only that group's effect stack immediately, even when the saved stack is empty. The layer text and start/duration remain unchanged; animations and fades are fitted to shorter target layers. Update the selected layer (or save hook style) to commit its formatting. Legacy presets without saved effects leave the current effects unchanged until you resave them. The preset file is `.local/text-style-presets.json`.
 - The live preview follows a selectable timeline timestamp and updates as form values change, before committing the edit.
 - Still-image clips are previewed from their source files. Video clips use cached thumbnails in `.local/thumbnails` when an asset ID is available; video playback is not part of this preview.
 - Text layers must end within the visual clip duration; this is checked before an edit is applied.
@@ -281,3 +281,25 @@ for exact identifiers and copyable JSON/CSV examples.
   of the next render's hook. Hooks never modify the saved timeline or its lyrics.
   In custom timing mode the chosen hook is clipped to the visual duration and
   omitted if its start is outside the video. Disable the checkbox to render exactly as before.
+
+### Investigating unusually slow hook renders
+
+The Render tab now reports the FFmpeg frame count, encoded video time, speed
+and elapsed wall time while rendering. It distinguishes filter-graph preparation,
+waiting for the first frame, active encoding and final FFprobe validation. If a
+render is cancelled, the last status stays visible and can be copied.
+
+To compare the same local saved project without changing source files or exporting
+permanent videos, run this from the repository root:
+
+```powershell
+python scripts/benchmark_hook_render.py "E:\Aesthetic\project.json" --timeout 120
+```
+
+It renders no hook, a static hook with no group effects, and the configured hook
+at the project's actual dimensions and frame rate. It uses the startup-default
+hook library unless you provide `--hook-library "path-to-library.json"`. A
+selected hook is chosen with a fixed seed; supply `--hook-text "exact hook text"`
+to repeat a particular hook. This isolates text-rendering overhead, not extra
+GUI-only audio-reactive analysis or seeded visual-variant generation. Each case
+has its own timeout. The temporary MP4 exports are removed afterward.

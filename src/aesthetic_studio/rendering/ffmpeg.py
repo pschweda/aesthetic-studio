@@ -554,7 +554,7 @@ def _text_overlay_filter(
             )
         )
         filters.append(
-            f"[{shadow_text}]gblur=sigma={_number(shadow_radius)}:steps=2{hold}"
+            f"[{shadow_text}]gblur=sigma={_number(shadow_radius)}:steps=2:planes=8{hold}"
             f"[{shadow_blurred}]"
         )
         filters.append(
@@ -770,10 +770,21 @@ def _append_shared_text_glow(
                 f"[{blur_input}]gblur=sigma={_number(radius)}:steps=2,"
                 f"lut=y='val*{_number(strength)}'[{blur_raw}]"
             )
-            filters.append(
-                f"[{blur_raw}][{sharp_mask}]"
-                f"blend=all_expr='A*(255-B)/255'[{blurred_mask}]"
-            )
+            if static_mask:
+                filters.append(
+                    f"[{blur_raw}][{sharp_mask}]"
+                    f"blend=all_expr='A*(255-B)/255'[{blurred_mask}]"
+                )
+            else:
+                inverse_mask = f"{prefix}tglowinverse{group_index}"
+                # The expression A*(255-B)/255 was interpreted for every pixel
+                # of every frame. Invert the mask with a lookup table and use the
+                # native integer multiply blend instead (the same mask operation).
+                filters.append(f"[{sharp_mask}]lut=y='255-val'[{inverse_mask}]")
+                filters.append(
+                    f"[{blur_raw}][{inverse_mask}]"
+                    f"blend=all_mode=multiply[{blurred_mask}]"
+                )
         else:
             filters.append(
                 f"[{current_mask}]alphaextract,"
@@ -1158,7 +1169,7 @@ def _append_typewriter_shadow(
     blurred = f"twshadowblur{index}"
     output = f"twshadowout{index}"
     filters.extend([
-        f"[{current}]gblur=sigma={_number(radius)}:steps=2[{blurred}]",
+        f"[{current}]gblur=sigma={_number(radius)}:steps=2:planes=8[{blurred}]",
         f"[{video_label}][{blurred}]overlay=eof_action=pass:shortest=1[{output}]",
     ])
     sharp_timeline = replace(
@@ -1688,6 +1699,40 @@ class FFmpegRenderResult:
 
 
 
+def _render_progress_text(path: Path, elapsed: float, duration: float) -> str:
+    """Read only the latest completed FFmpeg progress record, even while it writes."""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, 2)
+            stream.seek(max(0, stream.tell() - 8192))
+            lines = stream.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    latest: dict[str, str] = {}
+    pending: dict[str, str] = {}
+    for line in lines:
+        key, separator, value = line.partition("=")
+        if separator:
+            pending[key] = value.strip()
+        if key == "progress" and value in {"continue", "end"}:
+            latest = pending
+            pending = {}
+    try:
+        frame = max(0, int(latest.get("frame", "0")))
+    except ValueError:
+        frame = 0
+    try:
+        rendered_seconds = max(0.0, int(latest.get("out_time_us", "0")) / 1e6)
+    except ValueError:
+        rendered_seconds = 0.0
+    if not frame:
+        return f"FFmpeg initializing / waiting for first frame · {elapsed:.0f} s elapsed"
+    return (
+        f"FFmpeg frame {frame} · {min(rendered_seconds, duration):.1f}/{duration:.1f} s "
+        f"video · speed {latest.get('speed', '?')} · {elapsed:.0f} s elapsed"
+    )
+
+
 def render_timeline(
     timeline: Timeline,
     output_path: str | Path,
@@ -1701,6 +1746,7 @@ def render_timeline(
     brightness_amount: float = 0.08,
     saturation_amount: float = 0.20,
     cancel_check: Callable[[], bool] | None = None,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> FFmpegRenderResult:
     """Execute FFmpeg and verify the resulting MP4 with FFprobe.
 
@@ -1710,6 +1756,7 @@ def render_timeline(
     import os
     import subprocess
     import tempfile
+    import time
 
     from aesthetic_studio.media.models import MediaKind
     from aesthetic_studio.media.probe import MediaProbeError, probe_media
@@ -1736,10 +1783,13 @@ def render_timeline(
     filter_script_path: Path | None = None
     fontconfig_directory: Path | None = None
     text_file_directory: str | None = None
+    progress_path: Path | None = None
     preserve_text_file_directory = False
     process_environment: dict[str, str] | None = None
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
+        if progress_callback is not None:
+            progress_callback("Preparing text layout and FFmpeg filter graph…")
         text_file_paths: dict[tuple[int, int | None], str] = {}
         if any(overlay.text for overlay in timeline.text_overlays):
             text_file_directory = tempfile.mkdtemp(prefix="as_text_")
@@ -1788,10 +1838,19 @@ def render_timeline(
             str(filter_script_path),
         ]
         command_arguments[-1] = str(temporary_path)
+        if progress_callback is not None:
+            progress_descriptor, progress_name = tempfile.mkstemp(
+                prefix="as_progress_", suffix=".txt",
+            )
+            os.close(progress_descriptor)
+            progress_path = Path(progress_name)
+            command_arguments[1:1] = [
+                "-nostats", "-stats_period", "1", "-progress", str(progress_path),
+            ]
         arguments = tuple(command_arguments)
 
         def execute(command: tuple[str, ...]) -> subprocess.CompletedProcess:
-            if cancel_check is None:
+            if cancel_check is None and progress_callback is None:
                 try:
                     return subprocess.run(
                         command,
@@ -1815,10 +1874,10 @@ def render_timeline(
                         f"Could not start FFmpeg: {exc}"
                     ) from exc
 
-            import time
-
-            if cancel_check():
+            if cancel_check is not None and cancel_check():
                 raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
+            if progress_path is not None:
+                progress_path.write_text("", encoding="utf-8")
             try:
                 process = subprocess.Popen(
                     command,
@@ -1832,8 +1891,9 @@ def render_timeline(
                     f"Could not start FFmpeg: {exc}"
                 ) from exc
             started_at = time.monotonic()
+            last_report = -1.0
             while True:
-                if cancel_check():
+                if cancel_check is not None and cancel_check():
                     process.terminate()
                     try:
                         process.communicate(timeout=5)
@@ -1842,14 +1902,30 @@ def render_timeline(
                         process.communicate()
                     raise FFmpegRenderCancelled("FFmpeg render was cancelled.")
                 elapsed = time.monotonic() - started_at
+                if progress_callback is not None and progress_path is not None:
+                    if elapsed - last_report >= 1:
+                        progress_callback(_render_progress_text(
+                            progress_path, elapsed, base_command.duration_seconds,
+                        ))
+                        last_report = elapsed
                 if timeout_seconds is not None and elapsed >= timeout_seconds:
                     process.kill()
                     process.communicate()
+                    detail = (
+                        " " + _render_progress_text(
+                            progress_path, elapsed, base_command.duration_seconds,
+                        ) if progress_path is not None else ""
+                    )
                     raise FFmpegRenderError(
-                        f"FFmpeg render timed out after {timeout_seconds} seconds."
+                        f"FFmpeg render timed out after {timeout_seconds} seconds.{detail}"
                     )
                 try:
                     stdout, stderr = process.communicate(timeout=0.1)
+                    if progress_callback is not None and progress_path is not None:
+                        progress_callback(_render_progress_text(
+                            progress_path, time.monotonic() - started_at,
+                            base_command.duration_seconds,
+                        ))
                     break
                 except subprocess.TimeoutExpired:
                     continue
@@ -1915,6 +1991,8 @@ def render_timeline(
                 "FFmpeg reported success but created an empty output file."
             )
 
+        if progress_callback is not None:
+            progress_callback("FFmpeg finished encoding · verifying output with FFprobe…")
         try:
             asset = probe_media(temporary_path, ffprobe_path=ffprobe_path)
         except MediaProbeError as exc:
@@ -1963,6 +2041,11 @@ def render_timeline(
                 pass
         raise
     finally:
+        if progress_path is not None:
+            try:
+                progress_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         if filter_script_path is not None:
             try:
                 filter_script_path.unlink(missing_ok=True)

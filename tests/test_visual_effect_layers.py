@@ -439,7 +439,9 @@ def test_ffmpeg_renders_combined_inversion_and_gaussian_text_glow(
     output = tmp_path / "combined-effects.mp4"
     command = build_ffmpeg_command(timeline, output, ffmpeg_path=ffmpeg)
 
-    assert "blend=all_expr='A*(255-B)/255'" in command.filter_complex
+    assert "blend=all_mode=multiply" in command.filter_complex
+    assert "lut=y='255-val'" in command.filter_complex
+    assert "blend=all_expr=" not in command.filter_complex
     result = subprocess.run(
         command.arguments,
         capture_output=True,

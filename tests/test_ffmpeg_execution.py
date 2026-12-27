@@ -82,6 +82,8 @@ def test_render_uses_utf8_textfiles_for_overlay_content_and_cleans_them(
     tmp_path: Path, monkeypatch
 ) -> None:
     import tempfile
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.resolve_font_file", lambda _: None)
+
 
     timeline = make_timeline(tmp_path)
     timeline.text_overlays.append(
@@ -182,6 +184,8 @@ def test_failed_lyric_render_retains_textfiles_for_filtergraph_diagnostics(
     tmp_path: Path, monkeypatch
 ) -> None:
     import tempfile
+    monkeypatch.setattr("aesthetic_studio.rendering.ffmpeg.resolve_font_file", lambda _: None)
+
 
     timeline = make_timeline(tmp_path)
     timeline.text_overlays.append(
@@ -490,3 +494,52 @@ def test_windows_render_supplies_temporary_fontconfig_environment(
     assert "Windows&System/Fonts" not in captured["config"]
     assert "<cachedir>" in captured["config"]
     assert not captured["config_path"].exists()
+
+
+def test_progress_tracks_last_complete_record(tmp_path):
+    from aesthetic_studio.rendering.ffmpeg import _render_progress_text
+
+    path = tmp_path / "progress.txt"
+    assert "waiting for first frame" in _render_progress_text(path, 8, 15)
+    path.write_text(
+        "frame=10\nout_time_us=500000\nspeed=0.5x\nprogress=continue\n"
+        "frame=20\nout_time_us=1000000\nspeed=1.0x\nprogress=continue\n"
+        "frame=999\nout_time_us=9999999\n", encoding="utf-8",
+    )
+    message = _render_progress_text(path, 3, 15)
+    assert "frame 20" in message
+    assert "1.0/15.0 s" in message
+    assert "speed 1.0x" in message
+
+
+def test_progress_callback_uses_ffmpeg_progress_file_and_cleans_up(tmp_path, monkeypatch):
+    timeline = make_timeline(tmp_path)
+    output = tmp_path / "progress.mp4"
+    updates = []
+    captured = {}
+
+    class FakeProcess:
+        returncode = 0
+
+        def __init__(self, arguments, **kwargs):
+            path = Path(arguments[arguments.index("-progress") + 1])
+            captured["path"] = path
+            path.write_text(
+                "frame=50\nout_time_us=2000000\nspeed=1.0x\nprogress=end\n",
+                encoding="utf-8",
+            )
+            Path(arguments[-1]).write_bytes(b"rendered")
+
+        def communicate(self, timeout=None):
+            return "", ""
+
+    monkeypatch.setattr(subprocess, "Popen", FakeProcess)
+    monkeypatch.setattr(
+        "aesthetic_studio.media.probe.probe_media",
+        lambda path, ffprobe_path=None: make_probe_asset(Path(path)),
+    )
+    render_timeline(timeline, output, ffmpeg_path="ffmpeg", progress_callback=updates.append)
+    assert "Preparing text layout" in updates[0]
+    assert any("frame 50" in update and "2.0/2.0" in update for update in updates)
+    assert "verifying output" in updates[-1]
+    assert not captured["path"].exists()
