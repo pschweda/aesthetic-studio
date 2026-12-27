@@ -14,7 +14,7 @@ aesthetic-studio-gui
 
 The application supports creating, opening and saving the existing versioned timeline JSON format. The sidebar follows the production workflow: **Music → Generate → Lyrics → Hooks → Text → Timeline → Render → Publishing**. **Media library** has its own button at the bottom of the sidebar, separate from the workflow. The media library browser:
 
-- By default it reads `.local/media-library.json` relative to the application's working directory.
+- Without a saved startup choice it reads `.local/media-library.json` relative to the application's working directory. Use **Set as startup default** to remember the current media library.
 - Use **Choose library…** to select another media-library JSON file.
 - Use **Import folder…** to create or grow the selected library by recursively scanning a media folder. Imports are append-only: files already in the library are not rewritten, files absent from a later scan are not removed, and original media files are never moved or modified. Scanning runs in the background.
 - Use **Refresh** after scanning or updating the library.
@@ -209,7 +209,8 @@ hooks manually or import UTF-8 JSON, CSV (comma or semicolon-separated, with a
 `template` column) or TXT files (one hook per non-empty line). JSON imports can
 also merge confirmed variable values. Imports preserve the active library's
 settings and selection. Use **Open library** to switch to a complete saved
-library. The default library is `.local/hook-library.json`; edits and selection
+library. Use **Set as startup default** in Hooks to remember the open library across
+restarts. The fallback library is `.local/hook-library.json`; edits and selection
 changes are saved automatically. **Save library as** writes a portable copy.
 A missing default library is initialized with 48 editable starter hooks, none
 selected or enabled; use **Add starter hooks** to merge them into an existing
@@ -248,7 +249,10 @@ for exact identifiers and copyable JSON/CSV examples.
   deliberately share the combined pool.
 - Set **Appearance & timing** once for the hook layer (font, size, color, position,
   start, duration, opacity, outline and background box). The default is a static
-  three-second hook near the top of the frame. Hooks are composed above the normal
+  full-video hook near the top of the frame. **Full video** starts the hook at 0
+  seconds and extends it to the end of each generated video, regardless of the
+  previously saved custom duration. Uncheck it to use custom start and duration.
+  Hooks are composed above the normal
   animated text and are unaffected by its text-only effects. Whole-composition
   visual effects still apply. The selected style is stored in the hook library.
 - In **Text**, a bold **Hook (shared style)** row appears below the Animated text
@@ -269,10 +273,11 @@ for exact identifiers and copyable JSON/CSV examples.
   effect stacks. Hook effects are saved in the hook library; animated text effects
   stay with the project. Both stacks are applied to their own text in preview and
   renders. Typewriter animation is limited to 200 characters per resolved text layer.
-- Enable **Include selected hooks in previews and renders** to use the pool. Preview
+- Enable **Include selected hooks in previews and renders** in Hooks (or
+  **Include selected hooks** in Render) to use the pool. Preview
   and a single render each sample one hook. Bulk renders shuffle the selected hooks
   without replacement until each has been used, then reshuffle; variable values are
   sampled separately for each output. A preview is a random sample, not a guarantee
   of the next render's hook. Hooks never modify the saved timeline or its lyrics.
-  The chosen hook is clipped to the visual duration and omitted if its start is
-  outside the video. Disable the checkbox to render exactly as before.
+  In custom timing mode the chosen hook is clipped to the visual duration and
+  omitted if its start is outside the video. Disable the checkbox to render exactly as before.

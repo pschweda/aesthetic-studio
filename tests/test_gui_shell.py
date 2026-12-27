@@ -112,3 +112,62 @@ def test_leaving_text_saves_hook_style_to_render_library(application, tmp_path, 
     assert style.margin_top == 0.15
     assert HookLibrary.load(window.hooks_panel.path).style == style
     window.close()
+
+
+def test_full_video_and_default_libraries_survive_restart(application, tmp_path, monkeypatch):
+    from aesthetic_studio.gui.main_window import MainWindow
+    from aesthetic_studio.gui.text_overlay_panel import HOOK_STYLE_ROW_ID
+    from aesthetic_studio.media.library import MediaLibrary
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    monkeypatch.chdir(tmp_path)
+    media_path = tmp_path / "custom-media.json"
+    MediaLibrary().save(media_path)
+    hook_path = tmp_path / "custom-hooks.json"
+    hook = Hook("A hook for the entire video")
+    HookLibrary([hook], [hook.hook_id], False).save(hook_path)
+    window = MainWindow()
+    window.media_browser.library_path = media_path
+    window.media_browser.reload_library()
+    window.media_browser._set_current_library_as_default()
+    window.hooks_panel.path = hook_path
+    window.hooks_panel.library = HookLibrary.load(hook_path)
+    window.hooks_panel._refresh()
+    window.hooks_panel.library_changed.emit(window.hooks_panel.library)
+    window.hooks_panel._set_current_library_as_default()
+    assert window.hooks_panel.default_library_button.text() == "Startup default"
+    assert window.media_browser.default_library_button.text() == "Startup default"
+    assert "disabled" in window.render_panel.hook_note.text()
+    window.render_panel.include_hooks.setChecked(True)
+    assert window.hooks_panel.enabled.isChecked()
+    assert HookLibrary.load(hook_path).enabled
+    assert "full video" in window.render_panel.hook_note.text()
+    window.close()
+
+    restarted = MainWindow()
+    assert restarted.media_browser.library_path == media_path
+    assert restarted.generation_panel.library_path == media_path
+    assert restarted.render_panel.library_path == media_path
+    assert restarted.hooks_panel.path == hook_path
+    assert restarted.render_panel.hook_library.enabled
+    restarted.project = Timeline(
+        items=[TimelineItem("clip.png", TimelineItemKind.IMAGE, 0, 15)]
+    )
+    restarted._refresh_project_summary()
+    restarted.tabs.setCurrentWidget(restarted.text_panel)
+    panel = restarted.text_panel
+    assert panel.select_overlay(HOOK_STYLE_ROW_ID)
+    assert not panel.duration.isEnabled()
+    panel.preview_time.setValue(12)
+    assert panel.preview._overlay is not None
+    assert panel.preview._overlay.end_seconds == 15
+    restarted.tabs.setCurrentWidget(restarted.hooks_panel)
+    restarted.hooks_panel.full_video.setChecked(False)
+    assert HookLibrary.load(hook_path).full_video is False
+    restarted.tabs.setCurrentWidget(panel)
+    assert panel.select_overlay(HOOK_STYLE_ROW_ID)
+    assert panel.duration.isEnabled()
+    panel.preview_time.setValue(12)
+    assert panel.preview._overlay is None
+    restarted.close()

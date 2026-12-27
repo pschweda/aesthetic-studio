@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import random
 import re
+import tempfile
 import uuid
 from dataclasses import asdict, dataclass, field, replace
 from importlib.resources import files
@@ -24,6 +26,44 @@ DEFAULT_VARIABLE_NAMES = (
 HOOK_OVERLAY_PREFIX = "hook-render-"
 HOOK_STYLE_ROW_ID = "hook-library-style"
 DEFAULT_HOOK_LIBRARY = Path(".local/hook-library.json")
+HOOK_LIBRARY_SETTINGS_PATH = Path(".local/hook-library-settings.json")
+
+
+def get_default_hook_library_path() -> Path:
+    """Return the chosen startup library, falling back when it no longer exists."""
+    try:
+        payload = json.loads(HOOK_LIBRARY_SETTINGS_PATH.read_text(encoding="utf-8"))
+        configured = payload.get("default_library_path") if isinstance(payload, dict) else None
+        if isinstance(configured, str) and configured.strip():
+            path = Path(configured).expanduser()
+            if path.is_file():
+                return path
+    except (OSError, UnicodeError, ValueError):
+        pass
+    return DEFAULT_HOOK_LIBRARY
+
+
+def set_default_hook_library_path(path: str | Path) -> None:
+    """Validate and atomically remember a saved hook library for startup."""
+    destination = Path(path).expanduser().resolve()
+    HookLibrary.load(destination)
+    settings = HOOK_LIBRARY_SETTINGS_PATH
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=settings.parent,
+            prefix=f".{settings.name}.", suffix=".tmp", delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump({"schema_version": 1, "default_library_path": str(destination)}, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, settings)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
 
 
 def normalize_variable_name(name: str) -> str:
@@ -226,8 +266,11 @@ class HookLibrary:
     variables: dict[str, list[str]] = field(default_factory=default_variables)
     variable_selections: dict[str, list[str]] = field(default_factory=dict)
     text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
+    full_video: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.full_video, bool):
+            raise ValueError("Full-video hook timing must be a boolean.")
         if not isinstance(self.enabled, bool):
             raise ValueError("Hook enabled must be a boolean.")
         if not isinstance(self.hooks, list) or not all(
@@ -305,6 +348,7 @@ class HookLibrary:
             "variables": self.variables,
             "variable_selections": self.variable_selections,
             "selected_ids": self.selected_ids, "enabled": self.enabled,
+            "full_video": self.full_video,
             "style": asdict(self.style),
             "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
         }
@@ -331,6 +375,7 @@ class HookLibrary:
             variable_selections=data.get("variable_selections", {}) if data["version"] == 3 else {},
             selected_ids=data.get("selected_ids", []),
             enabled=data.get("enabled", False),
+            full_video=data.get("full_video", True),
             style=TextOverlay(**data["style"]) if "style" in data else default_style(),
             text_effect_layers=[
                 TextEffectLayer(**layer) for layer in data.get("text_effect_layers", [])
@@ -421,24 +466,34 @@ class HookLibrary:
             result.append(self.resolve_hook(hook, random.Random(f"hook-slot:{seed}")))
         return result
 
+    def effective_overlay(self, overlay: TextOverlay, visual_end: float) -> TextOverlay | None:
+        """Fit hook timing to the current video, shared by preview and export."""
+        start = 0.0 if self.full_video else overlay.start_seconds
+        duration = visual_end if self.full_video else min(
+            overlay.duration_seconds, visual_end - start
+        )
+        if duration <= 0:
+            return None
+        total_fade = overlay.fade_in_seconds + overlay.fade_out_seconds
+        fade_scale = min(1.0, duration / total_fade) if total_fade else 1.0
+        return replace(
+            overlay, start_seconds=start, duration_seconds=duration,
+            fade_in_seconds=overlay.fade_in_seconds * fade_scale,
+            fade_out_seconds=overlay.fade_out_seconds * fade_scale,
+            animation_in_seconds=min(overlay.animation_in_seconds, duration),
+            animation_out_seconds=min(overlay.animation_out_seconds, duration),
+        )
+
     def apply(self, timeline: Timeline, text: str | None) -> Timeline:
         """Append a render-only overlay, bounded by the actual visual duration."""
         if text is None:
             return timeline
         end = max((item.end_seconds for item in timeline.items), default=0.0)
-        start = self.style.start_seconds
-        duration = min(self.style.duration_seconds, end - start)
-        if duration <= 0:
+        overlay = self.effective_overlay(self.style, end)
+        if overlay is None:
             return timeline
-        total_fade = self.style.fade_in_seconds + self.style.fade_out_seconds
-        fade_scale = min(1.0, duration / total_fade) if total_fade else 1.0
         overlay = replace(
-            self.style, text=text, duration_seconds=duration,
-            overlay_id=HOOK_OVERLAY_PREFIX + str(uuid.uuid4()),
-            fade_in_seconds=self.style.fade_in_seconds * fade_scale,
-            fade_out_seconds=self.style.fade_out_seconds * fade_scale,
-            animation_in_seconds=min(self.style.animation_in_seconds, duration),
-            animation_out_seconds=min(self.style.animation_out_seconds, duration),
+            overlay, text=text, overlay_id=HOOK_OVERLAY_PREFIX + str(uuid.uuid4()),
         )
         return replace(
             timeline, text_overlays=[*timeline.text_overlays, overlay],

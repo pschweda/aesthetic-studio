@@ -397,6 +397,7 @@ class RenderSettingsPanel(QWidget):
     preview_failed = Signal(str)
     preview_position_changed = Signal(float)
     project_settings_changed = Signal(object)
+    hooks_enabled_changed = Signal(bool)
 
     def __init__(
         self,
@@ -578,9 +579,13 @@ class RenderSettingsPanel(QWidget):
         self.variant_seed_note = QLabel("A fresh random seed is generated for every variant.", self)
         self.variant_seed_note.setWordWrap(True)
         form.addRow("Variant seeds", self.variant_seed_note)
+        self.include_hooks = QCheckBox("Include selected hooks", self)
+        self.include_hooks.setEnabled(False)
+        self.include_hooks.toggled.connect(self.hooks_enabled_changed.emit)
+        form.addRow("Text hooks", self.include_hooks)
         self.hook_note = QLabel("Hook library disabled", self)
         self.hook_note.setWordWrap(True)
-        form.addRow("Text hooks", self.hook_note)
+        form.addRow("", self.hook_note)
 
         root.addLayout(form)
         self.project_label = QLabel("No active project", self)
@@ -666,15 +671,22 @@ class RenderSettingsPanel(QWidget):
         if self._thread_mode != "preview":
             self._clear_preview()
         count = len(library.selected)
+        self.include_hooks.blockSignals(True)
+        self.include_hooks.setEnabled(True)
+        self.include_hooks.setChecked(library.enabled)
+        self.include_hooks.blockSignals(False)
         try:
             self.hook_library.validate_selection()
         except ValueError as exc:
             self.hook_note.setText(str(exc))
             return
-        self.hook_note.setText(
-            f"{count} selected hook(s) — randomized per output"
-            if library.enabled and count else "No hooks will be rendered"
-        )
+        if not count:
+            self.hook_note.setText("No hooks selected. Choose hooks in the Hooks tab.")
+        elif not library.enabled:
+            self.hook_note.setText(f"{count} selected hook(s), but rendering is disabled.")
+        else:
+            timing = "full video" if library.full_video else "custom timing"
+            self.hook_note.setText(f"{count} selected hook(s) — randomized per output · {timing}")
 
     def _hooks_ready(self) -> bool:
         if self.hook_library is not None:
