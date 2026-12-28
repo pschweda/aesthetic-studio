@@ -88,7 +88,8 @@ def test_wheel_over_spinbox_scrolls_parent_without_changing_value(application) -
     content = QWidget()
     content.setMinimumSize(260, 600)
     spin = QSpinBox(content)
-    spin.move(20, 320)
+    # Keep the entire spin box inside the viewport after scrolling to 200.
+    spin.move(20, 280)
     spin.setRange(0, 100)
     spin.setValue(50)
     area.setWidget(content)
