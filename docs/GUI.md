@@ -207,11 +207,16 @@ Projects created before these fields existed remain compatible. Audio-reactive e
 The **Hooks** workspace manages the hook library, templates and variable selection separately from the Text and Lyrics editors. Create
 hooks manually or import UTF-8 JSON, CSV (comma or semicolon-separated, with a
 `template` column) or TXT files (one hook per non-empty line). JSON imports can
-also merge confirmed variable values. Imports preserve the active library's
-settings and selection. Use **Open library** to switch to a complete saved
-library. Use **Set as startup default** in Hooks to remember the open library across
+also merge confirmed variable values. Importing a complete saved JSON library
+restores its checked hooks into the active selection without unchecking existing
+hooks, even if a hook already exists or its ID must be remapped. TXT, CSV and
+lightweight JSON imports without saved selections leave the current checks alone.
+Use **Open library** to switch to a complete saved library and restore its exact
+selection (including an empty selection), render toggle and variable choices.
+Use **Set as startup default** in Hooks to remember the open library across
 restarts. The fallback library is `.local/hook-library.json`; edits and selection
-changes are saved automatically. **Save library as** writes a portable copy.
+changes are saved automatically, even when hook rendering is disabled.
+**Save library as** writes a portable copy including the checked hooks.
 A missing default library is initialized with 48 editable starter hooks, none
 selected or enabled; use **Add starter hooks** to merge them into an existing
 library. See the [Hook variable reference and import formats](HOOK_VARIABLES.md)

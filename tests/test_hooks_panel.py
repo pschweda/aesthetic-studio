@@ -299,3 +299,47 @@ def test_variable_checks_follow_value_removal_and_pool_switch(application):
     dialog.pool_list.setCurrentRow(0)
     assert dialog.value_list.item(0).checkState() == Qt.CheckState.Checked
     assert dialog.value_list.item(1).checkState() == Qt.CheckState.Unchecked
+
+
+def test_saved_hook_selections_restored_by_import_save_as_and_default(
+    application, tmp_path, monkeypatch
+):
+    from PySide6.QtCore import Qt
+
+    from aesthetic_studio.gui.hooks_panel import HookLibraryPanel
+    from aesthetic_studio.text import hooks as hooks_model
+
+    monkeypatch.setattr(
+        hooks_model, "HOOK_LIBRARY_SETTINGS_PATH", tmp_path / "settings.json"
+    )
+    local = Hook("Local choice")
+    incoming = Hook("Saved choice")
+    unselected = Hook("Unchecked choice")
+    active = tmp_path / "active.json"
+    source = tmp_path / "source.json"
+    copy_path = tmp_path / "saved-copy.json"
+    HookLibrary([local], [local.hook_id]).save(active)
+    HookLibrary([incoming, unselected], [incoming.hook_id]).save(source)
+    panel = HookLibraryPanel(path=active)
+
+    monkeypatch.setattr(widgets.QFileDialog, "getOpenFileName", lambda *_: (str(source), ""))
+    panel._import()
+    assert panel.library.selected_ids == [local.hook_id, incoming.hook_id]
+    assert HookLibrary.load(active).selected_ids == panel.library.selected_ids
+    assert "restored 1 saved selections" in panel.sample.text()
+
+    monkeypatch.setattr(
+        widgets.QFileDialog, "getSaveFileName", lambda *_: (str(copy_path), "")
+    )
+    panel._save_as()
+    panel._set_current_library_as_default()
+    panel.close()
+
+    reopened = HookLibraryPanel()
+    assert reopened.path == copy_path
+    assert reopened.library.selected_ids == [local.hook_id, incoming.hook_id]
+    assert [
+        reopened.list.item(i).checkState() for i in range(reopened.list.count())
+    ] == [Qt.CheckState.Checked, Qt.CheckState.Checked, Qt.CheckState.Unchecked]
+    assert not reopened.enabled.isChecked()
+    reopened.close()
