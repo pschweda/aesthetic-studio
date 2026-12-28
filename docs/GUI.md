@@ -35,6 +35,14 @@ aesthetic-studio thumbnails
 PySide6 is an optional dependency; installing or using the CLI does not require the GUI extra. The Timeline tab provides a sequence-review and timing-editing workflow. Select a visual clip and use **Asset sizing** in the inspector to override the generation-wide fit mode for that clip only. The Text tab's editor is vertically scrollable so all text styling and animation controls remain accessible in shorter windows.
 
 
+Mouse-wheel navigation follows the pointer, not keyboard focus. Scroll anywhere
+in the active workspace (including its header) to move its main scroll area.
+Hover a scrollable list, table, text field or timeline to scroll that area instead;
+leaving it returns control to the workspace. A nested area without overflow does
+not trap the wheel. Numeric inputs, sliders and closed dropdowns never change value
+by scrolling. Open dropdown option lists and the timeline's Ctrl/Shift wheel
+shortcuts retain their normal behavior.
+
 ## Generation settings
 
 The **Generate** tab exposes the existing deterministic sequence generator:

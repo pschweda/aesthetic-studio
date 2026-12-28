@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStyle,
     QTabWidget,
     QVBoxLayout,
@@ -288,6 +290,28 @@ class MainWindow(QMainWindow):
         root.addWidget(workspace, 1)
         self.setCentralWidget(shell)
         self.statusBar().showMessage("Ready")
+
+    def primary_scroll_area(self) -> QAbstractScrollArea | None:
+        """Return the active workspace's main wheel target, even over its header."""
+        current = self.tabs.currentWidget()
+        if current is None:
+            return None
+        outer = current.findChild(
+            QScrollArea, options=Qt.FindChildOption.FindDirectChildrenOnly
+        )
+        if outer is not None:
+            return outer
+        # These workspaces have a primary list/canvas rather than a wrapping
+        # scroll area. Smaller lists and tables still win when hovered.
+        if current is self.hooks_panel:
+            return self.hooks_panel.list
+        if current is self.media_browser:
+            return self.media_browser.asset_list
+        if current is self.timeline_panel:
+            return self.timeline_panel.timeline_scroll
+        if current is self.publishing_panel:
+            return self.publishing_panel.table
+        return None
 
     def toggle_navigation(self) -> None:
         """Collapse or restore workspace navigation without changing the active page."""
