@@ -499,6 +499,14 @@ class HookLibraryPanel(QWidget):
         ):
             button = QPushButton(label, self)
             button.clicked.connect(slot)
+            if label == "Import…":
+                button.setToolTip(
+                    "Merge hooks and saved checkmarks into the current library."
+                )
+            elif label == "Open library…":
+                button.setToolTip("Restore a complete library, including saved selections.")
+            elif label == "Save library as…":
+                button.setToolTip("Save a copy including checked hooks and variable selections.")
             toolbar.addWidget(button)
         self.default_library_button = QPushButton("Set as startup default", self)
         self.default_library_button.clicked.connect(self._set_current_library_as_default)
@@ -508,6 +516,9 @@ class HookLibraryPanel(QWidget):
         toolbar.addWidget(self.starter_button)
         layout.addLayout(toolbar)
         self.enabled = QCheckBox("Include selected hooks in previews and renders", self)
+        self.enabled.setToolTip(
+            "Checked hooks are remembered in this library even when rendering is disabled."
+        )
         self.enabled.toggled.connect(self._enable)
         configuration = QHBoxLayout()
         configuration.addWidget(self.enabled, 1)
@@ -692,7 +703,7 @@ class HookLibraryPanel(QWidget):
         except (OSError, ValueError) as exc:
             self._status(f"Not saved: {exc}")
         else:
-            self._status("Saved")
+            self._status("Library and selection saved")
         self._sync_default_button()
         self.library_changed.emit(self.library)
 
@@ -779,6 +790,7 @@ class HookLibraryPanel(QWidget):
         )
         if not path:
             return
+        previous_checks = set(self.library.selected_ids)
         try:
             count = self.library.import_hooks(path)
         except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -786,7 +798,10 @@ class HookLibraryPanel(QWidget):
             return
         self._refresh()
         self._persist()
-        self.sample.setText(f"Imported {count} new hooks.")
+        restored = len(set(self.library.selected_ids) - previous_checks)
+        self.sample.setText(
+            f"Imported {count} new hooks; restored {restored} saved selections."
+        )
 
     def _open(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -802,15 +817,25 @@ class HookLibraryPanel(QWidget):
         self.path = Path(path)
         self.library = library
         self._refresh()
+        self._status(f"Restored {len(self.library.selected)} saved selections")
         self.library_changed.emit(self.library)
 
     def _save_as(self) -> None:
         path, _ = QFileDialog.getSaveFileName(
             self, "Save hook library", str(self.path), "Hook library (*.json)"
         )
-        if path:
-            self.path = Path(path)
-            self._persist()
+        if not path:
+            return
+        destination = Path(path)
+        try:
+            self.library.save(destination)
+        except (OSError, ValueError) as exc:
+            self._status(f"Not saved: {exc}")
+            return
+        self.path = destination
+        self._sync_default_button()
+        self._status("Library and selection saved")
+        self.library_changed.emit(self.library)
 
     def _variables(self) -> None:
         dialog = HookVariablesEditor(self.library, self)

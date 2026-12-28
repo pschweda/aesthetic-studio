@@ -404,12 +404,14 @@ class HookLibrary:
         source = Path(path)
         suffix = source.suffix.lower()
         imported_variables = {}
+        imported_selection: list[str] = []
         if suffix == ".json":
             data = json.loads(source.read_text(encoding="utf-8-sig"))
             if isinstance(data, dict) and "version" in data:
                 imported = self.from_dict(data)
                 incoming = imported.hooks
                 imported_variables = imported.variables
+                imported_selection = imported.selected_ids
             elif isinstance(data, list):
                 incoming = _import_hook_entries(data)
             elif isinstance(data, dict) and "hooks" in data:
@@ -428,25 +430,38 @@ class HookLibrary:
         else:
             raise ValueError("Choose a .json, .csv or .txt hook file.")
         _merge_variables(self.variables, imported_variables)
-        return self._merge_hooks(incoming)
+        return self._merge_hooks(incoming, selected_ids=imported_selection)
 
-    def _merge_hooks(self, incoming: list[Hook]) -> int:
-        existing = {hook.hook_id for hook in self.hooks}
-        signatures = {
-            json.dumps(asdict(hook) | {"hook_id": ""}, sort_keys=True)
-            for hook in self.hooks
-        }
+    def _merge_hooks(
+        self, incoming: list[Hook], *, selected_ids: list[str] | None = None,
+    ) -> int:
+        """Merge templates and map imported checks to the resulting local IDs."""
+        existing = {hook.hook_id: hook for hook in self.hooks}
+        signatures: dict[str, str] = {}
+        for hook in self.hooks:
+            signature = json.dumps(asdict(hook) | {"hook_id": ""}, sort_keys=True)
+            signatures.setdefault(signature, hook.hook_id)
+        imported_checks = set(selected_ids or [])
+        selected = set(self.selected_ids)
         added = []
         for hook in incoming:
+            source_id = hook.hook_id
             signature = json.dumps(asdict(hook) | {"hook_id": ""}, sort_keys=True)
             if signature in signatures:
-                continue
-            if hook.hook_id in existing:
-                hook = replace(hook, hook_id=str(uuid.uuid4()))
-            existing.add(hook.hook_id)
-            signatures.add(signature)
-            added.append(hook)
+                # A saved hook may already be present with a different ID.
+                # Prefer the exact identity if it exists and has the same content.
+                target_id = source_id if existing.get(source_id) == hook else signatures[signature]
+            else:
+                if source_id in existing:
+                    hook = replace(hook, hook_id=str(uuid.uuid4()))
+                target_id = hook.hook_id
+                existing[target_id] = hook
+                signatures[signature] = target_id
+                added.append(hook)
+            if source_id in imported_checks:
+                selected.add(target_id)
         self.hooks.extend(added)
+        self.selected_ids = [hook.hook_id for hook in self.hooks if hook.hook_id in selected]
         self.ensure_references()
         return len(added)
 

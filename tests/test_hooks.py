@@ -608,3 +608,35 @@ def test_real_compatibility_render_keeps_full_video_hook_and_effects(tmp_path):
     )
     with Image.open(frame) as image:
         assert image.convert("L").point(lambda value: 255 if value > 100 else 0).getbbox()
+
+
+def test_saved_library_import_restores_checks_without_replacing_active_selection(tmp_path):
+    existing = hooks_model.Hook("Already checked", hook_id="checked")
+    duplicate = hooks_model.Hook("Identical hook", hook_id="local-duplicate")
+    collision = hooks_model.Hook("Local text", hook_id="collision")
+    library = hooks_model.HookLibrary(
+        [existing, duplicate, collision], [existing.hook_id], enabled=False
+    )
+    source_duplicate = replace(duplicate, hook_id="imported-duplicate")
+    source_collision = replace(collision, template="Imported text")
+    unchecked = hooks_model.Hook("Not selected")
+    source_path = tmp_path / "source.json"
+    hooks_model.HookLibrary(
+        [source_duplicate, source_collision, unchecked],
+        [source_duplicate.hook_id, source_collision.hook_id], enabled=True,
+    ).save(source_path)
+
+    assert library.import_hooks(source_path) == 2
+    assert [hook.template for hook in library.selected] == [
+        "Already checked", "Identical hook", "Imported text",
+    ]
+    assert collision.hook_id not in library.selected_ids
+    assert not library.enabled  # Import does not enable rendering or replace current settings.
+    assert library.import_hooks(source_path) == 0
+    assert len(library.selected) == 3
+
+    path = tmp_path / "merged.json"
+    library.save(path)
+    restored = hooks_model.HookLibrary.load(path)
+    assert restored.selected_ids == library.selected_ids
+    assert restored.selected == library.selected
