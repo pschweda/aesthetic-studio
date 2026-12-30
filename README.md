@@ -32,6 +32,9 @@ Start here:
 4. Review the sequence, lock preferred items or regenerate selected sections.
 5. Add titles, text overlays or synchronized lyrics/subtitles.
 6. Render and export the final video.
+7. Plan a weekly campaign and hand off release schedules to YouTube, Instagram and TikTok.
+   See [serverless publishing workflow](docs/GUI.md#publishing-a-weekly-campaign-without-a-server).
+
 
 ## Technology direction
 
