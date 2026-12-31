@@ -9,6 +9,7 @@ import random
 import re
 import tempfile
 import uuid
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from importlib.resources import files
 from pathlib import Path
@@ -390,6 +391,16 @@ class HookLibrary:
             name: active_pool_values(name, self.variables, self.variable_selections)
             for name in self.variables
         }
+
+    def with_track_metadata(self, *, artist_name: str = "", song_title: str = "") -> HookLibrary:
+        """Return a job-specific snapshot; explicit metadata overrides checked pools."""
+        library = deepcopy(self)
+        for name, value in (("artist name", artist_name), ("song title", song_title)):
+            value = value.strip()
+            if value:
+                library.variables[name] = [value]
+                library.variable_selections[name] = [value]
+        return library
 
     def ensure_references(self) -> None:
         """Register new placeholder names, leaving new pools empty until confirmed."""

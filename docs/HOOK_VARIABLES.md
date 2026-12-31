@@ -209,3 +209,23 @@ Import this CSV with **Import hooks & captions** in Publishing to bring the
 videos and captions into the planner without reshuffling their individual
 captions. Manual caption variations remain a fallback for videos without
 a linked caption. This is local planning, not automatic publication.
+
+## Track details in the Render workspace
+
+Enter **Artist name** and **Song name** separately from the video filename.
+Nonblank fields override the corresponding `[artist name]` and `[song title]`
+pools for every variant in the current render or playback preview, including
+caption-only references. They are fixed throughout a batch; the original
+library, saved variable values, and checkmarks are not changed. Blank fields
+use a single checked library value when the template needs it; multiple checked
+track names require explicit entry to avoid mismatched captions. The fields remain available for
+subsequent renders in the current session; update the song name when changing
+tracks. Existing libraries do not need to be migrated.
+
+For discovery-oriented short videos, keep the on-screen hook focused on the
+listener and put the track identification in the caption, for example:
+
+- Hook: `If [similar artist] is in your rotation, give this a few seconds.`
+- Caption: `Something for your next late-night rotation. Track: [song title] — [artist name].`
+
+The exported CSV and Publishing import use the resolved caption.

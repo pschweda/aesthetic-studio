@@ -80,3 +80,27 @@ def test_manifest_roundtrip_and_publishing_keeps_captions_attached(tmp_path):
         video_captions=dict(pairs),
     )
     assert [row[-1] for row in planned] == [rows[0]["caption"]] * 2 + [rows[1]["caption"]] * 2
+
+
+def test_track_metadata_snapshot_overrides_checked_values_without_mutating_library():
+    hook = Hook(
+        "Try [song title]",
+        caption="[song title] by [artist name] — for fans of [similar artist]."
+    )
+    library = HookLibrary(
+        [hook], [hook.hook_id], True,
+        variables={"song title": ["Old", "Other"], "artist name": ["Old Artist"],
+                   "similar artist": ["Mac Miller"]},
+        variable_selections={"song title": ["Old"], "artist name": []},
+    )
+    before = library.to_dict()
+    snapshot = library.with_track_metadata(artist_name="  New Artist  ", song_title=" New Track ")
+    assert len(snapshot.active_variables["song title"]) == 1
+    assert snapshot.active_variables["artist name"] == ["New Artist"]
+    posts = snapshot.resolve_posts(tuple(range(20)))
+    assert all(post.text == "Try New Track" for post in posts)
+    assert all(post.caption == "New Track by New Artist — for fans of Mac Miller."
+               for post in posts)
+    assert library.to_dict() == before
+    assert library.active_variables["artist name"] == []
+    assert library.with_track_metadata(song_title="   ").active_variables["song title"] == ["Old"]
