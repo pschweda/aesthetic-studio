@@ -82,7 +82,7 @@ project. Each version preserves exact clip boundaries and durations, soundtrack,
 text overlays, lyrics, transitions, output layout and project treatment. The
 media library supplies replacement visuals; video source in-points and still
 image motion are varied deterministically by seed. Output files use the suffix
--seed-S.mp4. Existing files are not replaced unless --overwrite is supplied.
+-NNN-seed-S.mp4 (NNN is the one-based queue position). Existing files are not replaced unless --overwrite is supplied.
 
 
 For CLI generation, pass --beat-aware-durations together with --audio. The

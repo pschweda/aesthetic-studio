@@ -704,7 +704,10 @@ def test_render_panel_runs_renderer_in_background_and_reports_success(
             f"{failed.at(0)[0] if failed.count() else 'no error signal received'}"
         )
     assert completed.count() == 1
-    assert render_calls == [(timeline, str(output), False, None)]
+    assert len(render_calls) == 1
+    assert render_calls[0][0] == timeline
+    assert Path(render_calls[0][1]).name.startswith("result-001-seed-")
+    assert render_calls[0][2:] == (False, None)
     application.processEvents()
     assert "Render complete" in panel.status_label.text()
     assert panel.progress.isHidden()
@@ -2449,7 +2452,7 @@ def test_render_thread_auto_numbers_existing_output_without_overwriting(
     from aesthetic_studio.gui.render_panel import RenderThread
     from aesthetic_studio.rendering import FFmpegRenderResult
 
-    original = tmp_path / "final.mp4"
+    original = tmp_path / "final-001-seed-42.mp4"
     original.write_bytes(b"keep")
     rendered_paths = []
 
@@ -2470,14 +2473,15 @@ def test_render_thread_auto_numbers_existing_output_without_overwriting(
     monkeypatch.setattr("aesthetic_studio.gui.render_panel.render_timeline", fake_render)
     thread = RenderThread(
         Timeline(name="Test"),
-        str(original),
+        str(tmp_path / "final.mp4"),
         overwrite=False,
         auto_rename=True,
+        variant_seeds=(42,),
         timeout_seconds=None,
     )
     thread.run()
 
-    assert rendered_paths == [tmp_path / "final (1).mp4"]
+    assert rendered_paths == [tmp_path / "final-001 (1)-seed-42.mp4"]
     assert original.read_bytes() == b"keep"
     assert rendered_paths[0].read_bytes() == b"new render"
     assert len(thread.results) == 1

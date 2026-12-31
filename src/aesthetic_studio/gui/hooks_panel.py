@@ -35,12 +35,15 @@ from PySide6.QtWidgets import (
 
 from aesthetic_studio.text.hooks import (
     DEFAULT_VARIABLE_NAMES,
+    MAX_CAPTION_HASHTAGS,
     Hook,
     HookLibrary,
     active_pool_values,
     get_default_hook_library_path,
+    normalize_hashtags,
     normalize_variable_name,
     set_default_hook_library_path,
+    suggested_caption,
     variable_names,
 )
 
@@ -334,8 +337,8 @@ class HookEditor(QDialog):
         self.hook = hook
         self.variables = variables if variables is not None else {}
         self.result_hook: Hook | None = None
-        self.setWindowTitle("Edit hook" if hook else "New hook")
-        self.resize(560, 430)
+        self.setWindowTitle("Edit hook & caption" if hook else "New hook & caption")
+        self.resize(600, 600)
         layout = QVBoxLayout(self)
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
@@ -361,12 +364,29 @@ class HookEditor(QDialog):
         insert_button.setEnabled(self.variable_picker.count() > 0)
         insert_button.clicked.connect(self._insert_variable)
         insert_row.addWidget(insert_button)
+        insert_caption = QPushButton("Insert in caption", body)
+        insert_caption.setEnabled(self.variable_picker.count() > 0)
+        insert_caption.clicked.connect(self._insert_caption_variable)
+        insert_row.addWidget(insert_caption)
         form.addRow(insert_row)
         self.reference_status = QLabel("", body)
         self.reference_status.setWordWrap(True)
         self.reference_status.setTextFormat(Qt.TextFormat.PlainText)
         form.addRow(self.reference_status)
+        self.caption = QPlainTextEdit(hook.caption if hook else "", body)
+        self.caption.setPlaceholderText("Leave blank for a matching automatic caption.")
+        self.caption.setMaximumHeight(120)
+        form.addRow("Caption template", self.caption)
+        suggest = QPushButton("Suggest caption from hook", body)
+        suggest.clicked.connect(lambda: self.caption.setPlainText(
+            suggested_caption(self.template.toPlainText().strip(), self.metadata["category"].text())
+        ))
+        form.addRow(suggest)
+        self.hashtags = QLineEdit(hook.hashtags if hook else "", body)
+        self.hashtags.setPlaceholderText("#chillrap #newmusic")
+        form.addRow("Hook-specific hashtags", self.hashtags)
         self.template.textChanged.connect(self._update_references)
+        self.caption.textChanged.connect(self._update_references)
         self._update_references()
         self.metadata = {}
         for name in ("category", "mood", "platform", "tags"):
@@ -386,8 +406,17 @@ class HookEditor(QDialog):
             self.template.insertPlainText(f"[{name}]")
             self.template.setFocus()
 
+    def _insert_caption_variable(self) -> None:
+        name = self.variable_picker.currentData()
+        if name:
+            self.caption.insertPlainText(f"[{name}]")
+            self.caption.setFocus()
+
     def _update_references(self) -> None:
-        names = variable_names(self.template.toPlainText())
+        names = tuple(dict.fromkeys((
+            *variable_names(self.template.toPlainText()),
+            *variable_names(self.caption.toPlainText()),
+        )))
         summary = [
             f"[{name}]: {len(self.variables.get(name, []))} checked"
             for name in names
@@ -399,6 +428,8 @@ class HookEditor(QDialog):
         try:
             self.result_hook = Hook(
                 template=self.template.toPlainText().strip(), **values,
+                caption=self.caption.toPlainText().strip(),
+                hashtags=" ".join(normalize_hashtags(self.hashtags.text())),
                 **({"hook_id": self.hook.hook_id} if self.hook else {}),
             )
         except ValueError as exc:
@@ -529,6 +560,9 @@ class HookLibraryPanel(QWidget):
         self.variables_button = QPushButton("Variables…", self)
         self.variables_button.clicked.connect(self._variables)
         configuration.addWidget(self.variables_button)
+        self.hashtags_button = QPushButton("General hashtags…", self)
+        self.hashtags_button.clicked.connect(self._hashtags)
+        configuration.addWidget(self.hashtags_button)
         style_button = QPushButton("Appearance & timing…", self)
         style_button.clicked.connect(self._style)
         configuration.addWidget(style_button)
@@ -837,6 +871,58 @@ class HookLibraryPanel(QWidget):
         self._status("Library and selection saved")
         self.library_changed.emit(self.library)
 
+    def _hashtags(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("General hashtags")
+        form = QFormLayout(dialog)
+        suggestions = (
+            "#newmusic", "#independentartist", "#musicdiscovery", "#originalmusic",
+            "#chillbeats", "#lofi", "#chillrap", "#hiphop", "#instrumental", "#beats",
+        )
+        saved = normalize_hashtags(self.library.general_hashtags)
+        saved_keys = {tag.casefold() for tag in saved}
+        choices = QListWidget(dialog)
+        for tag in suggestions:
+            item = QListWidgetItem(tag)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if tag.casefold() in saved_keys
+                               else Qt.CheckState.Unchecked)
+            choices.addItem(item)
+        form.addRow("Choose fitting tags", choices)
+        tags = QPlainTextEdit(
+            " ".join(tag for tag in saved if tag.casefold() not in suggestions), dialog
+        )
+        tags.setPlaceholderText("#myartistname #mygenre")
+        form.addRow("Additional hashtags", tags)
+        limit = QSpinBox(dialog)
+        limit.setRange(0, MAX_CAPTION_HASHTAGS)
+        limit.setValue(self.library.hashtag_limit)
+        form.addRow("Maximum per caption", limit)
+        hint = QLabel(
+            "Enter fitting tags separated by spaces or new lines. Hook-specific tags "
+            "take priority; general tags fill remaining slots randomly. Zero disables tags.",
+            dialog,
+        )
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
+            dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            selected = [
+                choices.item(i).text() for i in range(choices.count())
+                if choices.item(i).checkState() == Qt.CheckState.Checked
+            ]
+            self.library.general_hashtags = " ".join(normalize_hashtags(
+                " ".join([*selected, tags.toPlainText()])
+            ))
+            self.library.hashtag_limit = limit.value()
+            self._persist()
+
     def _variables(self) -> None:
         dialog = HookVariablesEditor(self.library, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -867,6 +953,10 @@ class HookLibraryPanel(QWidget):
             return
         rng = random.Random()
         try:
-            self.sample.setText(self.library.resolve_hook(rng.choice(pool), rng))
+            post = rng.choice(pool).resolve_post(
+                rng, self.library.active_variables,
+                self.library.general_hashtags, self.library.hashtag_limit,
+            )
+            self.sample.setText(f"Hook: {post.text}\nCaption: {post.caption}")
         except ValueError as exc:
             self.sample.setText(str(exc))

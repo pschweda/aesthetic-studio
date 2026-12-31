@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from aesthetic_studio.publishing import PublicationQueue, plan_campaign
+from aesthetic_studio.text.post_export import read_post_manifest
 
 
 class PublishingPanel(QWidget):
@@ -36,6 +37,7 @@ class PublishingPanel(QWidget):
         super().__init__(parent)
         self.queue = PublicationQueue(queue_path or Path(".local/publishing.sqlite3"))
         self.pending = []
+        self.video_captions: dict[str, str] = {}
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Publishing planner — local drafts, not live posts"))
         form = QFormLayout()
@@ -49,7 +51,7 @@ class PublishingPanel(QWidget):
         self.strategy = QComboBox()
         self.strategy.addItems(["Balanced", "Random", "Sequential"])
         self.captions = QPlainTextEdit()
-        self.captions.setPlaceholderText("One caption variation per line")
+        self.captions.setPlaceholderText("Manual fallback captions (one variation per line)")
         self.captions.setMaximumHeight(90)
         for label, field in (
             ("Campaign", self.name),
@@ -82,7 +84,8 @@ class PublishingPanel(QWidget):
         buttons = QHBoxLayout()
         for label, callback in (
             ("Import videos", self.import_videos),
-            ("Clear videos", self.videos.clear),
+            ("Import hooks & captions", self.import_manifest),
+            ("Clear videos", self.clear_videos),
             ("Preview campaign", self.preview),
             ("Save preview to queue", self.save),
             ("Show saved queue", self.refresh),
@@ -111,6 +114,28 @@ class PublishingPanel(QWidget):
                 self.videos.addItem(path)
                 existing.add(path)
 
+    def clear_videos(self) -> None:
+        self.videos.clear()
+        self.video_captions.clear()
+
+    def import_manifest(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import render hooks & captions", "", "Render manifest (*.csv)"
+        )
+        if not path:
+            return
+        try:
+            rows = read_post_manifest(Path(path))
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Invalid manifest", str(exc))
+            return
+        existing = {self.videos.item(i).text() for i in range(self.videos.count())}
+        for video, caption in rows:
+            if video not in existing:
+                self.videos.addItem(video)
+                existing.add(video)
+            self.video_captions[video] = caption
+
     def show_rows(self, rows: list[tuple]) -> None:
         self.rows = rows
         self.table.setRowCount(len(rows))
@@ -131,6 +156,7 @@ class PublishingPanel(QWidget):
                 [c.strip() for c in self.captions.toPlainText().splitlines() if c.strip()],
                 self.strategy.currentText(),
                 self.zone.text(),
+                video_captions=self.video_captions,
             )
         except (ValueError, ZoneInfoNotFoundError) as exc:
             self.pending = []

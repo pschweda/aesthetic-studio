@@ -55,6 +55,7 @@ from aesthetic_studio.rendering import (
     render_timeline,
 )
 from aesthetic_studio.text.hooks import HookLibrary
+from aesthetic_studio.text.post_export import queued_output_path, write_post_manifest
 
 
 def _random_variant_seeds(count: int) -> tuple[int, ...]:
@@ -74,15 +75,19 @@ def _mp4_output_path(directory: str | Path, filename: str) -> Path:
     return Path(directory).expanduser() / f"{name}.mp4"
 
 
-def _next_available_output_path(path: str | Path) -> Path:
+def _next_available_output_path(path: str | Path, *, seed_last: bool = False) -> Path:
     """Return path if free, otherwise append the first available numbered suffix."""
     destination = Path(path)
     if not destination.exists():
         return destination
     for number in range(1, 100000):
-        candidate = destination.with_name(
-            f"{destination.stem} ({number}){destination.suffix}"
-        )
+        name = destination.stem
+        if seed_last and "-seed-" in name:
+            prefix, seed = name.rsplit("-seed-", 1)
+            name = f"{prefix} ({number})-seed-{seed}"
+        else:
+            name = f"{name} ({number})"
+        candidate = destination.with_name(f"{name}{destination.suffix}")
         if not candidate.exists():
             return candidate
     raise FileExistsError(f"Could not find an available filename for {destination.name}.")
@@ -249,6 +254,7 @@ class RenderThread(QThread):
         variant_seeds: tuple[int, ...] | None = None,
         hook_library: HookLibrary | None = None,
         hook_compatibility: bool = False,
+        is_preview: bool = False,
         library_path: str | Path = ".local/media-library.json",
         parent: QWidget | None = None,
     ) -> None:
@@ -269,6 +275,8 @@ class RenderThread(QThread):
         self.variant_seeds = variant_seeds
         self.hook_library = deepcopy(hook_library)
         self.hook_compatibility = hook_compatibility
+        self.is_preview = is_preview
+        self.manifest_path: Path | None = None
         self.library_path = Path(library_path)
         self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
@@ -290,7 +298,8 @@ class RenderThread(QThread):
                 raise FFmpegRenderCancelled("Render was cancelled.")
 
             if self.variant_count == 1:
-                variants = ((None, self.timeline),)
+                seed = (self.variant_seeds or _random_variant_seeds(1))[0]
+                variants = ((seed, self.timeline),)
             else:
                 self.status_changed.emit("Preparing seeded visual variants…")
                 library = MediaLibrary.load(self.library_path)
@@ -307,13 +316,9 @@ class RenderThread(QThread):
                 )
                 variants = tuple(zip(seeds, generated, strict=True))
 
-            hook_texts = [None] * len(variants)
+            posts = [None] * len(variants)
             if self.hook_library is not None:
-                hook_seeds = tuple(
-                    seed if seed is not None else _random_variant_seeds(1)[0]
-                    for seed, _ in variants
-                )
-                hook_texts = self.hook_library.resolve_batch(hook_seeds)
+                posts = self.hook_library.resolve_posts(tuple(seed for seed, _ in variants))
 
             emphasis = None
             if self.audio_reactive or self.color_reactive:
@@ -324,18 +329,18 @@ class RenderThread(QThread):
 
             results: list[FFmpegRenderResult] = []
             base_output = Path(self.output_path)
+            manifest_rows = []
+            manifest = _next_available_output_path(
+                base_output.with_name(f"{base_output.stem}-hooks-captions.csv")
+            )
             for index, (seed, timeline) in enumerate(variants, start=1):
                 if self._cancel_event.is_set():
                     raise FFmpegRenderCancelled("Render was cancelled.")
-                output = (
-                    base_output
-                    if seed is None
-                    else base_output.with_name(
-                        f"{base_output.stem}-seed-{seed}{base_output.suffix or '.mp4'}"
-                    )
+                output = base_output if self.is_preview else queued_output_path(
+                    base_output, index, seed
                 )
                 if self.auto_rename:
-                    output = _next_available_output_path(output)
+                    output = _next_available_output_path(output, seed_last=not self.is_preview)
                 motion_curves = None
                 effect_curves = None
                 if self.audio_reactive:
@@ -380,12 +385,27 @@ class RenderThread(QThread):
                     render_options["visual_effect_curves"] = effect_curves
                     render_options["brightness_amount"] = self.brightness_amount
                     render_options["saturation_amount"] = self.saturation_amount
-                if self.hook_library is not None:
-                    timeline = self.hook_library.apply(timeline, hook_texts[index - 1])
+                post = posts[index - 1]
+                if self.hook_library is not None and post is not None:
+                    with_hook = self.hook_library.apply(timeline, post.text)
+                    if with_hook is timeline:
+                        post = None  # The configured hook is outside the visual duration.
+                    timeline = with_hook
                 if self.hook_compatibility:
                     render_options["hook_compatibility"] = True
                 rendered = render_timeline(timeline, str(output), **render_options)
                 results.append(rendered)
+                self.results = tuple(results)
+                self.result = results[0]
+                if not self.is_preview:
+                    manifest_rows.append({
+                        "queue_number": index, "filename": Path(rendered.output_path).name,
+                        "seed": seed, "hook": post.text if post else "",
+                        "caption": post.caption if post else "",
+                        "hashtags": " ".join(post.hashtags) if post else "",
+                    })
+                    write_post_manifest(manifest, manifest_rows)
+                    self.manifest_path = manifest
                 if rendered.startup_recovered:
                     # Avoid paying the startup watchdog cost again for every variant.
                     self.hook_compatibility = True
@@ -941,17 +961,11 @@ class RenderSettingsPanel(QWidget):
             return
 
         variant_count = self.variant_count.value()
-        variant_seeds = _random_variant_seeds(variant_count) if variant_count > 1 else ()
-        planned_outputs = (
-            [output_path]
-            if variant_count == 1
-            else [
-                output_path.with_name(
-                    f"{output_path.stem}-seed-{seed}{output_path.suffix}"
-                )
-                for seed in variant_seeds
-            ]
-        )
+        variant_seeds = _random_variant_seeds(variant_count)
+        planned_outputs = [
+            queued_output_path(output_path, index, seed)
+            for index, seed in enumerate(variant_seeds, 1)
+        ]
         existing_outputs = [path for path in planned_outputs if path.exists()]
         conflict_mode = "number"
         if existing_outputs:
@@ -1119,6 +1133,7 @@ class RenderSettingsPanel(QWidget):
             motion_sync_mode=self.motion_sync_mode.currentData(),
             hook_library=self.hook_library,
             hook_compatibility=self.hook_compatibility.isChecked(),
+            is_preview=True,
             parent=self,
         )
         self._thread.render_succeeded.connect(self._on_preview_render_succeeded)
@@ -1199,6 +1214,8 @@ class RenderSettingsPanel(QWidget):
         if any(item.startup_recovered for item in results):
             self.hook_compatibility.setChecked(True)
             summary += "\nRecovered from hook initialization stall using compatibility mode."
+        if thread is not None and thread.manifest_path is not None:
+            summary += f"\nHooks & captions: {thread.manifest_path}"
         self.status_label.setText(summary)
         self.render_completed.emit(result)
 
