@@ -474,6 +474,22 @@ class RenderSettingsPanel(QWidget):
         self.output_name.textEdited.connect(self._mark_output_name_customized)
         form.addRow("File name", self.output_name)
 
+        self.artist_name = QLineEdit(self)
+        self.artist_name.setPlaceholderText("e.g. nuv.paul")
+        self.artist_name.setToolTip("Overrides [artist name] for this render and preview.")
+        form.addRow("Artist name", self.artist_name)
+        self.song_title = QLineEdit(self)
+        self.song_title.setPlaceholderText("e.g. Greed")
+        self.song_title.setToolTip("Overrides [song title] for this render and preview.")
+        form.addRow("Song name", self.song_title)
+        track_note = QLabel(
+            "Used in hooks and captions. Blank fields use a single checked library value; "
+            "enter a name if there are several.",
+            self,
+        )
+        track_note.setWordWrap(True)
+        form.addRow("", track_note)
+
         self.audio_reactive = QCheckBox(
             "Use soundtrack energy to drive image zoom and pan", self
         )
@@ -702,6 +718,21 @@ class RenderSettingsPanel(QWidget):
         self.status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         root.addWidget(self.status_label)
         root.addStretch(1)
+        self.artist_name.textChanged.connect(self._track_metadata_changed)
+        self.song_title.textChanged.connect(self._track_metadata_changed)
+
+    def _render_hook_library(self) -> HookLibrary | None:
+        if self.hook_library is None:
+            return None
+        return self.hook_library.with_track_metadata(
+            artist_name=self.artist_name.text(), song_title=self.song_title.text()
+        )
+
+    def _track_metadata_changed(self, _text: str) -> None:
+        self._project_revision += 1
+        if self._thread_mode != "preview":
+            self._clear_preview()
+        self._refresh_hook_note()
 
     def set_hook_library(self, library: HookLibrary) -> None:
         """Snapshot the selected hook pool without modifying the project."""
@@ -709,13 +740,37 @@ class RenderSettingsPanel(QWidget):
         self._project_revision += 1
         if self._thread_mode != "preview":
             self._clear_preview()
-        count = len(library.selected)
         self.include_hooks.blockSignals(True)
         self.include_hooks.setEnabled(True)
         self.include_hooks.setChecked(library.enabled)
         self.include_hooks.blockSignals(False)
+        self._refresh_hook_note()
+
+    @staticmethod
+    def _validate_render_hook_library(library: HookLibrary) -> None:
+        if not library.enabled:
+            return
+        references = {name for hook in library.selected for name in hook.references}
+        active = library.active_variables
+        for name, label in (("artist name", "Artist name"), ("song title", "Song name")):
+            if name in references and len(active.get(name, [])) != 1:
+                raise ValueError(
+                    f"Enter {label} in Render, or check exactly one [{name}] value in Variables."
+                )
+        library.validate_selection()
+
+    def _refresh_hook_note(self) -> None:
+        library = self._render_hook_library()
+        if library is None:
+            return
+        count = len(library.selected)
+        for name, control in (("artist name", self.artist_name), ("song title", self.song_title)):
+            values = self.hook_library.active_variables.get(name, [])
+            control.setPlaceholderText(
+                f"Library: {values[0]}" if len(values) == 1 else "Enter current track details"
+            )
         try:
-            self.hook_library.validate_selection()
+            self._validate_render_hook_library(library)
         except ValueError as exc:
             self.hook_note.setText(str(exc))
             return
@@ -728,9 +783,10 @@ class RenderSettingsPanel(QWidget):
             self.hook_note.setText(f"{count} selected hook(s) — randomized per output · {timing}")
 
     def _hooks_ready(self) -> bool:
-        if self.hook_library is not None:
+        library = self._render_hook_library()
+        if library is not None:
             try:
-                self.hook_library.validate_selection()
+                self._validate_render_hook_library(library)
             except ValueError as exc:
                 self.status_label.setText(str(exc))
                 return False
@@ -1006,7 +1062,7 @@ class RenderSettingsPanel(QWidget):
             motion_sync_mode=self.motion_sync_mode.currentData(),
             variant_count=self.variant_count.value(),
             variant_seeds=variant_seeds,
-            hook_library=self.hook_library,
+            hook_library=self._render_hook_library(),
             hook_compatibility=self.hook_compatibility.isChecked(),
             library_path=self.library_path,
             parent=self,
@@ -1131,7 +1187,7 @@ class RenderSettingsPanel(QWidget):
             motion_strength=self.motion_strength.value() / 100,
             motion_sensitivity=self.motion_sensitivity.value(),
             motion_sync_mode=self.motion_sync_mode.currentData(),
-            hook_library=self.hook_library,
+            hook_library=self._render_hook_library(),
             hook_compatibility=self.hook_compatibility.isChecked(),
             is_preview=True,
             parent=self,

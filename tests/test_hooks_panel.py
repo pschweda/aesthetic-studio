@@ -402,3 +402,56 @@ def test_cancelled_batch_manifest_contains_only_completed_renders(
     assert read_post_manifest(worker.manifest_path) == [
         (str(tmp_path / "output-001-seed-8.mp4"), "A matching caption")
     ]
+
+
+def test_render_track_fields_validate_and_supply_job_snapshot(application, tmp_path, monkeypatch):
+    from aesthetic_studio.gui import render_panel
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderResult
+    from aesthetic_studio.text.post_export import read_post_manifest
+
+    hook = Hook("Listen to [song title]", caption="[song title] — [artist name]")
+    library = HookLibrary(
+        [hook], [hook.hook_id], True,
+        variables={"song title": ["Old track", "Another track"], "artist name": ["Old artist"]},
+    )
+    panel = render_panel.RenderSettingsPanel()
+    panel.set_project(Timeline(items=[
+        TimelineItem("image.jpg", TimelineItemKind.IMAGE, 0, 4)
+    ]), None)
+    panel.set_hook_library(library)
+    assert not panel._hooks_ready()
+    assert "Song name" in panel.hook_note.text()
+    panel.song_title.setText("Current song")
+    assert panel._hooks_ready()  # A single checked artist is used when the field is empty.
+    panel.artist_name.setText("Current artist")
+    panel.output_directory.setText(str(tmp_path))
+    panel.output_name.setText("separate-filename")
+    monkeypatch.setattr(render_panel.RenderThread, "start", lambda self: None)
+    rendered = []
+
+    def fake_render(timeline, output, **_kwargs):
+        from pathlib import Path
+
+        Path(output).touch()
+        rendered.append(timeline.text_overlays[-1].text)
+        return FFmpegRenderResult(output, 4, 100, 640, 360, False, ())
+
+    monkeypatch.setattr(render_panel, "render_timeline", fake_render)
+    panel.start_render()
+    worker = panel._thread
+    assert worker is not None
+    panel.artist_name.setText("Next artist")
+    panel.song_title.setText("Next song")
+    worker.run()
+    assert rendered == ["Listen to Current song"]
+    assert read_post_manifest(worker.manifest_path)[0][1] == "Current song — Current artist"
+    assert panel.hook_library.active_variables["song title"] == ["Old track", "Another track"]
+    panel._on_thread_finished()
+    panel.start_preview()
+    preview = panel._thread
+    assert preview is not None
+    assert preview.hook_library.resolve_posts((1,))[0].caption == "Next song — Next artist"
+    assert preview.is_preview
+    panel._on_thread_finished()
+    panel.close()
