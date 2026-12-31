@@ -1366,9 +1366,9 @@ def _run_render(args: argparse.Namespace) -> int:
                 SequenceSettings(seed=args.seed_start, no_repeat_window=1),
             )
             results = []
-            for seed, variant in zip(seeds, variants, strict=True):
+            for index, (seed, variant) in enumerate(zip(seeds, variants, strict=True), 1):
                 destination = output_path.with_name(
-                    f"{output_path.stem}-seed-{seed}{output_path.suffix or '.mp4'}"
+                    f"{output_path.stem}-{index:03d}-seed-{seed}{output_path.suffix or '.mp4'}"
                 )
                 if destination.exists() and not args.overwrite:
                     raise TimelineFileError(

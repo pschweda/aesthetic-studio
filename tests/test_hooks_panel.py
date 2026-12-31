@@ -30,10 +30,17 @@ def test_hook_editor_shared_variables_and_library_selection(application, tmp_pat
     dialog.variable_picker.setCurrentIndex(dialog.variable_picker.findData("genre"))
     dialog._insert_variable()
     dialog.metadata["category"].setText("Discovery")
+    dialog.caption.setPlainText("Listen if you like ")
+    dialog.caption.moveCursor(dialog.caption.textCursor().MoveOperation.End)
+    dialog.variable_picker.setCurrentIndex(dialog.variable_picker.findData("similar artist"))
+    dialog._insert_caption_variable()
+    dialog.hashtags.setText("#newmusic #NewMusic #lofi")
     dialog._save()
     first = dialog.result_hook
     assert first.template == "For fans of [similar artist] and [genre]"
     assert first.references == ("similar artist", "genre")
+    assert first.caption == "Listen if you like [similar artist]"
+    assert first.hashtags == "#newmusic #lofi"
     second = Hook("Another hook", category="Curiosity")
     path = tmp_path / "hooks.json"
     HookLibrary([first, second], variables=variables).save(path)
@@ -41,6 +48,7 @@ def test_hook_editor_shared_variables_and_library_selection(application, tmp_pat
     panel.list.item(0).setCheckState(Qt.CheckState.Checked)
     panel.filters["category"].setCurrentIndex(panel.filters["category"].findData("Curiosity"))
     assert panel.list.count() == 1
+    assert "Listen if you like" not in panel.list.item(0).text()
     panel._select_visible(True)
     assert set(panel.library.selected_ids) == {first.hook_id, second.hook_id}
     panel._select_visible(False)
@@ -99,7 +107,8 @@ def test_render_thread_resolves_hooks_per_variant_without_mutating_project(
     )
     from aesthetic_studio.rendering import FFmpegRenderResult
 
-    first, second = Hook("First [similar artist]"), Hook("Second [similar artist]")
+    first = Hook("First [similar artist]", caption="First caption for [similar artist]")
+    second = Hook("Second [similar artist]", caption="Second caption for [similar artist]")
     library = HookLibrary(
         [first, second], [first.hook_id, second.hook_id], True,
         variables={"similar artist": ["Tyler, The Creator", "Mac Miller"]},
@@ -135,6 +144,15 @@ def test_render_thread_resolves_hooks_per_variant_without_mutating_project(
     }
     assert all(texts[0] == "Lyric" for texts in observed)
     assert [overlay.text for overlay in project.text_overlays] == ["Lyric"]
+    import csv
+
+    with worker.manifest_path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["filename"] for row in rows] == ["output-001-seed-8.mp4", "output-002-seed-9.mp4"]
+    assert [row["hook"] for row in rows] == [texts[1] for texts in observed]
+    assert [row["caption"] for row in rows] == [
+        texts[1].replace(" Tyler", " caption for Tyler") for texts in observed
+    ]
 
 
 def test_saved_shared_variables_refresh_library_and_render_validation(
@@ -343,3 +361,44 @@ def test_saved_hook_selections_restored_by_import_save_as_and_default(
     ] == [Qt.CheckState.Checked, Qt.CheckState.Checked, Qt.CheckState.Unchecked]
     assert not reopened.enabled.isChecked()
     reopened.close()
+
+
+def test_cancelled_batch_manifest_contains_only_completed_renders(
+    application, tmp_path, monkeypatch
+):
+    from aesthetic_studio.gui import render_panel
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderCancelled, FFmpegRenderResult
+    from aesthetic_studio.text.post_export import read_post_manifest
+
+    hook = Hook("A hook", caption="A matching caption")
+    library = HookLibrary([hook], [hook.hook_id], True)
+    project = Timeline(items=[TimelineItem("image.jpg", TimelineItemKind.IMAGE, 0, 4)])
+    monkeypatch.setattr(render_panel.MediaLibrary, "load", lambda _path: type(
+        "Library", (), {"assets": {}}
+    )())
+    monkeypatch.setattr(render_panel, "generate_visual_variants",
+                        lambda timeline, _assets, seeds, _settings: [timeline for _ in seeds])
+    calls = []
+
+    def fake_render(timeline, output, **_kwargs):
+        from pathlib import Path
+
+        calls.append(output)
+        if len(calls) == 2:
+            raise FFmpegRenderCancelled("Cancelled")
+        Path(output).touch()
+        return FFmpegRenderResult(output, 4, 100, 640, 360, False, ())
+
+    monkeypatch.setattr(render_panel, "render_timeline", fake_render)
+    worker = render_panel.RenderThread(
+        project, str(tmp_path / "output.mp4"), overwrite=False,
+        timeout_seconds=None, variant_count=3, variant_seeds=(8, 9, 10),
+        hook_library=library,
+    )
+    worker.run()
+    assert len(worker.results) == 1
+    assert worker.manifest_path is not None
+    assert read_post_manifest(worker.manifest_path) == [
+        (str(tmp_path / "output-001-seed-8.mp4"), "A matching caption")
+    ]

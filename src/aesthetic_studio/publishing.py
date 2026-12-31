@@ -22,9 +22,10 @@ def plan_campaign(
     strategy: str,
     zone: str,
     seed: int = 0,
+    video_captions: dict[str, str] | None = None,
 ) -> list[tuple[str, str, str, str, str, str]]:
     """Assign one distinct video per slot, cross-posted to selected platforms."""
-    if not name.strip() or not videos or not platforms or not captions:
+    if not name.strip() or not videos or not platforms:
         raise ValueError("Campaign, videos, platforms and captions are required.")
     if not 1 <= days <= 366 or not weekdays or not times:
         raise ValueError("Choose a valid date range, weekdays and times.")
@@ -45,11 +46,16 @@ def plan_campaign(
         raise ValueError("No matching publication slots.")
     if len(videos) < len(slots):
         raise ValueError(f"Need {len(slots)} distinct videos; only {len(videos)} supplied.")
+    video_captions = video_captions or {}
+    if not captions and any(not video_captions.get(video) for video in videos[:len(slots)]):
+        raise ValueError("Supply a caption for every scheduled video or manual variations.")
     rng = random.Random(seed)
     order = list(captions)
     rows = []
     for index, slot in enumerate(slots):
-        if strategy == "Random":
+        if video_captions.get(videos[index]):
+            caption = video_captions[videos[index]]
+        elif strategy == "Random":
             caption = rng.choice(captions)
         else:
             if strategy == "Balanced" and index % len(order) == 0:

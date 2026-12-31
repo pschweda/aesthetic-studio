@@ -23,6 +23,8 @@ DEFAULT_VARIABLE_NAMES = (
     "instrument", "time of day", "setting", "season", "occasion",
     "listener type", "song title", "artist name",
 )
+MAX_CAPTION_HASHTAGS = 5
+HASHTAG_PATTERN = re.compile(r"(?<!\w)#[\w]+")
 HOOK_OVERLAY_PREFIX = "hook-render-"
 HOOK_STYLE_ROW_ID = "hook-library-style"
 DEFAULT_HOOK_LIBRARY = Path(".local/hook-library.json")
@@ -114,6 +116,38 @@ def active_pool_values(
     return [value for value in values if value in checked]
 
 
+def normalize_hashtags(text: str) -> list[str]:
+    """Accept comma/space-separated hashtag tokens, preserving order and case."""
+    tags = {}
+    for value in re.split(r"[,;\s]+", text.strip()):
+        token = value.lstrip("#")
+        if token and re.fullmatch(r"\w+", token):
+            tags.setdefault(token.casefold(), "#" + token)
+    return list(tags.values())
+
+
+def suggested_caption(template: str, category: str = "") -> str:
+    """Offline starting point; users can replace it with their own copy."""
+    endings = {
+        "discovery": "Found something new for your rotation? Save it for later.",
+        "mood & vibe": "Let this play for a minute and settle into the feeling.",
+        "activity": "Keep this one around for your next session.",
+        "relatable": "If this feels familiar, you're not the only one.",
+        "curiosity": "Give it a listen and tell me what you hear.",
+        "engagement": "I'd love to know what you think of this one.",
+    }
+    ending = endings.get(category.casefold(), "Save this if it fits your playlist.")
+    return template.rstrip() + "\n" + ending
+
+
+@dataclass(frozen=True)
+class ResolvedHook:
+    hook_id: str
+    text: str
+    caption: str
+    hashtags: tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class Hook:
     template: str
@@ -123,8 +157,12 @@ class Hook:
     tags: str = ""
     hook_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
+    caption: str = ""
+    hashtags: str = ""
+
     def __post_init__(self) -> None:
-        for name in ("template", "category", "mood", "platform", "tags", "hook_id"):
+        for name in ("template", "category", "mood", "platform", "tags", "hook_id",
+                     "caption", "hashtags"):
             if not isinstance(getattr(self, name), str):
                 raise ValueError(f"{name} must be text.")
         if not self.template.strip() or not self.hook_id.strip():
@@ -132,7 +170,7 @@ class Hook:
 
     @property
     def references(self) -> tuple[str, ...]:
-        return variable_names(self.template)
+        return tuple(dict.fromkeys((*variable_names(self.template), *variable_names(self.caption))))
 
     def missing_variables(self, variables: dict[str, list[str]]) -> tuple[str, ...]:
         return tuple(name for name in self.references if not variables.get(name))
@@ -144,9 +182,34 @@ class Hook:
             raise ValueError(f"Check at least one confirmed value in Variables for: {labels}.")
         # A repeated reference uses the same candidate throughout the hook.
         values = {name: rng.choice(variables[name]) for name in self.references}
+        return self._substitute(self.template, values)
+
+    @staticmethod
+    def _substitute(template: str, values: dict[str, str]) -> str:
         return VARIABLE_PATTERN.sub(
-            lambda match: values[normalize_variable_name(match.group(1))], self.template
+            lambda match: values[normalize_variable_name(match.group(1))], template
         )
+
+    def resolve_post(
+        self, rng: random.Random, variables: dict[str, list[str]],
+        general_hashtags: str, hashtag_limit: int,
+    ) -> ResolvedHook:
+        missing = self.missing_variables(variables)
+        if missing:
+            raise ValueError("Missing checked values: " + ", ".join(missing))
+        values = {name: rng.choice(variables[name]) for name in self.references}
+        text = self._substitute(self.template, values)
+        caption = self._substitute(self.caption, values) if self.caption.strip() else (
+            suggested_caption(text, self.category)
+        )
+        inline = HASHTAG_PATTERN.findall(caption)
+        caption = HASHTAG_PATTERN.sub("", caption).strip()
+        general = normalize_hashtags(general_hashtags)
+        rng.shuffle(general)
+        tags = normalize_hashtags(" ".join([*inline, self.hashtags, *general]))[:hashtag_limit]
+        if tags:
+            caption = (caption + "\n\n" + " ".join(tags)).strip()
+        return ResolvedHook(self.hook_id, text, caption, tuple(tags))
 
 
 def _migrate_legacy_hooks(
@@ -216,9 +279,12 @@ def _read_csv_hooks(source: Path) -> list[Hook]:
         try:
             columns = next(csv.reader([header], delimiter=delimiter, strict=True))
             columns = [column.strip().lower() for column in columns]
-            aliases = {"hook": "template", "text": "template"}
+            aliases = {"hook": "template", "text": "template", "caption_template": "caption"}
             fields = [aliases.get(column, column) for column in columns]
-            allowed = {"template", "category", "mood", "platform", "tags", "hook_id"}
+            allowed = {
+                "template", "category", "mood", "platform", "tags", "hook_id",
+                "caption", "hashtags",
+            }
             if "template" not in fields:
                 raise ValueError("CSV needs a template column (or hook/text).")
             if len(set(fields)) != len(fields):
@@ -267,8 +333,15 @@ class HookLibrary:
     variable_selections: dict[str, list[str]] = field(default_factory=dict)
     text_effect_layers: list[TextEffectLayer] = field(default_factory=list)
     full_video: bool = True
+    general_hashtags: str = ""
+    hashtag_limit: int = MAX_CAPTION_HASHTAGS
 
     def __post_init__(self) -> None:
+        if not isinstance(self.general_hashtags, str):
+            raise ValueError("General hashtags must be text.")
+        if (type(self.hashtag_limit) is not int
+                or not 0 <= self.hashtag_limit <= MAX_CAPTION_HASHTAGS):
+            raise ValueError(f"Hashtag limit must be between 0 and {MAX_CAPTION_HASHTAGS}.")
         if not isinstance(self.full_video, bool):
             raise ValueError("Full-video hook timing must be a boolean.")
         if not isinstance(self.enabled, bool):
@@ -349,6 +422,7 @@ class HookLibrary:
             "variable_selections": self.variable_selections,
             "selected_ids": self.selected_ids, "enabled": self.enabled,
             "full_video": self.full_video,
+            "general_hashtags": self.general_hashtags, "hashtag_limit": self.hashtag_limit,
             "style": asdict(self.style),
             "text_effect_layers": [asdict(layer) for layer in self.text_effect_layers],
         }
@@ -376,6 +450,8 @@ class HookLibrary:
             selected_ids=data.get("selected_ids", []),
             enabled=data.get("enabled", False),
             full_video=data.get("full_video", True),
+            general_hashtags=data.get("general_hashtags", ""),
+            hashtag_limit=data.get("hashtag_limit", MAX_CAPTION_HASHTAGS),
             style=TextOverlay(**data["style"]) if "style" in data else default_style(),
             text_effect_layers=[
                 TextEffectLayer(**layer) for layer in data.get("text_effect_layers", [])
@@ -466,6 +542,9 @@ class HookLibrary:
         return len(added)
 
     def resolve_batch(self, seeds: tuple[int, ...]) -> list[str | None]:
+        return [post.text if post else None for post in self.resolve_posts(seeds)]
+
+    def resolve_posts(self, seeds: tuple[int, ...]) -> list[ResolvedHook | None]:
         if not self.enabled or not self.selected:
             return [None] * len(seeds)
         self.validate_selection()
@@ -478,7 +557,10 @@ class HookLibrary:
                 bag = pool.copy()
                 rng.shuffle(bag)
             hook = bag.pop()
-            result.append(self.resolve_hook(hook, random.Random(f"hook-slot:{seed}")))
+            result.append(hook.resolve_post(
+                random.Random(f"hook-slot:{seed}"), self.active_variables,
+                self.general_hashtags, self.hashtag_limit,
+            ))
         return result
 
     def effective_overlay(self, overlay: TextOverlay, visual_end: float) -> TextOverlay | None:

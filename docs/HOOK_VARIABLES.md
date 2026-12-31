@@ -181,3 +181,31 @@ mood and vibe, activity, relatable, curiosity and engagement hooks aimed at
 independent music promotion. They are starting points, not performance-tested
 claims or guarantees. The bundled source can also be inspected or imported
 directly: [starter_hooks.json](../src/aesthetic_studio/text/starter_hooks.json).
+
+## Hook-linked captions and hashtags
+
+The hook list stays focused on selecting hooks. Open **New hook** or **Edit**
+to add an optional social caption template and hook-specific hashtags. Caption
+templates support the same shared variables as hooks; both resolve against the
+same sampled values for each video. A blank caption gets an offline, editable
+suggestion based on the hook and its category. Caption-only variables also need
+checked values. The **Random sample** action previews the matched pair.
+
+Use **General hashtags…** to choose broad music tags and/or enter custom tags.
+The library saves the pool and a maximum of 0–5 hashtags per caption. Inline
+caption hashtags and hook-specific tags have priority, duplicates are removed
+case-insensitively, and general tags fill remaining slots in seeded random order.
+Zero disables hashtags. Existing libraries still load without changes; JSON
+libraries persist the new fields and CSV hook imports accept optional `caption`
+and `hashtags` columns.
+
+Final GUI renders are named `name-001-seed-123.mp4`, `name-002-seed-456.mp4`,
+and so on. The single-video render preserves the existing visuals and its
+seed is used for hook/caption assignment. The companion UTF-8
+`name-hooks-captions.csv` lists successful exports in queue order, with actual
+filenames, seeds, resolved hook text, complete caption and hashtags. Already
+completed rows survive cancellation; previews do not write a manifest.
+Import this CSV with **Import hooks & captions** in Publishing to bring the
+videos and captions into the planner without reshuffling their individual
+captions. Manual caption variations remain a fallback for videos without
+a linked caption. This is local planning, not automatic publication.

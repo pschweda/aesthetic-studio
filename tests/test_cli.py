@@ -1167,7 +1167,7 @@ def test_render_command_renders_multiple_seeded_variants(
     assert _run_render(args)==0
     report=json.loads(capsys.readouterr().out)
     assert report["variant_count"]==2
-    assert [p.name for _,p in rendered]==["out-seed-10.mp4","out-seed-11.mp4"]
+    assert [p.name for _,p in rendered]==["out-001-seed-10.mp4","out-002-seed-11.mp4"]
     assert [(i.start_seconds,i.duration_seconds) for i in rendered[0][0].items] == [
         (i.start_seconds,i.duration_seconds) for i in rendered[1][0].items
     ]
