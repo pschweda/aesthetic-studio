@@ -907,3 +907,88 @@ def test_legacy_style_preset_leaves_existing_effects_unchanged(application, tmp_
     assert panel.save_text_preset("new")
     assert json.loads(path.read_text(encoding="utf-8"))["version"] == 2
     assert json.loads(path.read_text(encoding="utf-8"))["presets"]["old"]["effects"] is None
+
+
+def test_hook_effects_clear_outline_and_all_shadows_and_save_library(
+    application, tmp_path, monkeypatch
+):
+    from dataclasses import replace
+
+    from PySide6.QtWidgets import QDialog
+
+    from aesthetic_studio.gui.hooks_panel import HookLibraryPanel
+    from aesthetic_studio.project.models import TextOverlay
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    hook = Hook("A hook")
+    library = HookLibrary([hook], [hook.hook_id], True)
+    library.style = replace(
+        library.style, shadow_x=3, shadow_y=7, shadow_color="#112233"
+    )
+    library.text_effect_layers = [
+        TextEffectLayer("drop-shadow", 0.6, radius=8),
+        TextEffectLayer("soft-blur", 0.4),
+        TextEffectLayer("drop-shadow", 0.2, radius=0),
+    ]
+    path = tmp_path / "hooks.json"
+    library.save(path)
+    hooks = HookLibraryPanel(path=path)
+    panel = TextOverlayEditorPanel()
+    timeline = _timeline()
+    lyric = TextOverlay("Lyric", 0, 2, shadow_x=4, outline_width=3)
+    timeline.text_overlays = [lyric]
+    timeline.text_effect_layers = [TextEffectLayer("drop-shadow", 0.5)]
+    panel.set_timeline(timeline)
+    panel.set_hook_library(hooks.library)
+    hooks.library_changed.connect(panel.set_hook_library)
+    panel.hook_style_changed.connect(hooks.set_hook_style)
+    panel.hook_effects_changed.connect(hooks.set_hook_effects)
+    panel.table.selectRow(1)
+    panel.font_size.setValue(111)  # Keep the draft when saving effects.
+
+    def accept_effects(dialog):
+        assert dialog.outline_width.value() == 2  # Existing default is visible.
+        assert (dialog.shadow_x.value(), dialog.shadow_y.value()) == (3, 7)
+        dialog.clear_shadow_button.click()
+        assert dialog.style.outline_width == dialog.style.shadow_x == dialog.style.shadow_y == 0
+        assert [layer.enabled for layer in dialog.layers] == [False, True, False]
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(EffectStackDialog, "exec", accept_effects)
+    panel.edit_hook_effects()
+    saved = HookLibrary.load(path)
+    assert saved.style.outline_width == saved.style.shadow_x == saved.style.shadow_y == 0
+    assert saved.style.shadow_color == "#112233"
+    assert saved.style.font_size == 111
+    assert [layer.enabled for layer in saved.text_effect_layers] == [False, True, False]
+    assert panel.outline_width.value() == panel.shadow_x.value() == panel.shadow_y.value() == 0
+    assert panel.commit_hook_style()
+    assert HookLibrary.load(path).style == saved.style
+    assert panel.timeline.text_overlays == [lyric]
+    assert panel.timeline.text_effect_layers == timeline.text_effect_layers
+    hooks.close()
+    panel.close()
+
+
+def test_hook_effects_cancel_leaves_outline_and_shadows_untouched(application, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+
+    from aesthetic_studio.text.hooks import Hook, HookLibrary
+
+    hook = Hook("A hook")
+    library = HookLibrary([hook], [hook.hook_id], True)
+    panel = TextOverlayEditorPanel()
+    panel.set_timeline(_timeline())
+    panel.set_hook_library(library)
+    changes = QSignalSpy(panel.hook_style_changed)
+    effects = QSignalSpy(panel.hook_effects_changed)
+
+    def cancel(dialog):
+        dialog.clear_shadow_button.click()
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(EffectStackDialog, "exec", cancel)
+    panel.edit_hook_effects()
+    assert panel.hook_library.style == library.style
+    assert changes.count() == effects.count() == 0
+    panel.close()

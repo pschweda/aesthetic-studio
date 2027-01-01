@@ -201,10 +201,20 @@ and `hashtags` columns.
 
 Final GUI renders are named `name-001-seed-123.mp4`, `name-002-seed-456.mp4`,
 and so on. The single-video render preserves the existing visuals and its
-seed is used for hook/caption assignment. The companion UTF-8
-`name-hooks-captions.csv` lists successful exports in queue order, with actual
-filenames, seeds, resolved hook text, complete caption and hashtags. Already
-completed rows survive cancellation; previews do not write a manifest.
+seed is used for hook/caption assignment. Each output folder has one companion
+UTF-8 `hooks-captions.csv` (or its existing legacy caption filename). Subsequent
+render jobs append to that file regardless of their output filenames. The CSV
+shows batch number, within-batch queue number (starting at 1 for every job),
+actual filename, seed, resolved hook, complete caption and hashtags. For two
+batches of seven, it contains batch 1 rows 1–7 followed by batch 2 rows 1–7.
+Completed rows survive cancellation; previews do not write a manifest. If you
+replace an existing MP4, its latest caption replaces the old assignment.
+
+Existing `name-hooks-captions.csv` exports are automatically recognized. If
+multiple legacy exports already exist in the folder, they are consolidated in
+an already consolidated file, or the oldest legacy file, with the other
+originals moved to `.caption-manifest-backups` only after a successful combined
+write. Use a separate output folder for a separate song or campaign.
 Import this CSV with **Import hooks & captions** in Publishing to bring the
 videos and captions into the planner without reshuffling their individual
 captions. Manual caption variations remain a fallback for videos without
@@ -229,3 +239,14 @@ listener and put the track identification in the caption, for example:
 - Caption: `Something for your next late-night rotation. Track: [song title] — [artist name].`
 
 The exported CSV and Publishing import use the resolved caption.
+
+## Remove a hook outline or shadow
+
+In **Text → Hook text effects…**, the Built-in hook outline and shadow section
+shows the actual style values (including the 2 px outline of new hook
+libraries), separately from the ordered effect stack. Set Outline width to
+zero to remove the outline and both shadow offsets to zero to remove the
+built-in hard shadow. **Turn off outline and shadow** does all three and
+disables any Drop shadow layers, without removing their saved settings or
+changing other effects. Save to persist the changes in the hook library.
+Animated text styles and effects are unaffected.

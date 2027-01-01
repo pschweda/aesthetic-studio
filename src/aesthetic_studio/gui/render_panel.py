@@ -55,7 +55,7 @@ from aesthetic_studio.rendering import (
     render_timeline,
 )
 from aesthetic_studio.text.hooks import HookLibrary
-from aesthetic_studio.text.post_export import queued_output_path, write_post_manifest
+from aesthetic_studio.text.post_export import FolderPostManifest, queued_output_path
 
 
 def _random_variant_seeds(count: int) -> tuple[int, ...]:
@@ -277,6 +277,7 @@ class RenderThread(QThread):
         self.hook_compatibility = hook_compatibility
         self.is_preview = is_preview
         self.manifest_path: Path | None = None
+        self.manifest_batch: int | None = None
         self.library_path = Path(library_path)
         self.results: tuple[FFmpegRenderResult, ...] = ()
         self.motion_curve_count = 0
@@ -329,10 +330,7 @@ class RenderThread(QThread):
 
             results: list[FFmpegRenderResult] = []
             base_output = Path(self.output_path)
-            manifest_rows = []
-            manifest = _next_available_output_path(
-                base_output.with_name(f"{base_output.stem}-hooks-captions.csv")
-            )
+            manifest = None if self.is_preview else FolderPostManifest(base_output.parent)
             for index, (seed, timeline) in enumerate(variants, start=1):
                 if self._cancel_event.is_set():
                     raise FFmpegRenderCancelled("Render was cancelled.")
@@ -397,15 +395,15 @@ class RenderThread(QThread):
                 results.append(rendered)
                 self.results = tuple(results)
                 self.result = results[0]
-                if not self.is_preview:
-                    manifest_rows.append({
+                if manifest is not None:
+                    manifest.append({
                         "queue_number": index, "filename": Path(rendered.output_path).name,
                         "seed": seed, "hook": post.text if post else "",
                         "caption": post.caption if post else "",
                         "hashtags": " ".join(post.hashtags) if post else "",
                     })
-                    write_post_manifest(manifest, manifest_rows)
-                    self.manifest_path = manifest
+                    self.manifest_path = manifest.path
+                    self.manifest_batch = manifest.batch_number
                 if rendered.startup_recovered:
                     # Avoid paying the startup watchdog cost again for every variant.
                     self.hook_compatibility = True
@@ -1271,7 +1269,9 @@ class RenderSettingsPanel(QWidget):
             self.hook_compatibility.setChecked(True)
             summary += "\nRecovered from hook initialization stall using compatibility mode."
         if thread is not None and thread.manifest_path is not None:
-            summary += f"\nHooks & captions: {thread.manifest_path}"
+            summary += (
+                f"\nHooks & captions (batch {thread.manifest_batch}): {thread.manifest_path}"
+            )
         self.status_label.setText(summary)
         self.render_completed.emit(result)
 
@@ -1287,11 +1287,18 @@ class RenderSettingsPanel(QWidget):
             self._preview_directory.cleanup()
             self._preview_directory = None
         last_progress = self._thread.last_render_progress if self._thread is not None else ""
+        thread = self._thread
+        summary = (
+            "Preview generation cancelled. No export file was created."
+            if was_preview else "Render cancelled."
+        )
+        if not was_preview and thread is not None and thread.manifest_path is not None:
+            summary += (
+                f" {len(thread.results)} completed video(s) kept."
+                f"\nHooks & captions (batch {thread.manifest_batch}): {thread.manifest_path}"
+            )
         self.status_label.setText(
-            ("Preview generation cancelled. No export file was created."
-             if was_preview
-             else "Render cancelled. Any previous output file was left unchanged.")
-            + (f"\nLast status: {last_progress}" if last_progress else "")
+            summary + (f"\nLast status: {last_progress}" if last_progress else "")
         )
         self.render_cancelled.emit()
 
