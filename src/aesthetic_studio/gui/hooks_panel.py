@@ -452,7 +452,9 @@ class HookStyleEditor(QDialog):
             ("y", "Vertical position (0–1)", 0, 1, 2),
             ("font_size", "Maximum font size (px)", 1, 1000, 0),
             ("opacity", "Opacity (0–1)", 0, 1, 2),
-            ("outline_width", "Outline width (px)", 0, 20, 0),
+            ("outline_width", "Outline width (px; 0 = off)", 0, 20, 0),
+            ("shadow_x", "Shadow horizontal offset (px)", 0, 50, 0),
+            ("shadow_y", "Shadow vertical offset (px)", 0, 50, 0),
         ):
             control = QDoubleSpinBox(self) if decimals else QSpinBox(self)
             if decimals:
@@ -477,6 +479,8 @@ class HookStyleEditor(QDialog):
         layout.addRow("Text color (#RRGGBB)", self.color)
         self.outline = QLineEdit(style.outline_color, self)
         layout.addRow("Outline color (#RRGGBB)", self.outline)
+        self.shadow = QLineEdit(style.shadow_color, self)
+        layout.addRow("Shadow color (#RRGGBB)", self.shadow)
         self.alignment = QComboBox(self)
         self.alignment.addItems(["left", "center", "right", "justify"])
         self.alignment.setCurrentText(style.alignment)
@@ -497,12 +501,13 @@ class HookStyleEditor(QDialog):
     def _save(self) -> None:
         try:
             if not all(re.fullmatch(r"#[0-9a-fA-F]{6}", control.text().strip())
-                       for control in (self.color, self.outline)):
+                       for control in (self.color, self.outline, self.shadow)):
                 raise ValueError("Colors must use #RRGGBB.")
             self.style = replace(
                 self.style, **{key: control.value() for key, control in self.numbers.items()},
                 font_family=self.font.currentData(), color=self.color.text().strip(),
-                outline_color=self.outline.text().strip(), alignment=self.alignment.currentText(),
+                outline_color=self.outline.text().strip(), shadow_color=self.shadow.text().strip(),
+                alignment=self.alignment.currentText(),
                 dynamic_font_size=self.fit.isChecked(), box_enabled=self.box.isChecked(),
             )
         except ValueError as exc:

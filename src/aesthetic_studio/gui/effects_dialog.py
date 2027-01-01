@@ -9,14 +9,21 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
+    QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
+
+from aesthetic_studio.project.models import TextOverlay
 
 
 class EffectStackDialog(QDialog):
@@ -182,3 +189,80 @@ class EffectStackDialog(QDialog):
             return
         self.layers[row], self.layers[target] = self.layers[target], self.layers[row]
         self._refresh(target)
+
+
+class HookEffectStackDialog(EffectStackDialog):
+    """Expose native hook outline/offsets alongside its ordered effect layers."""
+
+    def __init__(
+        self, title: str, effect_model: type, effect_choices: tuple[tuple[str, str], ...],
+        layers: list, style: TextOverlay, parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(title, effect_model, effect_choices, layers, parent, radius_field="radius")
+        self.base_style = style
+        self.resize(600, 630)
+        styling = QGroupBox("Built-in hook outline and shadow", self)
+        form = QFormLayout(styling)
+        hint = QLabel(
+            "These settings are part of the text style, not the effect stack. "
+            "An outline can look like a shadow. Set widths and offsets to zero to disable them.",
+            styling,
+        )
+        hint.setWordWrap(True)
+        form.addRow(hint)
+        self.outline_width = QSpinBox(styling)
+        self.outline_width.setRange(0, 20)
+        self.outline_width.setSuffix(" px")
+        self.outline_width.setValue(style.outline_width)
+        form.addRow("Outline width (0 = off)", self.outline_width)
+        self.outline_color = QLineEdit(style.outline_color, styling)
+        form.addRow("Outline color", self.outline_color)
+        self.shadow_x = QSpinBox(styling)
+        self.shadow_y = QSpinBox(styling)
+        for label, control, value in (
+            ("Shadow horizontal offset", self.shadow_x, style.shadow_x),
+            ("Shadow vertical offset", self.shadow_y, style.shadow_y),
+        ):
+            control.setRange(0, 50)
+            control.setSuffix(" px")
+            control.setValue(value)
+            form.addRow(label, control)
+        self.shadow_color = QLineEdit(style.shadow_color, styling)
+        form.addRow("Shadow color (also used by Drop shadow layers)", self.shadow_color)
+        self.clear_shadow_button = QPushButton("Turn off outline and shadow", styling)
+        self.clear_shadow_button.setToolTip(
+            "Set outline and both offsets to zero and disable all Drop shadow layers. "
+            "Other effects are unchanged."
+        )
+        self.clear_shadow_button.clicked.connect(self._clear_outline_and_shadow)
+        form.addRow(self.clear_shadow_button)
+        self.layout().insertWidget(0, styling)
+
+    @property
+    def style(self) -> TextOverlay:
+        return replace(
+            self.base_style,
+            outline_width=self.outline_width.value(),
+            outline_color=self.outline_color.text().strip(),
+            shadow_x=self.shadow_x.value(), shadow_y=self.shadow_y.value(),
+            shadow_color=self.shadow_color.text().strip(),
+        )
+
+    def _clear_outline_and_shadow(self) -> None:
+        self.outline_width.setValue(0)
+        self.shadow_x.setValue(0)
+        self.shadow_y.setValue(0)
+        selected = self.list.currentRow()
+        self.layers = [
+            replace(layer, enabled=False) if layer.effect == "drop-shadow" else layer
+            for layer in self.layers
+        ]
+        self._refresh(selected)
+
+    def accept(self) -> None:
+        try:
+            _ = self.style
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid hook style", str(exc))
+            return
+        super().accept()

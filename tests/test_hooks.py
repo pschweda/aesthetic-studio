@@ -640,3 +640,29 @@ def test_saved_library_import_restores_checks_without_replacing_active_selection
     restored = hooks_model.HookLibrary.load(path)
     assert restored.selected_ids == library.selected_ids
     assert restored.selected == library.selected
+
+
+def test_hook_outline_and_shadow_can_be_disabled_in_render_graph(tmp_path):
+    (tmp_path / "image.png").touch()
+    timeline = Timeline(
+        width=320, height=640, frame_rate=10,
+        items=[TimelineItem(str(tmp_path / "image.png"), TimelineItemKind.IMAGE, 0, 4)],
+    )
+    library = hooks_model.HookLibrary()
+    library.style = replace(library.style, shadow_x=3, shadow_y=4)
+    library.text_effect_layers = [TextEffectLayer("drop-shadow", 0.6, radius=0)]
+    styled = build_ffmpeg_command(
+        library.apply(timeline, "A hook"), tmp_path / "styled.mp4", ffmpeg_path="ffmpeg"
+    ).filter_complex
+    assert "borderw=2" in styled
+    assert "shadowx=3" in styled and "shadowy=4" in styled
+    library.style = replace(library.style, outline_width=0, shadow_x=0, shadow_y=0)
+    library.text_effect_layers = [
+        replace(layer, enabled=False) for layer in library.text_effect_layers
+    ]
+    plain = build_ffmpeg_command(
+        library.apply(timeline, "A hook"), tmp_path / "plain.mp4", ffmpeg_path="ffmpeg"
+    ).filter_complex
+    assert "borderw=" not in plain
+    assert "shadowx=" not in plain and "shadowy=" not in plain
+    assert "tshadow" not in plain

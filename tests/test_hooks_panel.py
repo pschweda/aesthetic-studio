@@ -455,3 +455,46 @@ def test_render_track_fields_validate_and_supply_job_snapshot(application, tmp_p
     assert preview.is_preview
     panel._on_thread_finished()
     panel.close()
+
+
+def test_render_worker_appends_independent_batches_to_folder_manifest(
+    application, tmp_path, monkeypatch
+):
+    import csv
+    from pathlib import Path
+
+    from aesthetic_studio.gui import render_panel
+    from aesthetic_studio.project.models import Timeline, TimelineItem, TimelineItemKind
+    from aesthetic_studio.rendering import FFmpegRenderResult
+    from aesthetic_studio.text.post_export import read_post_manifest
+
+    timeline = Timeline(items=[TimelineItem("image.jpg", TimelineItemKind.IMAGE, 0, 4)])
+    hook = Hook("A hook", caption="A matching caption #music")
+    library = HookLibrary([hook], [hook.hook_id], True)
+    monkeypatch.setattr(render_panel.MediaLibrary, "load", lambda _path: type(
+        "Library", (), {"assets": {}}
+    )())
+    monkeypatch.setattr(render_panel, "generate_visual_variants",
+                        lambda timeline, _assets, seeds, _settings: [timeline for _ in seeds])
+
+    def fake_render(timeline, output, **_kwargs):
+        Path(output).touch()
+        return FFmpegRenderResult(output, 4, 100, 640, 360, False, ())
+
+    monkeypatch.setattr(render_panel, "render_timeline", fake_render)
+    for name in ("verse", "chorus"):
+        worker = render_panel.RenderThread(
+            timeline, str(tmp_path / f"{name}.mp4"), overwrite=False,
+            timeout_seconds=None, variant_count=7, variant_seeds=tuple(range(1, 8)),
+            hook_library=library,
+        )
+        worker.run()
+        assert len(worker.results) == 7
+    assert worker.manifest_path == tmp_path / "hooks-captions.csv"
+    assert list(tmp_path.glob("*.csv")) == [worker.manifest_path]
+    with worker.manifest_path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [(row["batch_number"], row["queue_number"]) for row in rows] == [
+        (str(batch), str(index)) for batch in (1, 2) for index in range(1, 8)
+    ]
+    assert len(read_post_manifest(worker.manifest_path)) == 14

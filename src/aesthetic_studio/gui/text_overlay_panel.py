@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from aesthetic_studio.gui.effects_dialog import EffectStackDialog
+from aesthetic_studio.gui.effects_dialog import EffectStackDialog, HookEffectStackDialog
 from aesthetic_studio.gui.text_preview import TextOverlayPreview
 from aesthetic_studio.project.models import (
     TextEffectLayer,
@@ -162,6 +162,9 @@ class TextOverlayEditorPanel(QWidget):
         self.hook_effects_button = QPushButton("Hook text effects…", self)
         self.hook_effects_button.clicked.connect(self.edit_hook_effects)
         self.hook_effects_button.setEnabled(False)
+        self.hook_effects_button.setToolTip(
+            "Edit hook-specific effects plus the built-in outline and shadow offsets."
+        )
         root.addWidget(self.hook_effects_button)
 
         form = QFormLayout()
@@ -753,14 +756,28 @@ class TextOverlayEditorPanel(QWidget):
             ("Invert brightness from footage", "invert-brightness"),
             ("Wobble", "wobble"),
         )
-        dialog = EffectStackDialog(
+        style = self.hook_library.style
+        if self._selected_overlay_id == HOOK_STYLE_ROW_ID:
+            draft = self._draft_overlay()
+            if draft is None:
+                self.status.setText("Enter valid hook styling before editing effects.")
+                return
+            style = replace(draft, text="", overlay_id=style.overlay_id)
+        dialog = HookEffectStackDialog(
             "Hook text effects", TextEffectLayer, choices,
-            self.hook_library.text_effect_layers, self, radius_field="radius",
+            self.hook_library.text_effect_layers, style, self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            updated_style = dialog.style
+            if updated_style != self.hook_library.style:
+                self.hook_library.style = updated_style
+                self.hook_style_changed.emit(updated_style)
             self.hook_library.text_effect_layers = dialog.layers
             self.hook_effects_changed.emit(dialog.layers)
-            self.status.setText("Hook effects saved separately from animated text effects.")
+            if self._selected_overlay_id == HOOK_STYLE_ROW_ID:
+                self._load_style_into_form(updated_style)
+            self.status.setText("Saved hook outline, shadow and effects separately from lyrics.")
+            self._refresh_preview()
 
     def set_hook_library(self, library: HookLibrary) -> None:
         selected = self._selected_overlay_id
@@ -1081,6 +1098,8 @@ class TextOverlayEditorPanel(QWidget):
                 overlay.outline_width
                 or overlay.shadow_x
                 or overlay.shadow_y
+                or overlay.shadow_color.upper() != "#000000"
+                or overlay.outline_color.upper() != "#000000"
                 or overlay.box_enabled
                 or overlay.background_enabled
             )
